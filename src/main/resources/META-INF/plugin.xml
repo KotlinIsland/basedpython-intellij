@@ -111,6 +111,9 @@
         <!-- §16 dialect detection: treat .py in a basedpython project as basedpython source -->
         <fileTypeOverrider
             implementation="dev.basedpython.pycharm.lang.dialect.BasedPythonFileTypeOverrider"/>
+        <!-- ...and keep the Python icon on the `.py` and `.pyi` it re-types: they are still Python. -->
+        <fileIconProvider
+            implementation="dev.basedpython.pycharm.lang.dialect.OwnedPyIconProvider"/>
 
         <!-- ===== Stream B: LSP servers + settings + notifications ===== -->
         <!-- BasedPythonSettings is a light service, registered by its @Service annotation alone. -->

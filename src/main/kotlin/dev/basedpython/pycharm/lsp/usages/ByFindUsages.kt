@@ -29,6 +29,7 @@ import com.intellij.util.Processor
 import com.intellij.util.Query
 import dev.basedpython.pycharm.lang.BasedPythonFile
 import dev.basedpython.pycharm.lang.BasedPythonTokenTypes
+import dev.basedpython.pycharm.lang.dialect.OwnedPyIcons
 import dev.basedpython.pycharm.lsp.askBy
 import dev.basedpython.pycharm.lsp.ext.ByDeclaration
 import dev.basedpython.pycharm.navigation.ByDeclarations
@@ -88,7 +89,7 @@ internal class BySearchTarget(
      */
     override fun presentation(): TargetPresentation {
         val kind = ByDeclarations.symbolKind(declaration?.kind)
-        val icon = kind?.let { SYMBOL_KINDS.getIcon(it) } ?: file.fileType.icon
+        val icon = kind?.let { SYMBOL_KINDS.getIcon(it) } ?: OwnedPyIcons.iconOf(file)
         val container = ByDeclarations.container(declaration?.qualifiedName, declaration?.name)
         return TargetPresentation.builder(name)
             .icon(icon)

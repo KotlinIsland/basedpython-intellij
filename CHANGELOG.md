@@ -7,6 +7,9 @@
   the basedpython settings pages and no row in the Language Services widget. Its features —
   formatting, lint fixes and their documentation — are among `by`'s. A `buff` path, switch or
   arguments set before are no longer read, and a `by` with no `buff` beside it says so.
+- A `.py` or `.pyi` file basedpython treats as its own keeps the Python icon, in the project view,
+  editor tabs, file lists, *Go to* and *Find Usages*. It had basedpython's logo, which made a
+  project's Python modules look like its `.by` ones, though nothing transpiles them.
 
 ## [0.0.7.2]
 

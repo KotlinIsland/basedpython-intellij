@@ -7,6 +7,7 @@ import com.intellij.platform.lsp.api.customization.LspSymbolKindCustomizer
 import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiFile
 import dev.basedpython.pycharm.lang.BasedPythonFile
+import dev.basedpython.pycharm.lang.dialect.OwnedPyIcons
 import dev.basedpython.pycharm.lsp.runningByServer
 
 /**
@@ -46,7 +47,7 @@ class ByGotoTargetPresentationProvider : GotoTargetPresentationProvider {
         if (offset < 0 || offset > document.textLength) return null
         val declaration = ByDeclarations.at(server, virtualFile, document, offset, DECLARATION_TIMEOUT_MS).value ?: return null
         val name = declaration.name ?: return null
-        val icon = ByDeclarations.symbolKind(declaration.kind)?.let(SYMBOL_KINDS::getIcon) ?: virtualFile.fileType.icon
+        val icon = ByDeclarations.symbolKind(declaration.kind)?.let(SYMBOL_KINDS::getIcon) ?: OwnedPyIcons.iconOf(virtualFile)
         val container = ByDeclarations.container(declaration.qualifiedName, name)
         return TargetPresentation.builder(name)
             .icon(icon)
