@@ -236,7 +236,7 @@ internal class BasedPythonConfigurable(private val project: Project) :
         // dialog (measured: 699 px of a 649 px viewport), for the reason [WRAP] gives
         row {
             comment(
-                "If not, by checks only .by files here. For every project: <a href='defaults'>basedpython Defaults</a>.",
+                BasedPythonBundle.message("settings.optIn.comment"),
                 maxLineLength = WRAP,
                 action = { e -> selectInSettings(e.source as? java.awt.Component, BasedPythonAppConfigurable.ID) },
             )
