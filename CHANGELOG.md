@@ -1,5 +1,13 @@
 ## [Unreleased]
 
+### Changed
+
+- `buff` is part of `by` as far as the IDE shows: it runs whenever `by` does, from the `buff` beside
+  the `by` that runs (or `uv run buff` where `by` is run by uv), and it has no section of its own on
+  the basedpython settings pages and no row in the Language Services widget. Its features —
+  formatting, lint fixes and their documentation — are among `by`'s. A `buff` path, switch or
+  arguments set before are no longer read, and a `by` with no `buff` beside it says so.
+
 ## [0.0.7.2]
 
 ### Fixed

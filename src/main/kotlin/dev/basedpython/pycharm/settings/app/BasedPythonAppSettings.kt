@@ -29,15 +29,13 @@ class BasedPythonAppSettings : PersistentStateComponent<BasedPythonAppSettings.S
 
   /**
    * Mirrors the application-relevant subset of the project state. Path defaults
-   * are nullable so that "no global default" (autodetect) is representable.
+   * are nullable so that "no global default" (autodetect) is representable. `buff` has no defaults:
+   * it runs beside `by`, as part of it.
    */
   data class State(
     var defaultByPath: String? = null,
-    var defaultBuffPath: String? = null,
     var defaultByEnabled: Boolean = true,
-    var defaultBuffEnabled: Boolean = true,
     var defaultByExtraArgs: String = "",
-    var defaultBuffExtraArgs: String = "",
     var addUnambiguousImportsOnTheFly: Boolean = false,
     var suggestImportableNames: Boolean = true,
     var offerPostfixTemplates: Boolean = true,
@@ -55,25 +53,13 @@ class BasedPythonAppSettings : PersistentStateComponent<BasedPythonAppSettings.S
     get() = state.defaultByPath
     set(value) { state.defaultByPath = value }
 
-  var defaultBuffPath: String?
-    get() = state.defaultBuffPath
-    set(value) { state.defaultBuffPath = value }
-
   var defaultByEnabled: Boolean
     get() = state.defaultByEnabled
     set(value) { state.defaultByEnabled = value }
 
-  var defaultBuffEnabled: Boolean
-    get() = state.defaultBuffEnabled
-    set(value) { state.defaultBuffEnabled = value }
-
   var defaultByExtraArgs: String
     get() = state.defaultByExtraArgs
     set(value) { state.defaultByExtraArgs = value }
-
-  var defaultBuffExtraArgs: String
-    get() = state.defaultBuffExtraArgs
-    set(value) { state.defaultBuffExtraArgs = value }
 
   /**
    * Whether an import `by` says is the only one that resolves an unresolved name is added as the

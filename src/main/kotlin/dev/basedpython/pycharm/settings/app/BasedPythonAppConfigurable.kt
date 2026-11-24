@@ -25,8 +25,8 @@ import dev.basedpython.pycharm.settings.ui.BinaryRow
  * basedpython Defaults.
  *
  * Edits [BasedPythonAppSettings]; every project follows these until its own page sets a value (see
- * [BasedPythonDefaults]). Laid out as the project page is — a section per server — so the same
- * setting is in the same place on both.
+ * [BasedPythonDefaults]). Laid out as the project page is, so the same setting is in the same place
+ * on both. `buff` has no section: it runs beside `by`, as part of it.
  */
 internal class BasedPythonAppConfigurable :
     BoundConfigurable("basedpython Defaults", ID) {
@@ -69,12 +69,6 @@ internal class BasedPythonAppConfigurable :
                 }
                 server(BasedPythonBinaries.BIN_BY, { s.defaultByPath }, { s.defaultByPath = it }, { s.defaultByExtraArgs }, { s.defaultByExtraArgs = it })
             }
-            group("buff: formatter and linter") {
-                row {
-                    checkBox("Run buff in projects that have not chosen").bindSelected(s::defaultBuffEnabled)
-                }
-                server(BasedPythonBinaries.BIN_BUFF, { s.defaultBuffPath }, { s.defaultBuffPath = it }, { s.defaultBuffExtraArgs }, { s.defaultBuffExtraArgs = it })
-            }
         }
     }
 
@@ -100,10 +94,10 @@ internal class BasedPythonAppConfigurable :
 
     override fun apply() {
         val s = settings
-        val before = listOf(s.defaultByPath, s.defaultBuffPath, s.defaultByEnabled, s.defaultBuffEnabled, s.defaultByExtraArgs, s.defaultBuffExtraArgs)
+        val before = listOf(s.defaultByPath, s.defaultByEnabled, s.defaultByExtraArgs)
         val byEnabledBefore = s.defaultByEnabled
         super.apply()
-        val after = listOf(s.defaultByPath, s.defaultBuffPath, s.defaultByEnabled, s.defaultBuffEnabled, s.defaultByExtraArgs, s.defaultBuffExtraArgs)
+        val after = listOf(s.defaultByPath, s.defaultByEnabled, s.defaultByExtraArgs)
         // Every open project that has not chosen for itself follows these, so its servers are
         // started again the way a change on its own page restarts them.
         if (after != before) {

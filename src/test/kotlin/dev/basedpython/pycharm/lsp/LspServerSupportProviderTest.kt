@@ -10,6 +10,7 @@ import dev.basedpython.pycharm.testFramework.codeInsightFixture
 import dev.basedpython.pycharm.testFramework.onEdt
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
@@ -22,7 +23,7 @@ import org.junit.jupiter.api.Test
  *
  * In CI no `by`/`buff` binary exists, so the "would start" path can't be asserted
  * positively without a real executable. Instead we assert the deterministic
- * early-return guards: wrong extension, and feature-disabled in settings. The
+ * early-return guards: wrong extension, and `by` disabled in settings, which `buff` follows. The
  * binary-missing branch is asserted to be graceful (no throw, no server started).
  */
 @TestFixtures
@@ -47,9 +48,7 @@ class LspServerSupportProviderTest {
   fun resetSettings() = onEdt {
     val s = BasedPythonSettings.getInstance(project)
     s.byEnabled = true
-    s.buffEnabled = true
     s.byPath = null
-    s.buffPath = null
   }
 
   // ---------------------------------------------------------------------------
@@ -83,11 +82,24 @@ class LspServerSupportProviderTest {
   }
 
   @Test
-  fun `buff provider does nothing when buff is disabled`() = onEdt {
-    BasedPythonSettings.getInstance(project).buffEnabled = false
+  fun `buff provider does nothing when by is disabled`() = onEdt {
+    // buff runs beside by, as part of it, and has no switch of its own.
+    val s = BasedPythonSettings.getInstance(project)
+    s.byEnabled = false
+    s.byPath = makeFakeExecutable("by", withBuff = true)
     val starter = RecordingStarter()
     BuffLspServerSupportProvider().fileOpened(project, byFile(), starter)
-    assertTrue(starter.started.isEmpty(), "disabled `buff` must not start a server")
+    assertTrue(starter.started.isEmpty(), "`buff` must not start while `by` is off")
+  }
+
+  @Test
+  fun `buff provider has no row in the Language Services widget`() = onEdt {
+    // The widget asks each provider for an item per client and leaves out the nulls; buff is part
+    // of by, whose row stands for both. A client is not needed for an answer that ignores it.
+    val client = java.lang.reflect.Proxy.newProxyInstance(
+      javaClass.classLoader, arrayOf(com.intellij.platform.lsp.api.LspClient::class.java),
+    ) { _, _, _ -> error("the client is not asked about") } as com.intellij.platform.lsp.api.LspClient
+    assertNull(BuffLspServerSupportProvider().createWidgetItem(client, byFile()))
   }
 
   // ---------------------------------------------------------------------------
@@ -111,15 +123,28 @@ class LspServerSupportProviderTest {
   }
 
   @Test
-  fun `buff provider handles a missing binary without throwing`() = onEdt {
+  fun `buff provider starts nothing with no buff beside by`() = onEdt {
     val s = BasedPythonSettings.getInstance(project)
-    s.buffEnabled = true
-    s.buffPath = "/definitely/not/here/buff"
+    s.byEnabled = true
+    s.byPath = makeFakeExecutable("by", withBuff = false)
     val starter = RecordingStarter()
     BuffLspServerSupportProvider().fileOpened(project, byFile(), starter)
-    if (!BasedPythonBinaries.isBuffAvailable(project)) {
-      assertTrue(starter.started.isEmpty(), "missing `buff` binary must not start a server")
-    }
+    assertTrue(starter.started.isEmpty(), "missing `buff` binary must not start a server")
+  }
+
+  @Test
+  fun `buff provider starts the buff beside by`() = onEdt {
+    val s = BasedPythonSettings.getInstance(project)
+    s.byEnabled = true
+    val by = makeFakeExecutable("by", withBuff = true)
+    s.byPath = by
+    val starter = RecordingStarter()
+    BuffLspServerSupportProvider().fileOpened(project, byFile(), starter)
+    val desc = starter.started.single() as BuffLspServerDescriptor
+    assertEquals(
+      java.nio.file.Path.of(by).resolveSibling("buff").toString(),
+      desc.createCommandLine().exePath,
+    )
   }
 
   // ---------------------------------------------------------------------------
@@ -147,5 +172,19 @@ class LspServerSupportProviderTest {
     f.deleteOnExit()
     f.setExecutable(true)
     return f.absolutePath
+  }
+
+  /** An executable `by` in a directory of its own, with an executable `buff` beside it if [withBuff]. */
+  private fun makeFakeExecutable(name: String, withBuff: Boolean): String {
+    val dir = java.nio.file.Files.createTempDirectory("fake-$name").toFile()
+    dir.deleteOnExit()
+    val names = if (withBuff) listOf(name, BasedPythonBinaries.BIN_BUFF) else listOf(name)
+    for (n in names) {
+      val f = java.io.File(dir, n)
+      f.writeText("#!/bin/sh\n")
+      f.setExecutable(true)
+      f.deleteOnExit()
+    }
+    return java.io.File(dir, name).absolutePath
   }
 }

@@ -501,22 +501,27 @@ internal class ByLspServerDescriptor(
 // endregion
 
 // region: `buff` server (ruff fork — formatter / linter)
+//
+// An implementation detail of `by`, to be merged into it: it runs whenever `by` does, from the
+// binary beside `by`'s ([BasedPythonBinaries.buffBeside]), and has no settings of its own but which
+// of its features are on. Nothing names it to the user as a server of its own: not the settings
+// pages, not the Language Services widget, not this plugin's status bar widget.
 
 /**
- * Starts `buff` for [project] with no file opened, as [startByServer] starts `by`: switched on and
- * with a binary, or nothing, after saying the binary is missing. Not through the platform's
- * `startClientsIfNeeded`, which starts a server only for open files that are project content.
+ * Starts `buff` for [project] with no file opened, as [startByServer] starts `by`: when `by` is
+ * switched on and `buff` is beside it, or nothing, after saying it is missing. Not through the
+ * platform's `startClientsIfNeeded`, which starts a server only for open files that are project
+ * content.
  */
 internal fun startBuffServer(project: Project) {
-  val settings = BasedPythonSettings.getInstance(project)
-  if (!settings.buffEnabled) return
+  if (!BasedPythonSettings.getInstance(project).byEnabled) return
   val launch = BasedPythonBinaries.launchBuff(project) ?: run {
-    BasedPythonNotifications.warnBinaryMissing(project, "buff")
+    BasedPythonNotifications.warnBinaryMissing(project, BasedPythonBinaries.BIN_BUFF)
     return
   }
   LspClientManager.getInstance(project).ensureClientStarted(
     BuffLspServerSupportProvider::class.java,
-    BuffLspServerDescriptor(project, launch, splitArgs(settings.effectiveBuffExtraArgs)),
+    BuffLspServerDescriptor(project, launch),
   )
 }
 
@@ -524,23 +529,28 @@ internal class BuffLspServerSupportProvider : LspIntegrationProvider {
   override fun fileOpened(project: Project, file: VirtualFile, clientStarter: LspClientStarter) {
     if (!file.isBasedPythonSource()) return
     if (!shouldServe(project, file)) return
-    val settings = BasedPythonSettings.getInstance(project)
-    if (!settings.buffEnabled) return
+    if (!BasedPythonSettings.getInstance(project).byEnabled) return
     // For the project rather than `file`, for the same reason as `by`'s above.
     val launch = BasedPythonBinaries.launchBuff(project)
     if (launch == null) {
-      LOG.warn("`buff` binary not found — skipping LSP startup for ${file.path}")
-      BasedPythonNotifications.warnBinaryMissing(project, "buff")
+      LOG.warn("`buff` binary not found beside `by` — skipping LSP startup for ${file.path}")
+      BasedPythonNotifications.warnBinaryMissing(project, BasedPythonBinaries.BIN_BUFF)
       return
     }
-    clientStarter.ensureClientStarted(BuffLspServerDescriptor(project, launch, splitArgs(settings.effectiveBuffExtraArgs)))
+    clientStarter.ensureClientStarted(BuffLspServerDescriptor(project, launch))
   }
+
+  /**
+   * No row in the Language Services status bar widget: `buff` is part of `by`, whose row stands for
+   * both. The platform leaves out a client whose provider gives no item
+   * (`LspIntegrationProvider.createWidgetItems` drops the nulls).
+   */
+  override fun createWidgetItem(lspClient: LspClient, currentFile: VirtualFile?): LspClientWidgetItem? = null
 }
 
 internal class BuffLspServerDescriptor(
   project: Project,
   private val launch: ByLaunch,
-  private val extraArgs: List<String>,
 ) : LspClientDescriptor(project, "buff", *ByServerRoots.of(project)) {
 
   override fun isSupportedFile(file: VirtualFile): Boolean = file.isBasedPythonSource() && isProjectsFile(project, file)
@@ -549,11 +559,10 @@ internal class BuffLspServerDescriptor(
   override val lspServerListener: LspServerListener = ByLspLifecycleListener.Broadcaster(ByLspLifecycle.getInstance(project), "buff")
 
   override fun createCommandLine(): GeneralCommandLine =
-    GeneralCommandLine(buildList(2 + launch.prependArgs.size + extraArgs.size) {
+    GeneralCommandLine(buildList(2 + launch.prependArgs.size) {
       add(launch.exe.toString())
       addAll(launch.prependArgs)
       add("server")
-      addAll(extraArgs)
     }).withEnvironment(launch.env).withWorkingDirectory(ByServerRoots.workingDirectory(project))
 
   override fun startServerProcess(): BaseProcessHandler<*> =

@@ -53,7 +53,6 @@ class BasedPythonBinariesTest {
     // Clear any override we set so other tests start clean.
     val settings = BasedPythonSettings.getInstance(project)
     settings.byPath = null
-    settings.buffPath = null
   }
 
   /** Creates a file and marks it executable (best-effort on non-POSIX FS). */
@@ -85,15 +84,100 @@ class BasedPythonBinariesTest {
     assertEquals(exe, resolved)
   }
 
-  @Test
-  fun `resolveBuff honors an executable override path`() = onEdt {
-    val exe = makeExecutable("buff-fake")
-    BasedPythonSettings.getInstance(project).buffPath = exe.toString()
+  // --- buff: whatever is beside `by` ---
 
-    val resolved = BasedPythonBinaries.resolveBuffExe(project)
-    assertNotNull(resolved, "expected override path to resolve")
-    assertEquals(exe, resolved)
+  @Test
+  fun `buff is the one beside the configured by`() = onEdt {
+    val by = makeExecutable("by")
+    val buff = makeExecutable("buff")
+    BasedPythonSettings.getInstance(project).byPath = by.toString()
+
+    val launch = BasedPythonBinaries.launchBuff(project)
+    assertNotNull(launch, "expected the buff beside by")
+    assertEquals(buff, launch!!.exe)
+    assertTrue(launch.fromOverride, "it comes from the configured by, and says so as by's does")
   }
+
+  @Test
+  fun `no buff beside by is no buff, wherever else one is`() = onEdt {
+    val by = makeExecutable("by")
+    BasedPythonSettings.getInstance(project).byPath = by.toString()
+
+    assertNull(BasedPythonBinaries.launchBuff(project))
+    assertFalse(BasedPythonBinaries.isBuffAvailable(project))
+  }
+
+  @Test
+  fun `a buff beside by that is not executable is not one`() = onEdt {
+    val by = makeExecutable("by")
+    Files.createFile(tmpDir.resolve("buff"))
+    BasedPythonSettings.getInstance(project).byPath = by.toString()
+
+    assertNull(BasedPythonBinaries.launchBuff(project))
+  }
+
+  @Test
+  fun `a by reached through a symlink finds buff beside what it points to`() = onEdt {
+    // `~/.local/bin/by` from an installer that linked `by` alone.
+    val tool = Files.createDirectories(tmpDir.resolve("tool/bin"))
+    val by = Files.move(makeExecutable("by-real"), tool.resolve("by"))
+    val buff = Files.move(makeExecutable("buff-real"), tool.resolve("buff"))
+    val links = Files.createDirectories(tmpDir.resolve("links"))
+    val link = Files.createSymbolicLink(links.resolve("by"), by)
+
+    val launch = BasedPythonBinaries.buffBeside(byLaunch(link))
+    assertEquals(buff, launch?.exe)
+  }
+
+  @Test
+  fun `a by reached through a symlink prefers the buff beside the link`() = onEdt {
+    val tool = Files.createDirectories(tmpDir.resolve("tool/bin"))
+    val by = Files.move(makeExecutable("by-real"), tool.resolve("by"))
+    Files.move(makeExecutable("buff-real"), tool.resolve("buff"))
+    val links = Files.createDirectories(tmpDir.resolve("links"))
+    val link = Files.createSymbolicLink(links.resolve("by"), by)
+    val linkedBuff = Files.move(makeExecutable("buff-link"), links.resolve("buff"))
+
+    assertEquals(linkedBuff, BasedPythonBinaries.buffBeside(byLaunch(link))?.exe)
+  }
+
+  @Test
+  fun `buff beside by_exe is buff_exe`() = onEdt {
+    val by = makeExecutable("by.exe")
+    val buff = makeExecutable("buff.exe")
+    makeExecutable("buff")
+
+    assertEquals(buff, BasedPythonBinaries.buffBeside(byLaunch(by))?.exe)
+  }
+
+  @Test
+  fun `buff beside a uv by is uv running buff in the same environment`() = onEdt {
+    val uv = makeExecutable("uv")
+    val by = dev.basedpython.pycharm.env.ByLaunch(
+      uv, listOf("run", "--project", "/work", "by"), emptyMap(), null, ByEnvironmentKind.UV,
+    )
+
+    val buff = BasedPythonBinaries.buffBeside(by)
+    assertEquals(uv, buff?.exe)
+    assertEquals(listOf("run", "--project", "/work", "buff"), buff?.prependArgs)
+    assertEquals(ByEnvironmentKind.UV, buff?.kind)
+  }
+
+  @Test
+  fun `buff keeps the environment by runs in`() = onEdt {
+    val by = makeExecutable("by")
+    makeExecutable("buff")
+    val env = mapOf("VIRTUAL_ENV" to tmpDir.toString())
+    val launch = dev.basedpython.pycharm.env.ByLaunch(by, emptyList(), env, tmpDir, ByEnvironmentKind.VENV)
+
+    val buff = BasedPythonBinaries.buffBeside(launch)
+    assertEquals(env, buff?.env)
+    assertEquals(tmpDir, buff?.venvRoot)
+    assertEquals(ByEnvironmentKind.VENV, buff?.kind)
+  }
+
+  private fun byLaunch(exe: Path) =
+    dev.basedpython.pycharm.env.ByLaunch(exe, emptyList(), emptyMap(), null, ByEnvironmentKind.PATH)
 
   @Test
   fun `a non-executable override is ignored gracefully`() = onEdt {
@@ -130,7 +214,6 @@ class BasedPythonBinariesTest {
     // `buff` exist, so we expect null; on a dev box it may find one. Either is fine —
     // the contract is "no exception, and any non-null result is executable".
     BasedPythonSettings.getInstance(project).byPath = null
-    BasedPythonSettings.getInstance(project).buffPath = null
 
     val by = BasedPythonBinaries.resolveByExe(project)
     val buff = BasedPythonBinaries.resolveBuffExe(project)

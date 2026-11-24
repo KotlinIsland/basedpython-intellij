@@ -42,23 +42,6 @@ class BasedPythonDefaultsTest {
         assertEquals("/proj/by", BasedPythonDefaults.effectiveByPath("/proj/by", null))
     }
 
-    // --- buffPath -----------------------------------------------------------
-
-    @Test
-    fun `buffPath project value wins over default`() {
-        assertEquals("/proj/buff", BasedPythonDefaults.effectiveBuffPath("/proj/buff", "/app/buff"))
-    }
-
-    @Test
-    fun `buffPath blank project falls back to default`() {
-        assertEquals("/app/buff", BasedPythonDefaults.effectiveBuffPath(" ", "/app/buff"))
-    }
-
-    @Test
-    fun `buffPath both null yields null`() {
-        assertNull(BasedPythonDefaults.effectiveBuffPath(null, null))
-    }
-
     // --- extra args ---------------------------------------------------------
 
     @Test

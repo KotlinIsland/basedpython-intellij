@@ -66,11 +66,8 @@ class BasedPythonSettingsTest {
     fun `loadState copies all fields`() = onEdt {
         val incoming = BasedPythonSettings.State(
             byPath = "/tmp/by",
-            buffPath = "/tmp/buff",
             byEnabled = false,
-            buffEnabled = false,
             byExtraArgs = "--x",
-            buffExtraArgs = "--y",
             fixAllOnSave = true,
             fixAllOnCommit = true,
             inlayParameterHints = false,
@@ -81,11 +78,8 @@ class BasedPythonSettingsTest {
         )
         settings.loadState(incoming)
         assertEquals("/tmp/by", settings.byPath)
-        assertEquals("/tmp/buff", settings.buffPath)
         assertFalse(settings.byEnabled)
-        assertFalse(settings.buffEnabled)
         assertEquals("--x", settings.byExtraArgs)
-        assertEquals("--y", settings.buffExtraArgs)
         assertTrue(settings.fixAllOnSave)
         assertTrue(settings.fixAllOnCommit)
         assertFalse(settings.inlayParameterHints)
@@ -256,13 +250,10 @@ class BasedPythonSettingsTest {
     @Test
     fun `a project that never chose follows the IDE-wide default, whenever it changes`() = onEdt {
         appSettings.defaultByEnabled = false
-        appSettings.defaultBuffEnabled = false
         assertFalse(settings.byEnabled)
-        assertFalse(settings.buffEnabled)
 
         appSettings.defaultByEnabled = true
         assertTrue(settings.byEnabled)
-        assertFalse(settings.buffEnabled)
     }
 
     @Test
@@ -270,10 +261,6 @@ class BasedPythonSettingsTest {
         settings.byEnabled = true
         appSettings.defaultByEnabled = false
         assertTrue(settings.byEnabled)
-
-        settings.buffEnabled = false
-        appSettings.defaultBuffEnabled = true
-        assertFalse(settings.buffEnabled)
     }
 
     /**
@@ -287,14 +274,12 @@ class BasedPythonSettingsTest {
             BasedPythonSettings.State::class.java,
         )
         assertNull(untouched.byEnabled)
-        assertNull(untouched.buffEnabled)
 
         val chosen = XmlSerializer.deserialize(
-            XmlSerializer.serialize(BasedPythonSettings.State(byEnabled = false, buffEnabled = true)),
+            XmlSerializer.serialize(BasedPythonSettings.State(byEnabled = false)),
             BasedPythonSettings.State::class.java,
         )
         assertEquals(false, chosen.byEnabled)
-        assertEquals(true, chosen.buffEnabled)
     }
 
     /** A settings file written while the toggle was a plain boolean keeps the value it recorded. */
@@ -306,7 +291,27 @@ class BasedPythonSettingsTest {
         appSettings.defaultByEnabled = true
         settings.loadState(XmlSerializer.deserialize(element, BasedPythonSettings.State::class.java))
         assertFalse(settings.byEnabled)
-        assertTrue(settings.buffEnabled)
+    }
+
+    /**
+     * `buff` had a path, a switch and arguments of its own before it became part of `by`: a file
+     * that still holds them loads, without them, and with everything else it recorded.
+     */
+    @Test
+    fun `a settings file from when buff had settings of its own still loads`() = onEdt {
+        val option = { name: String, value: String ->
+            org.jdom.Element("option").setAttribute("name", name).setAttribute("value", value)
+        }
+        val element = org.jdom.Element("State")
+            .addContent(option("byPath", "/tmp/by"))
+            .addContent(option("buffPath", "/tmp/buff"))
+            .addContent(option("buffEnabled", "false"))
+            .addContent(option("buffExtraArgs", "--y"))
+            .addContent(option("buffHover", "false"))
+        settings.loadState(XmlSerializer.deserialize(element, BasedPythonSettings.State::class.java))
+        assertEquals("/tmp/by", settings.byPath)
+        assertFalse(settings.buffHover)
+        assertFalse(com.intellij.openapi.util.JDOMUtil.write(XmlSerializer.serialize(settings.state)).contains("buffPath"))
     }
 
     @AfterEach

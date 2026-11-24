@@ -75,7 +75,7 @@ class LspServerDescriptorTest {
   ) = ByLaunch(exe, prependArgs, env, venvRoot = null, kind = ByEnvironmentKind.PATH)
 
   private fun byDescriptor() = ByLspServerDescriptor(project, launch(), emptyList())
-  private fun buffDescriptor() = BuffLspServerDescriptor(project, launch(), emptyList())
+  private fun buffDescriptor() = BuffLspServerDescriptor(project, launch())
 
   // ---------------------------------------------------------------------------
   // presentable names
@@ -286,7 +286,7 @@ class LspServerDescriptorTest {
 
   @Test
   fun `buff assembles its command line the same way`() = onEdt {
-    val cmd = BuffLspServerDescriptor(project, launch(), emptyList()).createCommandLine()
+    val cmd = BuffLspServerDescriptor(project, launch()).createCommandLine()
     assertEquals(dummyBinary.toString(), cmd.exePath)
     assertEquals(listOf("server"), cmd.parametersList.list)
   }

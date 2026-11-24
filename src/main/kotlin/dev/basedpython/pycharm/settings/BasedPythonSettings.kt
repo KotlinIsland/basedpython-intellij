@@ -18,8 +18,10 @@ import dev.basedpython.pycharm.lsp.inlay.ByPushKey
 /**
  * Project-level persistent settings for the basedpython plugin.
  *
- * Persisted to `.idea/basedpython.xml`. Null `byPath` / `buffPath` means
- * "autodetect" — see [dev.basedpython.pycharm.lsp.BasedPythonBinaries].
+ * Persisted to `.idea/basedpython.xml`. Null `byPath` means "autodetect" — see
+ * [dev.basedpython.pycharm.lsp.BasedPythonBinaries]. `buff` has no path, switch or arguments of its
+ * own: it runs beside `by`, as part of it. A file that still carries `buffPath`, `buffEnabled` or
+ * `buffExtraArgs` from before loads without them.
  */
 @Service(Service.Level.PROJECT)
 @State(name = "BasedPythonSettings", storages = [Storage("basedpython.xml")])
@@ -27,15 +29,13 @@ class BasedPythonSettings : PersistentStateComponent<BasedPythonSettings.State> 
 
   data class State(
     var byPath: String? = null,
-    var buffPath: String? = null,
     /**
-     * Whether each server runs in this project. Null until this project chooses, and the IDE-wide
-     * default in [dev.basedpython.pycharm.settings.app.BasedPythonAppSettings] answers until then.
+     * Whether `by`, and `buff` with it, runs in this project. Null until this project chooses, and
+     * the IDE-wide default in [dev.basedpython.pycharm.settings.app.BasedPythonAppSettings] answers
+     * until then.
      */
     var byEnabled: Boolean? = null,
-    var buffEnabled: Boolean? = null,
     var byExtraArgs: String = "",
-    var buffExtraArgs: String = "",
     /**
      * Apply every fix the project's lint configuration asks for when a document is saved.
      *
@@ -149,7 +149,7 @@ class BasedPythonSettings : PersistentStateComponent<BasedPythonSettings.State> 
      * `completions.importStyle`. A `String` for the same reason as [debugBackend].
      */
     var importStyle: String = ByImportStyle.FROM.id,
-    // `buff` server capabilities:
+    // `buff`'s capabilities, which the settings page lists among `by`'s features:
     var buffFormatting: Boolean = true,
     var buffCodeActions: Boolean = true,
     var buffHover: Boolean = true,
@@ -176,27 +176,14 @@ class BasedPythonSettings : PersistentStateComponent<BasedPythonSettings.State> 
     get() = state.byPath
     set(value) { state.byPath = value }
 
-  var buffPath: String?
-    get() = state.buffPath
-    set(value) { state.buffPath = value }
-
   /** Whether the `by` server runs: this project's choice, or the IDE-wide default until it makes one. */
   var byEnabled: Boolean
     get() = dev.basedpython.pycharm.settings.app.BasedPythonDefaults.effectiveByEnabled(state.byEnabled)
     set(value) { state.byEnabled = value }
 
-  /** Whether the `buff` server runs: this project's choice, or the IDE-wide default until it makes one. */
-  var buffEnabled: Boolean
-    get() = dev.basedpython.pycharm.settings.app.BasedPythonDefaults.effectiveBuffEnabled(state.buffEnabled)
-    set(value) { state.buffEnabled = value }
-
   var byExtraArgs: String
     get() = state.byExtraArgs
     set(value) { state.byExtraArgs = value }
-
-  var buffExtraArgs: String
-    get() = state.buffExtraArgs
-    set(value) { state.buffExtraArgs = value }
 
   var fixAllOnSave: Boolean
     get() = state.fixAllOnSave
@@ -345,15 +332,8 @@ class BasedPythonSettings : PersistentStateComponent<BasedPythonSettings.State> 
   val effectiveByPath: String?
     get() = dev.basedpython.pycharm.settings.app.BasedPythonDefaults.effectiveByPath(state.byPath)
 
-  /** `buff` path: project value, or the application-level default, or null (autodetect). */
-  val effectiveBuffPath: String?
-    get() = dev.basedpython.pycharm.settings.app.BasedPythonDefaults.effectiveBuffPath(state.buffPath)
-
   val effectiveByExtraArgs: String
     get() = dev.basedpython.pycharm.settings.app.BasedPythonDefaults.effectiveByExtraArgs(state.byExtraArgs)
-
-  val effectiveBuffExtraArgs: String
-    get() = dev.basedpython.pycharm.settings.app.BasedPythonDefaults.effectiveBuffExtraArgs(state.buffExtraArgs)
 
   companion object {
     /**

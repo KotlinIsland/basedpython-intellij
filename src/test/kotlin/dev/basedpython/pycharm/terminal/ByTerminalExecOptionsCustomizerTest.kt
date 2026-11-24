@@ -41,14 +41,13 @@ class ByTerminalExecOptionsCustomizerTest {
     private fun withBinaries(body: () -> Unit) {
         val settings = BasedPythonSettings.getInstance(fixture.project)
         val by = settings.state.byPath
-        val buff = settings.state.buffPath
         settings.byPath = executable("by").toString()
-        settings.buffPath = executable("buff").toString()
+        // found beside by, as buff always is
+        executable("buff")
         try {
             body()
         } finally {
             settings.state.byPath = by
-            settings.state.buffPath = buff
         }
     }
 

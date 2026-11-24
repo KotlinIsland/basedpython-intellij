@@ -60,4 +60,22 @@ class ServerLightMappingTest {
     fun `enabled but never started is stopped, distinct from running`() {
         assertEquals(ServerLight.STOPPED, light(state = null))
     }
+
+    // ---- buff, shown only as part of by ----
+
+    private fun snapshot(by: ServerLight, buff: ServerLight) =
+        ServerSnapshot(by, buff, byPath = "/w/.venv/bin/by", buffFound = true, byVersion = null, resolved = true)
+
+    @Test
+    fun `the widget shows by's light while buff is fine`() {
+        assertEquals(ServerLight.RUNNING, snapshot(ServerLight.RUNNING, ServerLight.RUNNING).light)
+        // buff not started yet, beside a running by, is not something to show
+        assertEquals(ServerLight.RUNNING, snapshot(ServerLight.RUNNING, ServerLight.STOPPED).light)
+        assertEquals(ServerLight.STOPPED, snapshot(ServerLight.STOPPED, ServerLight.STOPPED).light)
+    }
+
+    @Test
+    fun `a problem with buff is a problem with by`() {
+        assertEquals(ServerLight.PROBLEM, snapshot(ServerLight.RUNNING, ServerLight.PROBLEM).light)
+    }
 }

@@ -45,7 +45,7 @@ internal class BasedPythonStatusBarWidget(private val project: Project) :
 
     override fun getSelectedValue(): String {
         val snap = LspServerStateService.getInstance(project).snapshot()
-        return "by: ${glyph(snap.byLight)}"
+        return "by: ${glyph(snap.light)}"
     }
 
     /** A healthy server is quiet; only [ServerLight.PROBLEM] is meant to catch the eye. */
@@ -61,10 +61,12 @@ internal class BasedPythonStatusBarWidget(private val project: Project) :
             append("basedpython LSP\n")
             append("  by:   ").append(stateWord(snap.byLight, snap.byPath))
             snap.byVersion?.let { append("  ").append(it) }
-            append("  (").append(where(snap, snap.byPath)).append(")\n")
-            append("  buff: ").append(stateWord(snap.buffLight, snap.buffPath))
-            snap.buffVersion?.let { append("  ").append(it) }
-            append("  (").append(where(snap, snap.buffPath)).append(")")
+            append("  (").append(where(snap, snap.byPath)).append(")")
+            // `buff` runs beside `by`, as part of it, and is named only when something is wrong with it.
+            // Without a `by` there is nothing for it to be beside, which the line above already says.
+            if (snap.buffLight == ServerLight.PROBLEM && snap.byPath != null) {
+                append("\n  buff: ").append(if (snap.buffFound) "stopped unexpectedly" else "not found beside by")
+            }
         }
     }
 

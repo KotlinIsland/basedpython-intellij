@@ -120,8 +120,8 @@ Edit, type check, refactor, run, test and debug both Python and [basedpython](ht
   *always*, or **push-to-hint**: drawn only while you hold a key (`Ctrl+Alt` by default,
   configurable). Hold it to read the inferred types, let go and the code is as you wrote
   it. A kind set to never is switched off in `by` itself, so it is never even inferred.
-- Optional status bar widget showing live `by` / `buff` LSP health (green = running,
-  gray = stopped, red = binary missing).
+- Optional status bar widget showing live `by` LSP health (green = running,
+  gray = stopped, red = binary missing), `buff` counted as part of it.
 
 ### Semantic highlighting
 - Driven by the `by` LSP, which is always preferred when available: it knows the types and
@@ -336,8 +336,8 @@ Edit, type check, refactor, run, test and debug both Python and [basedpython](ht
 - IntelliJ Platform 2026.3 or newer, build 263.7307 on (IntelliJ IDEA Ultimate or PyCharm
   Professional). Not the Community editions: `com.intellij.modules.lsp` is a paid-IDE module, which is why
   Marketplace lists IntelliJ IDEA Community and PyCharm Community as unsupported products.
-- A project with basedpython installed (`uv add --dev basedpython`), exposing `by` and
-  `buff` in `.venv/` or on `PATH`.
+- A project with basedpython installed (`uv add --dev basedpython`), exposing `by` in
+  `.venv/` or on `PATH`, with the `buff` it installs beside it.
 
 ## Building
 ```bash

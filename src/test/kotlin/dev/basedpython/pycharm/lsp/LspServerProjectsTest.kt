@@ -53,7 +53,7 @@ class LspServerProjectsTest {
     /** Which of `by` and `buff` in [project] say they support each of [files]. */
     private fun supported(project: Project, files: List<VirtualFile>): List<String> {
         val by = ByLspServerDescriptor(project, launch, emptyList())
-        val buff = BuffLspServerDescriptor(project, launch, emptyList())
+        val buff = BuffLspServerDescriptor(project, launch)
         return files.map { file ->
             listOfNotNull("by".takeIf { by.isSupportedFile(file) }, "buff".takeIf { buff.isSupportedFile(file) })
                 .joinToString("+").ifEmpty { "-" }

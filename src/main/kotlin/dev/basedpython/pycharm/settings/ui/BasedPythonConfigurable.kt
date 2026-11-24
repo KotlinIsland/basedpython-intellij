@@ -42,9 +42,12 @@ import dev.basedpython.pycharm.util.BasedPythonBundle
  *
  * Laid out by server rather than by kind of setting: everything about `by` — whether it runs, which
  * binary, its arguments, its features — sits in one section that is disabled as a whole when `by`
- * is off, and the same for `buff`. It used to be a Binaries section, a Servers section and an Args
- * section each naming both servers, then a server's features at the very bottom, so turning one
- * server off left its path, arguments and features looking as live as the other's.
+ * is off. It used to be a Binaries section, a Servers section and an Args section each naming both
+ * servers, then a server's features at the very bottom, so turning one server off left its path,
+ * arguments and features looking as live as the other's.
+ *
+ * `buff` has no section: it runs beside `by`, as part of it, and its features — formatting, lint
+ * fixes and their documentation — are listed among `by`'s.
  *
  * Every explanation is a short comment *under* its control. Comments to the right of a control
  * widened the page past the dialog's default size, pushing the path fields and their Test buttons
@@ -63,7 +66,6 @@ internal class BasedPythonConfigurable(private val project: Project) :
 
     /** The project's choice from [pythonFilesRow], stored in [apply] once the rest is. */
     private var chosenOptIn: ProjectOptIn? = null
-    private lateinit var buffBinary: BinaryRow
 
     override fun createPanel(): DialogPanel {
         Disposer.dispose(uiDisposable)
@@ -109,24 +111,7 @@ internal class BasedPythonConfigurable(private val project: Project) :
                         row { checkBox("Highlight usages at caret").bindSelected(s::byDocumentHighlight) }
                         row { checkBox("Parameter info").bindSelected(s::bySignatureHelp) }
                         row { checkBox("Language injection (HTML, SQL, … in strings)").bindSelected(s::byLanguageInjection) }
-                    }
-                }.enabledIf(enabled)
-            }
-
-            // buff
-            group("buff: formatter and linter") {
-                lateinit var enabled: ComponentPredicate
-                row {
-                    enabled = checkBox("Run buff in this project")
-                        .bindSelected({ s.buffEnabled }, { if (it != s.buffEnabled) s.buffEnabled = it })
-                        .selected
-                }
-                indent {
-                    buffBinary = binaryRow(
-                        "buff", BasedPythonBinaries.BIN_BUFF, { s.buffPath }, { s.buffPath = it }, { app.defaultBuffPath },
-                    )
-                    extraArgsRow({ s.buffExtraArgs }, { s.buffExtraArgs = it }, app.defaultBuffExtraArgs)
-                    collapsibleGroup("Features") {
+                        // buff's, which runs beside by
                         row { checkBox("Formatting").bindSelected(s::buffFormatting) }
                         row { checkBox("Lint fixes").bindSelected(s::buffCodeActions) }
                         row { checkBox("Quick documentation for lint rules").bindSelected(s::buffHover) }
@@ -251,7 +236,7 @@ internal class BasedPythonConfigurable(private val project: Project) :
         // dialog (measured: 699 px of a 649 px viewport), for the reason [WRAP] gives
         row {
             comment(
-                "If not, by and buff check only .by files here. For every project: <a href='defaults'>basedpython Defaults</a>.",
+                "If not, by checks only .by files here. For every project: <a href='defaults'>basedpython Defaults</a>.",
                 maxLineLength = WRAP,
                 action = { e -> selectInSettings(e.source as? java.awt.Component, BasedPythonAppConfigurable.ID) },
             )
@@ -306,7 +291,6 @@ internal class BasedPythonConfigurable(private val project: Project) :
     override fun reset() {
         super.reset()
         byBinary.refresh()
-        buffBinary.refresh()
     }
 
     override fun apply() {
@@ -329,7 +313,6 @@ internal class BasedPythonConfigurable(private val project: Project) :
             if (choice != BasedPythonOptIn.projectChoice(project)) BasedPythonOptIn.choose(project, choice)
         }
         byBinary.refresh()
-        buffBinary.refresh()
     }
 
     override fun disposeUIResources() {

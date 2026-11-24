@@ -275,6 +275,8 @@ class BasedPythonBundleTest {
             "download.result.failed",
             "notification.lspBinaryMissing.title",
             "notification.lspBinaryMissing.content",
+            "notification.buffMissing.title",
+            "notification.buffMissing.content",
             "notification.lspCrashed.title",
             "notification.lspCrashed.content",
             "notification.byOutdated.title",
@@ -388,13 +390,13 @@ class BasedPythonBundleTest {
 
     @Test
     fun `quoted placeholder uses doubled apostrophes so value is wrapped in single quotes`() {
-        // notification.lspBinaryMissing.name=''{0}''
-        assertEquals("'by'", msg("notification.lspBinaryMissing.name", "by"))
+        // notification.lspBinaryMissing.title=basedpython: ''{0}'' not found
+        assertEquals("basedpython: 'by' not found", msg("notification.lspBinaryMissing.title", "by"))
         // A lone `&` is a mnemonic marker the bundle turns into nothing (measured in the sandbox: the
         // balloon read "Languages  Frameworks"), and `&&` is the macOS mnemonic marker, so a literal
         // one is written `\&`.
         assertTrue(
-            com.intellij.BundleBase.replaceMnemonicAmpersand(msg("notification.lspBinaryMissing.content", "by"))!!
+            com.intellij.BundleBase.replaceMnemonicAmpersand(msg("notification.lspBinaryMissing.content"))!!
                 .contains("Settings | Languages & Frameworks | basedpython"),
         )
         assertEquals("basedpython: 'buff' language server stopped", msg("notification.lspCrashed.title", "buff"))

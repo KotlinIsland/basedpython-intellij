@@ -33,17 +33,25 @@ internal enum class ServerLight {
     PROBLEM,
 }
 
+/**
+ * `buff` is reported only as part of `by`, which it runs beside: [buffLight] is there so that a
+ * `buff` that is missing or has died can say so, and nothing else about it is shown.
+ */
 internal data class ServerSnapshot(
     val byLight: ServerLight,
     val buffLight: ServerLight,
     val byPath: String?,
-    val buffPath: String?,
+    /** Whether a `buff` was found beside the `by` at [byPath]. */
+    val buffFound: Boolean,
     /** What the running server said its version is, or `null` while none is running. */
     val byVersion: String?,
-    val buffVersion: String?,
-    /** Whether the binaries have been looked for yet; until they have, [byPath] and [buffPath] mean nothing. */
+    /** Whether the binaries have been looked for yet; until they have, [byPath] means nothing. */
     val resolved: Boolean,
-)
+) {
+    /** What the widget shows: `by`'s light, unless `buff` has a problem, which is then `by`'s. */
+    val light: ServerLight
+        get() = if (buffLight == ServerLight.PROBLEM) ServerLight.PROBLEM else byLight
+}
 
 /**
  * Pure state mapping, split out so it can be unit-tested without an IDE fixture.
@@ -101,13 +109,13 @@ internal class LspServerStateService(private val project: Project) : Disposable 
         val found = binaries
         return ServerSnapshot(
             byLight = lightFor(settings.byEnabled, found, found?.by, ByLspServerSupportProvider::class.java),
-            buffLight = lightFor(settings.buffEnabled, found, found?.buff, BuffLspServerSupportProvider::class.java),
+            // On with `by`: it runs beside it, as part of it.
+            buffLight = lightFor(settings.byEnabled, found, found?.buff, BuffLspServerSupportProvider::class.java),
             // The full command, not just the exe: for a uv launch the exe alone reads as "uv",
             // which tells the user nothing about which toolchain is actually running.
             byPath = found?.by?.describe(),
-            buffPath = found?.buff?.describe(),
+            buffFound = found?.buff != null,
             byVersion = runningServerVersion(project, ByLspServerSupportProvider::class.java),
-            buffVersion = runningServerVersion(project, BuffLspServerSupportProvider::class.java),
             resolved = found != null,
         )
     }

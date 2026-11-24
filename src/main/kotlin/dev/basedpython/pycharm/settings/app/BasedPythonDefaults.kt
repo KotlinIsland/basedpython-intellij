@@ -24,9 +24,6 @@ object BasedPythonDefaults {
   fun effectiveByPath(projectValue: String?, default: String?): String? =
     if (isSet(projectValue)) projectValue else default
 
-  fun effectiveBuffPath(projectValue: String?, default: String?): String? =
-    if (isSet(projectValue)) projectValue else default
-
   /**
    * Extra-args resolution. An empty project value is treated as "inherit"; a
    * non-blank project value overrides. Returns "" rather than null so callers
@@ -44,18 +41,9 @@ object BasedPythonDefaults {
   fun effectiveByPath(projectValue: String?): String? =
     effectiveByPath(projectValue, BasedPythonAppSettings.getInstance().defaultByPath)
 
-  fun effectiveBuffPath(projectValue: String?): String? =
-    effectiveBuffPath(projectValue, BasedPythonAppSettings.getInstance().defaultBuffPath)
-
   fun effectiveByExtraArgs(projectValue: String?): String =
     effectiveExtraArgs(projectValue, BasedPythonAppSettings.getInstance().defaultByExtraArgs)
 
-  fun effectiveBuffExtraArgs(projectValue: String?): String =
-    effectiveExtraArgs(projectValue, BasedPythonAppSettings.getInstance().defaultBuffExtraArgs)
-
   fun effectiveByEnabled(projectValue: Boolean?): Boolean =
     effectiveEnabled(projectValue, BasedPythonAppSettings.getInstance().defaultByEnabled)
-
-  fun effectiveBuffEnabled(projectValue: Boolean?): Boolean =
-    effectiveEnabled(projectValue, BasedPythonAppSettings.getInstance().defaultBuffEnabled)
 }

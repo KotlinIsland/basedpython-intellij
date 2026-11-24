@@ -47,13 +47,13 @@ class DownloadBinariesAction : AnAction() {
             missingBinaries(project).isNotEmpty()
     }
 
-    /** Names of the binaries that currently fail to resolve for [project]. */
-    private fun missingBinaries(project: Project): List<String> {
-        val missing = mutableListOf<String>()
-        if (!BasedPythonBinaries.isByAvailable(project)) missing.add("by")
-        if (!BasedPythonBinaries.isBuffAvailable(project)) missing.add("buff")
-        return missing
-    }
+    /**
+     * Names of the binaries that currently fail to resolve for [project]. `buff` is looked for only
+     * beside `by`, so either one missing is the pair missing: both are installed, side by side, and
+     * settings pointed at that `by`.
+     */
+    private fun missingBinaries(project: Project): List<String> =
+        if (BasedPythonBinaries.isBuffAvailable(project)) emptyList() else ByBinaryDownloadPlan.BINARY_NAMES
 
     override fun actionPerformed(e: AnActionEvent) {
         val project = e.project ?: return
@@ -177,12 +177,9 @@ class DownloadBinariesAction : AnAction() {
         }
     }
 
+    /** Points settings at the downloaded `by`; the `buff` installed beside it goes with it. */
     private fun applyToSettings(project: Project, name: String, target: Path) {
-        val settings = BasedPythonSettings.getInstance(project)
-        when (name) {
-            "by" -> settings.byPath = target.toString()
-            "buff" -> settings.buffPath = target.toString()
-        }
+        if (name == BasedPythonBinaries.BIN_BY) BasedPythonSettings.getInstance(project).byPath = target.toString()
     }
 
     private fun notifyResult(project: Project, installed: List<String>, failures: List<String>) {
