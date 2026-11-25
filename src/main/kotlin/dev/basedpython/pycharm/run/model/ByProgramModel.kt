@@ -1,5 +1,6 @@
 package dev.basedpython.pycharm.run.model
 
+import com.intellij.codeInsight.codeVision.CodeVisionHost
 import com.intellij.codeInsight.daemon.DaemonCodeAnalyzer
 import com.intellij.ide.trustedProjects.TrustedProjects
 import com.intellij.ide.trustedProjects.TrustedProjectsListener
@@ -7,6 +8,7 @@ import com.intellij.openapi.Disposable
 import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.components.Service
 import com.intellij.openapi.components.service
+import com.intellij.openapi.editor.EditorFactory
 import com.intellij.openapi.fileEditor.FileDocumentManager
 import com.intellij.openapi.progress.ProgressManager
 import com.intellij.openapi.project.Project
@@ -498,13 +500,23 @@ internal class ByProgramModel(private val project: Project, scope: CoroutineScop
             .getClients(ByLspServerSupportProvider::class.java)
             .firstOrNull { it.state == LspServerState.Running }
 
-    /** Draws [file] again, whose answer came after it was drawn without it. */
+    /**
+     * Draws [file] again, whose answer came after it was drawn without it: its highlighting, and the code
+     * vision its editors work out outside the daemon, the test history's among it, which no highlighting
+     * pass asks again.
+     */
     private fun rehighlight(file: VirtualFile) {
         ApplicationManager.getApplication().invokeLater(
             {
                 if (!file.isValid) return@invokeLater
                 val psi = PsiManager.getInstance(project).findFile(file) ?: return@invokeLater
                 DaemonCodeAnalyzer.getInstance(project).restart(psi, LATE_REASON)
+                val codeVision = project.service<CodeVisionHost>()
+                for (editor in EditorFactory.getInstance().allEditors) {
+                    if (editor.project == project && FileDocumentManager.getInstance().getFile(editor.document) == file) {
+                        codeVision.invalidateProvider(CodeVisionHost.LensInvalidateSignal(editor))
+                    }
+                }
             },
             project.disposed,
         )

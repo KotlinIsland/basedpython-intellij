@@ -17,6 +17,7 @@ import com.intellij.testFramework.runInEdtAndWait
 import dev.basedpython.pycharm.lsp.BuffLspServerSupportProvider
 import dev.basedpython.pycharm.lsp.ByLspServerSupportProvider
 import dev.basedpython.pycharm.run.model.ByProgramModel
+import dev.basedpython.pycharm.run.test.history.ByTestHistory
 import org.junit.jupiter.api.extension.ExtensionContext
 
 /**
@@ -56,6 +57,8 @@ fun codeInsightFixture(
     // The light project is shared by every test, and so is its program model: module names one test
     // put in were completed by Run Anything in a later one, whenever that ran after.
     fixture.project.serviceIfCreated<ByProgramModel>()?.forgetAll()
+    // and its test history, which one test's runs would otherwise draw above another's tests
+    fixture.project.serviceIfCreated<ByTestHistory>()?.clear()
     fixture.tearDown()
   }
 }

@@ -733,6 +733,8 @@
             implementation="dev.basedpython.pycharm.lsp.vision.ByUsagesCodeVisionProvider"/>
         <codeInsight.daemonBoundCodeVisionProvider
             implementation="dev.basedpython.pycharm.lsp.vision.ByInheritorsCodeVisionProvider"/>
+        <!-- The code vision from a test's run history is in basedpython-testrunner.xml: it is fed by
+             the SM test runner. -->
         <!-- Code vision: the code author above each declaration `by`'s outline names. -->
         <vcs.codeVisionLanguageContext
             language="basedpython"

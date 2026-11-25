@@ -13,6 +13,12 @@
   a helper or a fixture that raised, is marked too while its file is open. The mark stays on its
   statement as lines are typed above it, and goes once the test passes. It is the *Failed test line*
   inspection, under basedpython.
+- Above each test that has run in the IDE, how long its last run took and how long ago, *12 ms, 2 min
+  ago*; a click selects it in that run's tab, or lists its recent runs when the tab is gone or hides
+  passed tests. A test whose last ten runs both passed and failed says *failed 3 of last 10 · run until
+  it fails*, and a click runs it again and again, up to 100 times, until a run fails, showing which run
+  it is on; a click on that, or the progress's cancel, stops it. A parametrized test sums its cases.
+  Both are under *Test run history* in the code vision settings.
 
 ### Changed
 

@@ -15,6 +15,9 @@
   producer that makes its configurations: the configuration they create runs under the SM test
   runner, and registered from plugin.xml they were loaded whether or not that runner exists.
 
+  So does the test history: what fills it is the SM runner's events, and a click on its code vision
+  selects a test in a run's results tree.
+
   And so do the two views of a project's tests. The gutter icon runs a test through that producer,
   and the test tree runs, debugs and reports on tests through that configuration type — which
   `ConfigurationTypeUtil` cannot find, and throws for, where this file was not loaded.
@@ -51,12 +54,24 @@
             enabledByDefault="true"
             level="WARNING"
             implementationClass="dev.basedpython.pycharm.run.test.failure.ByTestFailedLineInspection"/>
+        <!-- Code vision from the IDE's own runs of each test, beside `by`'s counts in plugin.xml:
+             "12 ms, 2 min ago", and "failed 3 of last 10 · run until it fails" for a flaky one, under one
+             switch, Test run history. Not daemon-bound: a run's end and the passing of time redraw it. -->
+        <codeInsight.codeVisionProvider
+            implementation="dev.basedpython.pycharm.lsp.vision.ByLastRunCodeVisionProvider"/>
+        <codeInsight.codeVisionProvider
+            implementation="dev.basedpython.pycharm.lsp.vision.ByFlakyCodeVisionProvider"/>
+        <config.codeVisionGroupSettingProvider
+            implementation="dev.basedpython.pycharm.lsp.vision.ByTestHistoryCodeVisionSettings"/>
     </extensions>
 
     <projectListeners>
         <!-- Test outcomes for the node view's tree, from every run the SM runner reports —
              whichever button started it. -->
         <listener class="dev.basedpython.pycharm.run.test.node.ByTestRunStateListener"
+                  topic="com.intellij.execution.testframework.sm.runner.SMTRunnerEventsListener"/>
+        <!-- Each finished test of a basedpython run, for its history: how long, when, and how it came out. -->
+        <listener class="dev.basedpython.pycharm.run.test.history.ByTestHistoryListener"
                   topic="com.intellij.execution.testframework.sm.runner.SMTRunnerEventsListener"/>
     </projectListeners>
 </idea-plugin>
