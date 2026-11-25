@@ -9,8 +9,13 @@ import dev.basedpython.pycharm.run.test.ByPytest
  * @param target the pytest target it happened in, as pytest reports it — the project's `.by` or `.py`
  *   in a run in place, the *transpiled* `.py` in a staged one — or null when nothing narrower than
  *   the run itself is to blame (a `by` diagnostic, a missing binary).
+ * @param source how [target] is read, as a [ByCollectedNode]'s is
  */
-internal data class ByCollectionError(val target: String?, val message: String)
+internal data class ByCollectionError(
+    val target: String?,
+    val message: String,
+    val source: ByTestSource = ByTestSource.TRANSPILED,
+)
 
 /**
  * Which pytest run a node id came from, which is the difference between a path that stands for a
@@ -41,10 +46,12 @@ internal data class ByCollectedNode(val nodeId: String, val source: ByTestSource
 internal data class ByCollection(
     val nodes: List<ByCollectedNode> = emptyList(),
     val errors: List<ByCollectionError> = emptyList(),
+    /** The paths of files whose editor text differs from what was collected, as their nodes' targets. */
+    val unsavedFiles: Set<String> = emptySet(),
 ) {
     /** The two runs' results, side by side; neither can shadow the other's tests. */
     operator fun plus(other: ByCollection): ByCollection =
-        ByCollection(nodes + other.nodes, errors + other.errors)
+        ByCollection(nodes + other.nodes, errors + other.errors, unsavedFiles + other.unsavedFiles)
 }
 
 /**

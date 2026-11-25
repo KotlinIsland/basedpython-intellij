@@ -9,7 +9,6 @@ import com.intellij.openapi.components.Service
 import com.intellij.openapi.components.service
 import com.intellij.openapi.editor.EditorFactory
 import com.intellij.openapi.project.Project
-import com.intellij.platform.lsp.api.Lsp4jClient
 import com.intellij.platform.lsp.api.LspServerNotificationsHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -64,7 +63,7 @@ internal class ByInlayRefresh(private val project: Project, scope: CoroutineScop
     }
 
     /**
-     * What hears `by`'s requests to the client, answering `workspace/inlayHint/refresh` as the
+     * What hears `by`'s requests to the client ([dev.basedpython.pycharm.lsp.ByLspClient]), answering `workspace/inlayHint/refresh` as the
      * platform does and then with [request]. Answered at once either way: the request carries
      * nothing back, and `by` does not wait on it.
      *
@@ -84,13 +83,6 @@ internal class ByInlayRefresh(private val project: Project, scope: CoroutineScop
         override fun refreshTextDocumentContent(params: TextDocumentContentRefreshParams): CompletableFuture<Void> =
             platform.refreshTextDocumentContent(params)
     }
-
-    /**
-     * The lsp4j client the platform builds for `by`, around [Handler]. A subclass rather than an
-     * `Lsp4jClient` constructed outright: its constructor is `@ApiStatus.OverrideOnly`, and the
-     * plugin verifier reports invoking it from anywhere but a subclass.
-     */
-    class Client(project: Project, platform: LspServerNotificationsHandler) : Lsp4jClient(Handler(project, platform))
 
     companion object {
         const val REASON = "by asked for its inlay hints again (workspace/inlayHint/refresh)"

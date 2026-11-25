@@ -1,6 +1,8 @@
 package dev.basedpython.pycharm.run.model
 
 import com.intellij.codeInsight.daemon.DaemonCodeAnalyzer
+import com.intellij.ide.trustedProjects.TrustedProjects
+import com.intellij.ide.trustedProjects.TrustedProjectsListener
 import com.intellij.openapi.Disposable
 import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.components.Service
@@ -18,6 +20,7 @@ import com.intellij.psi.PsiManager
 import com.intellij.util.containers.ContainerUtil
 import com.intellij.util.messages.Topic
 import dev.basedpython.pycharm.lsp.ByAnswer
+import dev.basedpython.pycharm.lsp.ByExperimental
 import dev.basedpython.pycharm.lsp.ByLateAnswers
 import dev.basedpython.pycharm.lsp.ByLspLifecycleListener
 import dev.basedpython.pycharm.lsp.ByLspServerSupportProvider
@@ -31,11 +34,14 @@ import dev.basedpython.pycharm.lsp.ext.ByRunModulesParams
 import dev.basedpython.pycharm.lsp.ext.ByRunModulesProjectReply
 import dev.basedpython.pycharm.lsp.ext.ByServerExtensions
 import dev.basedpython.pycharm.lsp.ext.ByTestItemsParams
+import dev.basedpython.pycharm.lsp.ext.ByTestItemsResponse
+import dev.basedpython.pycharm.run.test.ByTestCollection
 import dev.basedpython.pycharm.run.test.ByTestRunner
 import dev.basedpython.pycharm.lang.dialect.BasedPythonSources
 import dev.basedpython.pycharm.run.main.ByMainFunction
 import dev.basedpython.pycharm.settings.BasedPythonSettings
 import dev.basedpython.pycharm.util.Debounced
+import dev.basedpython.pycharm.util.DebouncedPerKey
 import java.net.URI
 import java.nio.file.Paths
 import kotlinx.coroutines.CoroutineScope
@@ -73,6 +79,19 @@ import kotlin.time.Duration.Companion.seconds
  * Per-file answers are held against the document's modification stamp, so an edit is never answered
  * with what the file said before it. Project-wide answers are refreshed a moment after the project's
  * files change on disk and whenever the server (re)starts; [CHANGED] says when they have.
+ *
+ * ## Keeping the project's tests current
+ *
+ * [projectTests] is put together from project-wide answers and per-file ones ([ByTestAnswers] says
+ * which wins). What asks again depends on the `by`:
+ *
+ *  - one that advertises [ByExperimental.TEST_ITEMS_CHANGED] says when its answer changed, about a
+ *    file or the project, and is asked again only then ([testItemsChanged]) and when it starts: not on
+ *    a save, nor while typing. It is told which tree to give ([ByTestCollection]), and given pytest's
+ *    collection only in a trusted project;
+ *  - one that does not reads the text, whatever Settings chose, since it takes no `testCollection`.
+ *    It is asked about the project when files change on disk, as before, and about a file a moment
+ *    after an edit to it stops ([documentChanged], [TYPING_DEBOUNCE]), so the tree follows typing.
  */
 @Service(Service.Level.PROJECT)
 internal class ByProgramModel(private val project: Project, scope: CoroutineScope) : Disposable {
@@ -102,7 +121,22 @@ internal class ByProgramModel(private val project: Project, scope: CoroutineScop
     @Volatile
     private var tests: ByProjectTests? = null
 
-    private val projectRefresh = Debounced(scope, REFRESH_DEBOUNCE) { refreshProject() }
+    /** What [tests] is put together from. */
+    private val testAnswers = ByTestAnswers<VirtualFile, ByTestFileAnswer, ByTestTopError<VirtualFile>>()
+
+    private val modulesRefresh = Debounced(scope, REFRESH_DEBOUNCE) { refreshModules() }
+    private val testsRefresh = Debounced(scope, REFRESH_DEBOUNCE) { refreshTests() }
+
+    /** One file's tests asked again, a moment after it was edited or `by` said it changed. */
+    private val testFileRefresh = DebouncedPerKey<VirtualFile>(scope, TYPING_DEBOUNCE) { refreshTestFile(it) }
+
+    /** The server tests are asked of, when a test says which. */
+    @Volatile
+    private var testsClientForTests: LspClient? = null
+
+    /** Whether the project is trusted, when a test says: a headless IDE trusts every project. */
+    @Volatile
+    private var trustedForTests: Boolean? = null
 
     init {
         project.messageBus.connect(this).subscribe(
@@ -116,6 +150,19 @@ internal class ByProgramModel(private val project: Project, scope: CoroutineScop
                     testFiles.clear()
                     testFileRunners.clear()
                     requestProjectRefresh()
+                }
+            },
+        )
+        // Pytest's collection waits for trust, and the tree is asked for again when it comes.
+        ApplicationManager.getApplication().messageBus.connect(this).subscribe(
+            TrustedProjectsListener.TOPIC,
+            object : TrustedProjectsListener {
+                override fun onProjectTrusted(project: Project) {
+                    if (project == this@ByProgramModel.project) testCollectionChanged()
+                }
+
+                override fun onProjectUntrusted(project: Project) {
+                    if (project == this@ByProgramModel.project) testCollectionChanged()
                 }
             },
         )
@@ -243,20 +290,81 @@ internal class ByProgramModel(private val project: Project, scope: CoroutineScop
         (tests?.byFile?.keys.orEmpty().asSequence() + testFiles.keys.asSequence())
             .firstOrNull { it.isValid && stagedPath(it) == path }
 
-    private suspend fun askTestItems(client: LspClient, file: VirtualFile, stamp: Long): List<ByTestItem>? {
+    private suspend fun askTestItems(client: LspClient, file: VirtualFile, stamp: Long): List<ByTestItem>? =
+        askTestFile(client, file, stamp)?.items
+
+    /**
+     * `by/testItems` about [file] at revision [stamp], held for that revision; null when it could not
+     * be asked. A file no project holds has no tests. [answered] is handed the whole answer.
+     */
+    private suspend fun askTestFile(
+        client: LspClient,
+        file: VirtualFile,
+        stamp: Long,
+        answered: (ByTestItemsResponse?) -> Unit = {},
+    ): ByTestFileAnswer? {
         val answer = client.awaitBy("by/testItems", ANSWER_TIMEOUT_MS) {
-            (it as ByServerExtensions).testItems(ByTestItemsParams(client.descriptor.getFileUri(file)))
+            (it as ByServerExtensions).testItems(ByTestItemsParams(client.descriptor.getFileUri(file), collectionFor(client)))
         }
         val found = when (answer) {
-            is ByAnswer.Answer -> answer.value.files.firstOrNull()
-            ByAnswer.None -> null
+            is ByAnswer.Answer -> answer.value.files.firstOrNull()?.let(ByTestFileAnswer::of) ?: ByTestFileAnswer.NONE
+            ByAnswer.None -> ByTestFileAnswer.NONE
             ByAnswer.Failed -> return null
         }
-        val items = found?.tests.orEmpty().map(ByTestItem::of)
-        testFileRunners[file] = Stamped(stamp, ByTestRunner.of(found?.runner))
-        testFiles[file] = Stamped(stamp, items)
-        return items
+        testFileRunners[file] = Stamped(stamp, found.runner)
+        testFiles[file] = Stamped(stamp, found.items)
+        answered(answer.value)
+        return found
     }
+
+    /**
+     * Takes what an edit to [file] did to the project's tests, a moment after it stops: asked of a `by`
+     * that reads the text, which does not say when that changed. A no-op for a `by` that says, and
+     * before the project's tests are known at all. Called for every edit of every document, so it
+     * asks nothing: a file `by` does not serve is dropped when the moment comes.
+     */
+    fun documentChanged(file: VirtualFile) {
+        if (tests == null) return
+        val client = testsClient() ?: return
+        if (ByExperimental.advertises(client, ByExperimental.TEST_ITEMS_CHANGED)) return
+        testFileRefresh.request(file)
+    }
+
+    /**
+     * `by/testItemsChanged`: what `by` answers about [uri]'s tests changed, or with none, about the
+     * project's. Any thread.
+     */
+    fun testItemsChanged(uri: String?) {
+        val file = uri?.let(::fileAt)
+        if (file == null) testsRefresh.request() else testFileRefresh.request(file)
+    }
+
+    /** Settings chose the other collection, or the project's trust changed: the whole tree is asked again. */
+    fun testCollectionChanged() {
+        testFileRefresh.cancelAll()
+        testsRefresh.request()
+    }
+
+    /** Asks about [file]'s tests, and puts the answer into [projectTests] if nothing newer came first. */
+    private suspend fun refreshTestFile(file: VirtualFile) {
+        if (!file.isValid) return
+        val client = testsClientForTests ?: byServerFor(project, file) ?: return
+        val stamp = stampOf(file)
+        val issued = testAnswers.issue()
+        var status = ByTestAnswers.Status()
+        val found = askTestFile(client, file, stamp) { status = it.status() } ?: return
+        if (testAnswers.file(issued, file, found, status)) testsChanged()
+    }
+
+    /**
+     * What `testCollection` a request to [client] says: nothing to a `by` that refuses the field, and
+     * never pytest in a project that is not trusted, since collecting runs the project's code.
+     */
+    private fun collectionFor(client: LspClient): String? = ByTestCollection.requested(
+        chosen = BasedPythonSettings.getInstance(project).testCollection,
+        trusted = trustedForTests ?: TrustedProjects.isProjectTrusted(project),
+        takesIt = ByExperimental.advertises(client, ByExperimental.TEST_ITEMS_CHANGED),
+    )?.id
 
     // ------------------------------------------------------------------------------------------
     // Module names
@@ -286,15 +394,25 @@ internal class ByProgramModel(private val project: Project, scope: CoroutineScop
             ?: run { requestProjectRefresh(); ByRunModules.Main(known = false, module = null) }
 
     /** Asks for the project-wide answers again, a moment from now. Safe from any thread. */
-    fun requestProjectRefresh() = projectRefresh.request()
+    fun requestProjectRefresh() {
+        modulesRefresh.request()
+        testsRefresh.request()
+    }
 
-    private suspend fun refreshProject() {
+    /**
+     * A source or configuration file of the project changed on disk: the project-wide answers are asked
+     * again, a moment from now, but for the tests of a `by` that says when those changed.
+     */
+    fun filesChanged() {
+        modulesRefresh.request()
+        val client = testsClient()
+        if (client == null || !ByExperimental.advertises(client, ByExperimental.TEST_ITEMS_CHANGED)) testsRefresh.request()
+    }
+
+    private suspend fun refreshModules() {
         val client = anyClient() ?: return
         val runModules = client.awaitBy("by/runModules", ANSWER_TIMEOUT_MS) {
             (it as ByServerExtensions).runModules(ByRunModulesParams())
-        }
-        val projectTests = client.awaitBy("by/testItems", ANSWER_TIMEOUT_MS) {
-            (it as ByServerExtensions).testItems(ByTestItemsParams())
         }
         runModules.value?.let { reply ->
             val next = ByRunModules.of(reply.projects.firstOrNull() ?: ByRunModulesProjectReply(), ::pathOf)
@@ -303,25 +421,50 @@ internal class ByProgramModel(private val project: Project, scope: CoroutineScop
             // The run gutter's tooltip names what a module was last run with, by its module name.
             if (changed) restartDaemon()
         }
-        projectTests.value?.let { reply ->
-            val files = reply.files.mapNotNull { file -> file.uri?.let(::fileAt)?.let { it to file } }
-            val next = ByProjectTests(
-                byFile = files.associate { (virtualFile, file) -> virtualFile to file.tests.map(ByTestItem::of) },
-                runners = files.mapNotNull { (virtualFile, file) -> ByTestRunner.of(file.runner)?.let { virtualFile to it } }.toMap(),
-            )
-            // Where each test file is staged, before anyone is told there are tests to run: a target
-            // and a node id are built from it. Asked only where it is not known, since it changes
-            // when a file moves or the server restarts, both of which forget it.
-            val outputs = ByBuildOutputs.getInstance(project)
-            withContext(Dispatchers.IO) {
-                for (file in next.byFile.keys) {
-                    if (file.extension == BY_EXTENSION && outputs.cached(file) == null) outputs.of(file)
-                }
-            }
-            tests = next
-        }
         if (!project.isDisposed) project.messageBus.syncPublisher(CHANGED).run()
     }
+
+    private suspend fun refreshTests() {
+        val client = testsClient() ?: return
+        val issued = testAnswers.issue()
+        val reply = client.awaitBy("by/testItems", ANSWER_TIMEOUT_MS) {
+            (it as ByServerExtensions).testItems(ByTestItemsParams(testCollection = collectionFor(client)))
+        }.value ?: return
+        val files = reply.files.mapNotNull { file -> file.uri?.let(::fileAt)?.let { it to ByTestFileAnswer.of(file) } }.toMap()
+        // Where each test file is staged, before anyone is told there are tests to run: a target
+        // and a node id are built from it. Asked only where it is not known, since it changes
+        // when a file moves or the server restarts, both of which forget it.
+        val outputs = ByBuildOutputs.getInstance(project)
+        withContext(Dispatchers.IO) {
+            for ((file, answer) in files) {
+                if (answer.items.any { it.runnable } && file.extension == BY_EXTENSION && outputs.cached(file) == null) outputs.of(file)
+            }
+        }
+        testAnswers.project(issued, files, reply.status(), reply.topErrors(::fileAt))
+        testsChanged()
+    }
+
+    /** Makes [tests] what [testAnswers] holds, once a project-wide answer is among it, and says so. */
+    private fun testsChanged() {
+        if (!testAnswers.hasProjectAnswer) return
+        val held = testAnswers.snapshot()
+        tests = ByProjectTests(
+            // A file whose only items are errors holds no tests: those are its collection's errors.
+            byFile = held.files.filterValues { answer -> answer.items.any { it.runnable } }.mapValues { it.value.items },
+            runners = held.files.mapNotNull { (file, answer) -> answer.runner?.let { file to it } }.toMap(),
+            collection = ByTestCollectionFacts(
+                unsaved = held.files.filterValues { it.unsaved }.keys,
+                fileErrors = held.files.filterValues { it.errors.isNotEmpty() }.mapValues { it.value.errors },
+                errors = held.errors,
+                collecting = held.status.collecting,
+                unavailable = held.status.unavailable,
+            ),
+        )
+        if (!project.isDisposed) project.messageBus.syncPublisher(CHANGED).run()
+    }
+
+    /** The server the project's tests are asked of. */
+    private fun testsClient(): LspClient? = testsClientForTests ?: anyClient()
 
     // ------------------------------------------------------------------------------------------
 
@@ -375,6 +518,7 @@ internal class ByProgramModel(private val project: Project, scope: CoroutineScop
     }
 
     override fun dispose() {
+        testFileRefresh.cancelAll()
         asking.clear()
         entryPoints.clear()
         testFiles.clear()
@@ -416,7 +560,33 @@ internal class ByProgramModel(private val project: Project, scope: CoroutineScop
         testFiles.clear()
         modules = null
         tests = null
+        testAnswers.clear()
+        testFileRefresh.cancelAll()
+        testsClientForTests = null
+        trustedForTests = null
     }
+
+    /** Has the project read as trusted or not, rather than as the IDE says; null puts that back. */
+    @TestOnly
+    fun trustForTests(trusted: Boolean?) {
+        trustedForTests = trusted
+    }
+
+    /** Sets what the project-wide answer says about pytest's collection beside the tests. */
+    @TestOnly
+    fun rememberTestCollection(collection: ByTestCollectionFacts) {
+        tests = (tests ?: ByProjectTests(emptyMap())).copy(collection = collection)
+    }
+
+    /** Has the project's tests asked of [client], rather than of the running `by`; null puts that back. */
+    @TestOnly
+    fun answerTestsWith(client: LspClient?) {
+        testsClientForTests = client
+    }
+
+    /** Asks for the project's tests now, as a refresh a moment after a change would. */
+    @TestOnly
+    suspend fun refreshTestsNow() = refreshTests()
 
     companion object {
         fun getInstance(project: Project): ByProgramModel = project.service()
@@ -451,6 +621,16 @@ internal class ByProgramModel(private val project: Project, scope: CoroutineScop
 
         /** Long enough that a save-all is one refresh. */
         private val REFRESH_DEBOUNCE = 500.milliseconds
+
+        /**
+         * How long typing has to stop before a file's tests are asked again: the platform's own
+         * default for re-highlighting after typing (`DaemonCodeAnalyzerSettings.autoReparseDelay`), so
+         * the tree changes with the editor's highlighting rather than between keystrokes. A shorter
+         * wait would only send requests the next keystroke cancels: `by` takes 430–800 ms to answer
+         * about a 10,000-line test file just edited (measured with 0.0.3 and with main at
+         * `4220896d8`), and 14–65 ms about one it has already read.
+         */
+        internal val TYPING_DEBOUNCE = 300.milliseconds
 
         private const val RESTART_REASON = "basedpython run modules changed"
 

@@ -211,6 +211,22 @@ internal val ByBuildOutput.stagedPath: String?
 internal data class ByProjectTests(
     val byFile: Map<VirtualFile, List<ByTestItem>>,
     val runners: Map<VirtualFile, ByTestRunner> = emptyMap(),
+    /** The pytest collection's state and what it refused; see [ByTestCollectionFacts]. */
+    val collection: ByTestCollectionFacts = ByTestCollectionFacts(),
+)
+
+/** What a `by` that runs pytest's collection says about it beside the tests; nothing, from one that does not. */
+internal data class ByTestCollectionFacts(
+    /** Files whose editor text differs from what pytest collected. */
+    val unsaved: Set<VirtualFile> = emptySet(),
+    /** What pytest refused to collect in each file. */
+    val fileErrors: Map<VirtualFile, List<String>> = emptyMap(),
+    /** What it refused that is no file's tests. */
+    val errors: List<ByTestTopError<VirtualFile>> = emptyList(),
+    /** Whether a collection is running, whose answer will replace this one. */
+    val collecting: Boolean = false,
+    /** Why pytest cannot collect, when it cannot; the tests are then `by`'s reading. */
+    val unavailable: String? = null,
 )
 
 /** What `by/runModules` said about the project. */

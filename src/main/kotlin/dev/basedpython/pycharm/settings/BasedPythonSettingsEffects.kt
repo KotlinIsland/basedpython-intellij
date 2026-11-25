@@ -2,6 +2,7 @@ package dev.basedpython.pycharm.settings
 
 import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.application.WriteAction
+import com.intellij.openapi.components.serviceIfCreated
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.project.RootsChangeRescanningInfo
 import com.intellij.openapi.roots.ex.ProjectRootManagerEx
@@ -9,6 +10,8 @@ import com.intellij.openapi.util.EmptyRunnable
 import com.intellij.ui.EditorNotifications
 import dev.basedpython.pycharm.lang.dialect.BasedPythonProjectDetector
 import dev.basedpython.pycharm.lang.dialect.PyFileHandling
+import dev.basedpython.pycharm.run.model.ByProgramModel
+import dev.basedpython.pycharm.run.test.ByTestCollection
 
 /**
  * What the IDE has to be told when settings that it caches an answer to change — so every place
@@ -17,10 +20,15 @@ import dev.basedpython.pycharm.lang.dialect.PyFileHandling
 internal object BasedPythonSettingsEffects {
 
   /** The settings whose change the IDE does not notice by itself. */
-  data class Snapshot(val byEnabled: Boolean, val pyFileHandling: PyFileHandling, val indexGeneratedPython: Boolean)
+  data class Snapshot(
+    val byEnabled: Boolean,
+    val pyFileHandling: PyFileHandling,
+    val indexGeneratedPython: Boolean,
+    val testCollection: ByTestCollection,
+  )
 
   fun snapshot(settings: BasedPythonSettings): Snapshot =
-    Snapshot(settings.byEnabled, settings.pyFileHandling, settings.indexGeneratedPython)
+    Snapshot(settings.byEnabled, settings.pyFileHandling, settings.indexGeneratedPython, settings.testCollection)
 
   /** Announces whatever differs between [before] and the settings [project] has now. */
   fun announce(project: Project, before: Snapshot) {
@@ -33,6 +41,8 @@ internal object BasedPythonSettingsEffects {
     // the opt-in banner is not asked where `by` is off
     if (after.byEnabled != before.byEnabled) EditorNotifications.getInstance(project).updateAllNotifications()
     if (after.indexGeneratedPython != before.indexGeneratedPython) rescanRoots(project)
+    // `by` is asked for the other tree; a project that never asked for one has nothing to ask again.
+    if (after.testCollection != before.testCollection) project.serviceIfCreated<ByProgramModel>()?.testCollectionChanged()
   }
 
   /**

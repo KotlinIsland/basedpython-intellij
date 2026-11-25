@@ -59,7 +59,6 @@ import dev.basedpython.pycharm.debug.dfa.ByDataFlowServer
 import dev.basedpython.pycharm.env.ByLaunch
 import dev.basedpython.pycharm.lang.dialect.BasedPythonProjectDetector
 import dev.basedpython.pycharm.lsp.diagnostics.ByDiagnosticsSupport
-import dev.basedpython.pycharm.lsp.inlay.ByInlayRefresh
 import dev.basedpython.pycharm.settings.BasedPythonSettings
 import dev.basedpython.pycharm.inspections.rules.ByRuleConfiguration
 import dev.basedpython.pycharm.settings.app.BasedPythonAppSettings
@@ -267,9 +266,9 @@ internal class ByLspServerDescriptor(
   override fun startServerProcess(): BaseProcessHandler<*> =
     super.startServerProcess().mirrorStderrTo(project, "by")
 
-  /** Hears `workspace/inlayHint/refresh` for the hints this plugin draws; see [ByInlayRefresh]. */
+  /** Hears `workspace/inlayHint/refresh` for the hints this plugin draws, and `by`'s own notifications; see [ByLspClient]. */
   override fun createLsp4jClient(handler: LspServerNotificationsHandler): Lsp4jClient =
-    ByInlayRefresh.Client(project, handler)
+    ByLspClient(project, handler)
 
   /**
    * Which kinds of inlay hint `by` should bother computing.

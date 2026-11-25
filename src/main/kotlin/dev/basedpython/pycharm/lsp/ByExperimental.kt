@@ -25,6 +25,13 @@ internal object ByExperimental {
     /** `by/prepareInvertBoolean` and `by/invertBoolean`. */
     const val INVERT_BOOLEAN: String = "invertBoolean"
 
+    /**
+     * `by/testItemsChanged`, sent after each revision that changes what `by/testItems` answers, and
+     * `testCollection` in `by/testItems`, which came in the same contract: such a `by` is asked for
+     * pytest's collection or its own reading, and is relied on to say when its answer changed.
+     */
+    const val TEST_ITEMS_CHANGED: String = "testItemsChanged"
+
     /** Whether [client] said at `initialize` that it answers the extension [name]. */
     fun advertises(client: LspClient, name: String): Boolean {
         val experimental = client.initializeResult?.capabilities?.experimental as? JsonObject ?: return false

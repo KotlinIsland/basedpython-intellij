@@ -1,5 +1,6 @@
 package dev.basedpython.pycharm.settings
 
+import dev.basedpython.pycharm.run.test.ByTestCollection
 import dev.basedpython.pycharm.run.test.ByTestRunnerChoice
 import com.intellij.openapi.components.PersistentStateComponent
 import com.intellij.openapi.components.Service
@@ -158,6 +159,11 @@ class BasedPythonSettings : PersistentStateComponent<BasedPythonSettings.State> 
      * uses. A `String` for the same reason as [debugBackend].
      */
     var testRunner: String = "",
+    /**
+     * [ByTestCollection.id] of where the test tree comes from: pytest's collection, or `by`'s reading
+     * of the text. A `String` for the same reason as [debugBackend].
+     */
+    var testCollection: String = ByTestCollection.PYTEST.id,
   )
 
   private var state = State()
@@ -316,6 +322,9 @@ class BasedPythonSettings : PersistentStateComponent<BasedPythonSettings.State> 
   var testRunner: ByTestRunnerChoice
     get() = ByTestRunnerChoice.of(state.testRunner)
     set(value) { state.testRunner = value.id }
+  var testCollection: ByTestCollection
+    get() = ByTestCollection.of(state.testCollection)
+    set(value) { state.testCollection = value.id }
   var buffFormatting: Boolean
     get() = state.buffFormatting
     set(value) { state.buffFormatting = value }

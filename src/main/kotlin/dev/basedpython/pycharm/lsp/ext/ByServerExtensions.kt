@@ -1266,9 +1266,33 @@ data class ByCliParameterReply(
  * One file, or — with [uri] null — every file of every project. Field names are the wire format of
  * `ty_server`'s `TestItemsParams`, which is `deny_unknown_fields`.
  */
-data class ByTestItemsParams(val uri: String? = null)
+data class ByTestItemsParams(
+    val uri: String? = null,
+    /**
+     * `pytest` or `static`: where the tree comes from, pytest's own collection or `by`'s reading of the
+     * text. Null leaves it out of the request, which is what a `by` from before it needs: it refuses
+     * the whole request over a field it does not know (measured with 0.0.3 and with main at
+     * `4220896d8`: `unknown field testCollection, expected uri`). Sent only to a `by` that advertises
+     * [dev.basedpython.pycharm.lsp.ByExperimental.TEST_ITEMS_CHANGED], which came with it.
+     */
+    val testCollection: String? = null,
+)
 
-data class ByTestItemsResponse(val files: List<ByTestFileReply> = emptyList())
+data class ByTestItemsResponse(
+    val files: List<ByTestFileReply> = emptyList(),
+    /** Why pytest could not collect, when it could not; every file is then read statically. */
+    val collectionUnavailable: String? = null,
+    /** Whether a pytest collection is running, whose answer will replace this one. */
+    val collecting: Boolean = false,
+    /**
+     * What pytest refused to collect that is no file's: each a string, or an object with a `message`
+     * and perhaps a `uri`. Raw, so that either shape is read rather than failing the whole answer.
+     */
+    val errors: List<com.google.gson.JsonElement> = emptyList(),
+)
+
+/** `by/testItemsChanged`: [uri]'s tests changed, or with none, the project's. */
+data class ByTestItemsChangedParams(val uri: String? = null)
 
 data class ByTestFileReply(
     val uri: String? = null,
@@ -1280,11 +1304,15 @@ data class ByTestFileReply(
      * contract is `scratch.django.md`'s *pytest and django tests*.
      */
     val runner: String? = null,
+    /** `pytest` when pytest's collection said this, `static` when `by` read it; absent, and then static, from an older `by`. */
+    val source: String? = null,
+    /** Whether the file's text in the editor differs from what pytest collected. */
+    val unsaved: Boolean = false,
 )
 
 data class ByTestItemReply(
     val name: String? = null,
-    /** `class` or `function`. */
+    /** `class` or `function`, or `error` for something pytest refused to collect in the file. */
     val kind: String? = null,
     /** The node id after the file: `TestA::test_b`. */
     val id: String? = null,
@@ -1292,6 +1320,8 @@ data class ByTestItemReply(
     val selectionRange: Range? = null,
     val unittest: Boolean = false,
     val children: List<ByTestItemReply> = emptyList(),
+    /** What a `kind: "error"` item says pytest refused to collect; [name] when it says nothing more. */
+    val message: String? = null,
 )
 
 /** Field names are the wire format of `ty_server`'s `RunModulesParams`, which is `deny_unknown_fields`. */

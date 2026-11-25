@@ -37,6 +37,8 @@ internal enum class ByTestNodeKind {
  *   a [ByTestSource.TRANSPILED] path names a file in the tree `by run` stages, a
  *   [ByTestSource.PYTHON] or [ByTestSource.IN_PLACE] one is the file itself
  * @param detail a grey (or red, for [ByTestNodeKind.ERROR]) suffix
+ * @param unsaved a [ByTestNodeKind.FILE] whose editor text differs from what pytest collected, so the
+ *   tests under it are the saved file's
  */
 internal data class ByTestNode(
     val name: String,
@@ -45,6 +47,7 @@ internal data class ByTestNode(
     val children: List<ByTestNode> = emptyList(),
     val detail: String? = null,
     val source: ByTestSource = ByTestSource.TRANSPILED,
+    val unsaved: Boolean = false,
 ) {
     /**
      * How many runnable tests are at or under this node.
@@ -83,13 +86,14 @@ internal object ByTestNodes {
     ): ByTestNode {
         val root = Node(rootName, ByTestNodeKind.ROOT, target = null, source = ByTestSource.TRANSPILED)
         for (node in collection.nodes) insert(root, node, sourceName)
-        val tests = root.freeze().children.map(::compress)
+        val tests = root.freeze().children.map(::compress).map { markUnsaved(it, collection.unsavedFiles) }
         val errors = collection.errors.map {
             ByTestNode(
                 name = it.target ?: it.message,
                 kind = ByTestNodeKind.ERROR,
                 target = it.target,
                 detail = if (it.target == null) null else it.message,
+                source = it.source,
             )
         }
         return ByTestNode(rootName, ByTestNodeKind.ROOT, target = null, children = tests + errors)
@@ -151,6 +155,13 @@ internal object ByTestNodes {
             return only.copy(name = "${node.name}/${only.name}")
         }
         return node.copy(children = children)
+    }
+
+    /** [node] with each file under it whose target is one of [unsaved] marked as such. */
+    private fun markUnsaved(node: ByTestNode, unsaved: Set<String>): ByTestNode = when {
+        unsaved.isEmpty() -> node
+        node.kind == ByTestNodeKind.FILE -> node.copy(unsaved = node.target in unsaved)
+        else -> node.copy(children = node.children.map { markUnsaved(it, unsaved) })
     }
 
     /** Mutable node used while building; [freeze] turns it into the immutable [ByTestNode]. */

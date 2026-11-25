@@ -1,0 +1,168 @@
+package dev.basedpython.pycharm.run.model
+
+import com.google.gson.Gson
+import dev.basedpython.pycharm.lsp.ext.ByTestFileReply
+import dev.basedpython.pycharm.lsp.ext.ByTestItemReply
+import dev.basedpython.pycharm.lsp.ext.ByTestItemsResponse
+import dev.basedpython.pycharm.run.test.ByTestRunner
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Test
+
+/**
+ * How answers about the whole project and answers about one file are put together when they come back
+ * in another order than they were asked in, and how one file's part of an answer is read.
+ */
+class ByTestAnswersTest {
+
+    private val answers = ByTestAnswers<String, String, String>()
+    private val none = ByTestAnswers.Status()
+
+    @Test
+    fun `a project-wide answer asked before a file's does not overwrite it`() {
+        answers.project(answers.issue(), mapOf("a" to "a0", "b" to "b0"), none, emptyList())
+        val project = answers.issue()
+        val file = answers.issue()
+        // The file's answer comes first, the project's — classifying every file — after it.
+        assertTrue(answers.file(file, "a", "a typed", none))
+        answers.project(project, mapOf("a" to "a1", "b" to "b1"), none, emptyList())
+        assertEquals(mapOf("a" to "a typed", "b" to "b1"), answers.snapshot().files)
+    }
+
+    @Test
+    fun `a file's answer asked before a project-wide one does not overwrite it`() {
+        val file = answers.issue()
+        val project = answers.issue()
+        answers.project(project, mapOf("a" to "a1"), none, emptyList())
+        assertFalse(answers.file(file, "a", "a stale", none))
+        assertEquals(mapOf("a" to "a1"), answers.snapshot().files)
+    }
+
+    @Test
+    fun `a file's answer asked before a project-wide one that dropped the file does not bring it back`() {
+        answers.project(answers.issue(), mapOf("a" to "a0"), none, emptyList())
+        val file = answers.issue()
+        answers.project(answers.issue(), emptyMap(), none, emptyList())
+        assertFalse(answers.file(file, "a", "a stale", none))
+        assertEquals(emptyMap<String, String>(), answers.snapshot().files)
+    }
+
+    @Test
+    fun `of two answers about a file, the one asked later stands whichever comes first`() {
+        answers.project(answers.issue(), mapOf("a" to "a0"), none, emptyList())
+        val first = answers.issue()
+        val second = answers.issue()
+        assertTrue(answers.file(second, "a", "second", none))
+        assertFalse(answers.file(first, "a", "first", none))
+        assertEquals("second", answers.snapshot().files["a"])
+    }
+
+    @Test
+    fun `an older project-wide answer than one taken changes nothing`() {
+        val older = answers.issue()
+        val newer = answers.issue()
+        answers.project(newer, mapOf("a" to "new"), none, listOf("new error"))
+        assertFalse(answers.project(older, mapOf("a" to "old"), none, listOf("old error")))
+        assertEquals(mapOf("a" to "new"), answers.snapshot().files)
+        assertEquals(listOf("new error"), answers.snapshot().errors)
+    }
+
+    @Test
+    fun `an answer that says what is held already changes nothing`() {
+        answers.project(answers.issue(), mapOf("a" to "a0"), none, emptyList())
+        assertFalse(answers.file(answers.issue(), "a", "a0", none))
+        assertFalse(answers.project(answers.issue(), mapOf("a" to "a0"), none, emptyList()))
+    }
+
+    @Test
+    fun `whether pytest is collecting comes from the newest answer of either kind, its errors only with the project`() {
+        answers.project(answers.issue(), mapOf("a" to "a0"), ByTestAnswers.Status(collecting = true), listOf("conftest broke"))
+        answers.file(answers.issue(), "a", "a1", ByTestAnswers.Status(collecting = false, unavailable = "no pytest"))
+        val held = answers.snapshot()
+        assertEquals(ByTestAnswers.Status(collecting = false, unavailable = "no pytest"), held.status)
+        assertEquals(listOf("conftest broke"), held.errors)
+    }
+
+    @Test
+    fun `nothing is a project-wide answer until one comes`() {
+        answers.file(answers.issue(), "a", "a0", none)
+        assertFalse(answers.hasProjectAnswer)
+        answers.project(answers.issue(), emptyMap(), none, emptyList())
+        assertTrue(answers.hasProjectAnswer)
+        // Asked before the project-wide answer, which says the file holds none.
+        assertEquals(emptyMap<String, String>(), answers.snapshot().files)
+    }
+
+    // ---- one file's part of an answer ------------------------------------------------------------
+
+    private fun item(name: String, kind: String = "function", message: String? = null, children: List<ByTestItemReply> = emptyList()) =
+        ByTestItemReply(name = name, kind = kind, id = name, children = children, message = message)
+
+    @Test
+    fun `an error item is no test, and says what pytest refused`() {
+        val reply = ByTestFileReply(
+            uri = "file:///p/test_a.py",
+            tests = listOf(
+                item("test_ok"),
+                item("ImportError", kind = "error", message = "No module named 'nope'"),
+                item("TestA", kind = "class", children = listOf(item("test_b"), item("bad", kind = "error"))),
+            ),
+            source = "pytest",
+        )
+        val answer = ByTestFileAnswer.of(reply)
+        // Kept, as every item of a kind that is not run is, but never walked as a test.
+        assertEquals(listOf("test_ok", "TestA"), answer.items.filter { it.runnable }.map { it.name })
+        assertEquals(listOf("test_ok", "TestA", "test_b"), answer.items.walk().map { it.name }.toList())
+        assertEquals(listOf("test_b"), answer.items.single { it.isClass }.runnableChildren.map { it.name })
+        assertEquals(listOf("No module named 'nope'", "bad"), answer.errors)
+    }
+
+    @Test
+    fun `a file is unsaved only where pytest collected it, and an answer naming no source is by's reading`() {
+        assertTrue(ByTestFileAnswer.of(ByTestFileReply(source = "pytest", unsaved = true)).unsaved)
+        assertFalse(ByTestFileAnswer.of(ByTestFileReply(source = "static", unsaved = true)).unsaved)
+        assertFalse(ByTestFileAnswer.of(ByTestFileReply(unsaved = true)).unsaved)
+    }
+
+    /** What `by` 0.0.3 answered about `tests/test_calc.py` of the probe project, none of the new fields in it. */
+    @Test
+    fun `an answer from a by from before the collection fields reads as it did`() {
+        val recorded = """{"files": [{"runner": "pytest", "tests": [{"children": [], "id": "test_overridden", "kind": "function",
+            "name": "test_overridden", "range": {"end": {"character": 29, "line": 4}, "start": {"character": 0, "line": 3}},
+            "selectionRange": {"end": {"character": 19, "line": 3}, "start": {"character": 4, "line": 3}}}],
+            "uri": "file:///p/tests/test_calc.py"}]}"""
+        val reply = Gson().fromJson(recorded, ByTestItemsResponse::class.java)
+        val answer = ByTestFileAnswer.of(reply.files.single())
+        assertEquals(listOf("test_overridden"), answer.items.map { it.name })
+        assertEquals(ByTestRunner.PYTEST, answer.runner)
+        assertFalse(answer.unsaved)
+        assertEquals(emptyList<String>(), answer.errors)
+        assertEquals(ByTestAnswers.Status(), reply.status())
+        assertEquals(emptyList<ByTestTopError<String>>(), reply.topErrors { it })
+    }
+
+    @Test
+    fun `an error with no file's tests is read as a string or as an object`() {
+        val reply = Gson().fromJson(
+            """{"collecting": true, "collectionUnavailable": "pytest is not installed", "errors": [
+                "conftest.py: boom", {"message": "ERROR collecting tests/test_x.py", "uri": "file:///p/tests/test_x.py"},
+                {"name": "no message field"}, {"nothing": 1}, 3]}""",
+            ByTestItemsResponse::class.java,
+        )
+        assertEquals(ByTestAnswers.Status(collecting = true, unavailable = "pytest is not installed"), reply.status())
+        val errors = reply.topErrors { it.substringAfterLast('/') }
+        assertEquals(
+            listOf(
+                ByTestTopError(null, "conftest.py: boom"),
+                ByTestTopError("test_x.py", "ERROR collecting tests/test_x.py"),
+                ByTestTopError(null, "no message field"),
+                // A number is a primitive too, and is read as its text rather than failing the answer.
+                ByTestTopError(null, "3"),
+            ),
+            errors,
+        )
+        assertNull(null.status().unavailable)
+    }
+}

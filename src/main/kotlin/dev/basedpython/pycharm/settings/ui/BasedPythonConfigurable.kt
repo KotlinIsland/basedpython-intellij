@@ -1,5 +1,6 @@
 package dev.basedpython.pycharm.settings.ui
 
+import dev.basedpython.pycharm.run.test.ByTestCollection
 import dev.basedpython.pycharm.run.test.ByTestRunnerChoice
 import com.intellij.openapi.options.BoundConfigurable
 import com.intellij.openapi.project.Project
@@ -158,6 +159,19 @@ internal class BasedPythonConfigurable(private val project: Project) :
                     )
                         .bindItem({ s.testRunner }, { s.testRunner = it ?: ByTestRunnerChoice.AUTOMATIC })
                         .comment(BasedPythonBundle.message("settings.tests.runner.comment"), maxLineLength = WRAP)
+                }
+                row(BasedPythonBundle.message("settings.tests.collection")) {
+                    comboBox(
+                        ByTestCollection.entries,
+                        textListCellRenderer("") {
+                            when (it) {
+                                ByTestCollection.PYTEST -> BasedPythonBundle.message("settings.tests.collection.pytest")
+                                ByTestCollection.STATIC -> BasedPythonBundle.message("settings.tests.collection.static")
+                            }
+                        },
+                    )
+                        .bindItem({ s.testCollection }, { s.testCollection = it ?: ByTestCollection.PYTEST })
+                        .comment(BasedPythonBundle.message("settings.tests.collection.comment"), maxLineLength = WRAP)
                 }
             }
 

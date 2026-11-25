@@ -17,6 +17,7 @@ import com.intellij.ui.AnimatedIcon
 import com.intellij.ui.ClientProperty
 import com.intellij.ui.ColoredTreeCellRenderer
 import com.intellij.ui.DoubleClickListener
+import com.intellij.ui.EditorNotificationPanel
 import com.intellij.ui.PopupHandler
 import com.intellij.ui.SimpleTextAttributes
 import com.intellij.ui.TreeSpeedSearch
@@ -25,8 +26,10 @@ import com.intellij.ui.treeStructure.Tree
 import com.intellij.util.ui.tree.TreeUtil
 import dev.basedpython.pycharm.BasedPythonIcons
 import dev.basedpython.pycharm.util.BasedPythonBundle
+import java.awt.BorderLayout
 import java.awt.event.MouseEvent
 import javax.swing.Icon
+import javax.swing.JPanel
 import javax.swing.JTree
 import javax.swing.tree.DefaultMutableTreeNode
 import javax.swing.tree.DefaultTreeModel
@@ -50,6 +53,12 @@ internal class ByTestNodePanel(private val project: Project) :
     private val root = DefaultMutableTreeNode()
     private val model = DefaultTreeModel(root)
     private val tree = Tree(model)
+
+    /**
+     * Why pytest cannot collect, above the tree while it cannot: the tree is `by`'s reading of the
+     * text then, which a user who chose pytest's collection has to be told.
+     */
+    private val unavailableBanner = EditorNotificationPanel(EditorNotificationPanel.Status.Warning).apply { isVisible = false }
 
     /** Per-node outcome, recomputed whenever the tree or the results change. */
     private var states: Map<ByTestNode, ByTestState> = emptyMap()
@@ -89,7 +98,10 @@ internal class ByTestNodePanel(private val project: Project) :
         val toolbar = ActionManager.getInstance().createActionToolbar(TOOLBAR_PLACE, toolbarActions(), true)
         toolbar.targetComponent = tree
         setToolbar(toolbar.component)
-        setContent(JBScrollPane(tree))
+        setContent(JPanel(BorderLayout()).apply {
+            add(unavailableBanner, BorderLayout.NORTH)
+            add(JBScrollPane(tree), BorderLayout.CENTER)
+        })
 
         service.addListener(this) { render() }
         // An outcome changes what a row looks like, never which rows there are, so it repaints
@@ -123,7 +135,11 @@ internal class ByTestNodePanel(private val project: Project) :
     /** Rebuilds the tree from the service's current state, keeping what the user had expanded. */
     private fun render() {
         val state = service.state
-        tree.setPaintBusy(state is ByTestNodeService.State.Collecting)
+        val serverCollecting = (state as? ByTestNodeService.State.Collected)?.collecting == true
+        tree.setPaintBusy(state is ByTestNodeService.State.Collecting || serverCollecting)
+        val unavailable = (state as? ByTestNodeService.State.Collected)?.unavailable
+        unavailableBanner.text = unavailable?.let { BasedPythonBundle.message("testNodes.collectionUnavailable", it) }.orEmpty()
+        unavailableBanner.isVisible = unavailable != null
         val source = when (state) {
             is ByTestNodeService.State.Collected -> state.tree
             is ByTestNodeService.State.Collecting -> state.tree
@@ -170,7 +186,7 @@ internal class ByTestNodePanel(private val project: Project) :
     private fun renderEmptyText(state: ByTestNodeService.State) {
         val text = tree.emptyText
         text.clear()
-        if (state is ByTestNodeService.State.Collecting) {
+        if (state is ByTestNodeService.State.Collecting || (state as? ByTestNodeService.State.Collected)?.collecting == true) {
             text.setText(BasedPythonBundle.message("testNodes.collecting"))
             return
         }
@@ -254,6 +270,8 @@ internal class ByTestNodePanel(private val project: Project) :
             node.detail?.let {
                 append("  $it", SimpleTextAttributes.ERROR_ATTRIBUTES)
             }
+            // pytest collected the file as last saved, so its tests here are not what the editor shows.
+            if (node.unsaved) append("  " + BasedPythonBundle.message("testNodes.unsaved"), SimpleTextAttributes.GRAYED_ITALIC_ATTRIBUTES)
             // A count on a leaf test would only ever read "1"; on everything else it is the answer
             // to "how much does running this node cost".
             if (node.kind != ByTestNodeKind.TEST && node.kind != ByTestNodeKind.CASE) {

@@ -12,6 +12,7 @@ import com.intellij.openapi.components.service
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.util.Disposer
 import com.intellij.openapi.vfs.LocalFileSystem
+import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.platform.ide.progress.withBackgroundProgress
 import dev.basedpython.pycharm.actions.ByCli
 import dev.basedpython.pycharm.env.ByEnvironments
@@ -42,9 +43,13 @@ import kotlin.time.Duration.Companion.milliseconds
  *
  * ## Where the tree comes from
  *
- * By default, from `by/testItems` ([ByProgramModel.projectTests]): the checker's static model of
- * which tests pytest would collect. It is refreshed whenever the program model is, which is a moment
- * after the project's files change and whenever the server starts — and it runs nothing.
+ * By default, from `by/testItems` ([ByProgramModel.projectTests]): pytest's collection, which `by`
+ * runs, or `by`'s reading of the text, as Settings' *Collect tests with* says and as `by` can
+ * ([dev.basedpython.pycharm.run.test.ByTestCollection]). It is shown whenever the program model has
+ * it again ([ByProgramModel.CHANGED]): a moment after the project's files change, while typing in a
+ * file a `by` reads, when `by` says it changed, and whenever the server starts. What pytest refused is
+ * shown as error nodes, a file whose editor text is not what pytest collected is marked unsaved, and
+ * whether a collection is running and why pytest cannot collect go in the state.
  *
  * `by run pytest --collect-only` is the other source, and it is only ever run when the user asks
  * for it ([refresh]). pytest *imports* every test module to collect it, so collecting executes the
@@ -71,10 +76,17 @@ internal class ByTestNodeService(
         data class Collecting(val tree: ByTestNode?) : State
 
         /**
-         * A tree to show: the server's static answer, or — when [fromPytest] — what a collection the
-         * user asked for reported, errors included as nodes.
+         * A tree to show: the server's answer, or — when [fromPytest] — what a collection the user
+         * asked for reported, errors included as nodes. Of the server's: [collecting] while `by` runs
+         * pytest's collection, whose answer will replace this one, and [unavailable] saying why pytest
+         * cannot collect, when the tests are `by`'s reading for that reason.
          */
-        data class Collected(val tree: ByTestNode, val fromPytest: Boolean) : State
+        data class Collected(
+            val tree: ByTestNode,
+            val fromPytest: Boolean,
+            val collecting: Boolean = false,
+            val unavailable: String? = null,
+        ) : State
     }
 
     @Volatile
@@ -205,7 +217,14 @@ internal class ByTestNodeService(
     fun showStatic() {
         if (collecting.get()) return
         val tests = model.projectTests() ?: return
-        setState(State.Collected(buildTree(staticCollection(tests)), fromPytest = false))
+        setState(
+            State.Collected(
+                buildTree(staticCollection(tests)),
+                fromPytest = false,
+                collecting = tests.collection.collecting,
+                unavailable = tests.collection.unavailable,
+            ),
+        )
     }
 
     /**
@@ -215,22 +234,38 @@ internal class ByTestNodeService(
      */
     private fun staticCollection(tests: ByProjectTests): ByCollection {
         val inPlace = ByCommandFlags.ofRunning(project).runsInPlace
+
+        /** The path a node id names [file] by, and how it is read; null for a file not to show. */
+        fun place(file: VirtualFile): Pair<String, ByTestSource>? {
+            if (!file.isValid) return null
+            val transpiled = file.extension == BY_EXTENSION
+            // In place every test module is collected where the project holds it. Otherwise a
+            // `.by` is collected where `by run` stages it, which is how every node id the tree and
+            // a run speak in names it, and a `.py` by plain pytest in the project, as itself.
+            val nodePath = (if (transpiled && !inPlace) model.stagedPath(file) else ByTestSources.relativePath(project, file))
+                ?: return null
+            val source = when {
+                inPlace -> ByTestSource.IN_PLACE
+                transpiled -> ByTestSource.TRANSPILED
+                else -> ByTestSource.PYTHON
+            }
+            return nodePath to source
+        }
+
+        val collection = tests.collection
         return ByCollection(
             nodes = tests.byFile.flatMap { (file, items) ->
-                if (!file.isValid) return@flatMap emptyList()
-                val transpiled = file.extension == BY_EXTENSION
-                // In place every test module is collected where the project holds it. Otherwise a
-                // `.by` is collected where `by run` stages it, which is how every node id the tree and
-                // a run speak in names it, and a `.py` by plain pytest in the project, as itself.
-                val nodePath = (if (transpiled && !inPlace) model.stagedPath(file) else ByTestSources.relativePath(project, file))
-                    ?: return@flatMap emptyList()
-                val source = when {
-                    inPlace -> ByTestSource.IN_PLACE
-                    transpiled -> ByTestSource.TRANSPILED
-                    else -> ByTestSource.PYTHON
-                }
+                val (nodePath, source) = place(file) ?: return@flatMap emptyList()
                 items.flatMap(::leaves).map { ByCollectedNode("$nodePath::${it.id}", source) }
             },
+            errors = collection.fileErrors.flatMap { (file, messages) ->
+                val (nodePath, source) = place(file) ?: return@flatMap emptyList()
+                messages.map { ByCollectionError(nodePath, it, source) }
+            } + collection.errors.map { error ->
+                val placed = error.file?.let(::place)
+                ByCollectionError(placed?.first, error.message, placed?.second ?: ByTestSource.TRANSPILED)
+            },
+            unsavedFiles = collection.unsaved.mapNotNullTo(LinkedHashSet()) { place(it)?.first },
         )
     }
 
