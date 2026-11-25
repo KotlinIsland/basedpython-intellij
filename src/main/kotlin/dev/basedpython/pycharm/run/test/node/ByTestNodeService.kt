@@ -229,13 +229,20 @@ internal class ByTestNodeService(
                     transpiled -> ByTestSource.TRANSPILED
                     else -> ByTestSource.PYTHON
                 }
-                items.flatMap(::leaves).map { ByCollectedNode("$nodePath::${it.symbols.joinToString("::")}", source) }
+                items.flatMap(::leaves).map { ByCollectedNode("$nodePath::${it.id}", source) }
             },
         )
     }
 
-    private fun leaves(item: ByTestItem): List<ByTestItem> =
-        if (item.isClass) item.children.flatMap(::leaves) else listOf(item)
+    /**
+     * The tests [item] is: a class's, a parametrized test's cases where `by` named them, and a test
+     * itself where it named none; a test's cases hang off it in the tree ([ByTestNodes]).
+     */
+    private fun leaves(item: ByTestItem): List<ByTestItem> = when {
+        !item.runnable -> emptyList()
+        item.runnableChildren.isEmpty() -> if (item.isClass) emptyList() else listOf(item)
+        else -> item.runnableChildren.flatMap(::leaves)
+    }
 
     /**
      * Runs pytest's own collection, which the user asked for; false when one is already running.

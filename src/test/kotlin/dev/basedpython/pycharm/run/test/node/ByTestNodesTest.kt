@@ -50,6 +50,16 @@ class ByTestNodesTest {
         assertEquals("tests/test_math.py", file.target)
     }
 
+    /** A case's parameters can hold a `::` of their own, which separates no names. */
+    @Test
+    fun `a case whose parameters hold a separator is one case of its test`() {
+        val group = tree("tests/test_math.py::TestGroup::test_url[http::x]").child("tests").child("test_math.py").child("TestGroup")
+        val case = group.child("test_url").children.single()
+        assertEquals(ByTestNodeKind.CASE, case.kind)
+        assertEquals("[http::x]", case.name)
+        assertEquals("tests/test_math.py::TestGroup::test_url[http::x]", case.target)
+    }
+
     @Test
     fun `the parameters of a parametrized test become its children`() {
         val file = tree(

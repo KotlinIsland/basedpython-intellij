@@ -7,6 +7,9 @@ import com.intellij.openapi.util.Key
 import com.intellij.openapi.vfs.LocalFileSystem
 import com.intellij.openapi.vfs.VfsUtilCore
 import dev.basedpython.pycharm.run.model.ByProgramModel
+import jetbrains.buildServer.messages.serviceMessages.ServiceMessage
+import jetbrains.buildServer.messages.serviceMessages.ServiceMessageVisitor
+import java.nio.file.Path
 
 /**
  * Bridges a run of django's `manage.py test -v 2` into a results tree built by node id.
@@ -21,15 +24,21 @@ import dev.basedpython.pycharm.run.model.ByProgramModel
  * By node id because unittest prints every failure's traceback after the last test: a failed test stays
  * open until its traceback has been read, while the tests after it, in other classes, run and finish.
  *
+ * Every test and suite is named by its key ([ByTestKeys]), as a pytest run's are.
+ *
  * @param moduleFile the path a node id of the run names a module's file by: relative to the project
  *   for a plain run or a `by run` in place, to a `by run`'s staged tree otherwise
  * @param labels what the run named to `manage.py test`
+ * @param staged whether those node ids name a staged tree; see [ByTestSources.sourceFile]
+ * @param fromTarget the file of the project a run target's path is, for a run on one
  */
 class ByDjangoTestEventsConverter(
     testFrameworkName: String,
     consoleProperties: TestConsoleProperties,
     moduleFile: (String) -> String,
     labels: List<String> = emptyList(),
+    staged: Boolean? = null,
+    fromTarget: ((String) -> Path?)? = null,
 ) : OutputToGeneralTestEventsConverter(testFrameworkName, consoleProperties) {
 
     /** A file's suite is named after the `.by` `by` staged it from, as a pytest run's is. */
@@ -43,6 +52,8 @@ class ByDjangoTestEventsConverter(
         },
         labels = labels,
     )
+
+    private val keys = ByTestKeyedMessages(consoleProperties.project, staged, fromTarget)
 
     private var reported = false
     private var finished = false
@@ -70,6 +81,10 @@ class ByDjangoTestEventsConverter(
             for (event in parser.finish()) emit(event, KEY)
         }
         super.flushBufferOnProcessTermination(exitCode)
+    }
+
+    override fun processServiceMessage(message: ServiceMessage, visitor: ServiceMessageVisitor) {
+        super.processServiceMessage(keys.keyed(message), visitor)
     }
 
     private fun emit(event: ByUnittestEvent, outputType: Key<*>) {

@@ -8,6 +8,7 @@ import com.intellij.openapi.vfs.LocalFileSystem
 import com.intellij.openapi.vfs.VfsUtilCore
 import jetbrains.buildServer.messages.serviceMessages.ServiceMessage
 import jetbrains.buildServer.messages.serviceMessages.ServiceMessageVisitor
+import java.nio.file.Path
 import dev.basedpython.pycharm.run.model.ByProgramModel
 
 /**
@@ -31,12 +32,22 @@ import dev.basedpython.pycharm.run.model.ByProgramModel
  * here, and those of a `by` whose reporter gives no ids, tell of one test at a time, in order, so
  * [ByNodeIds] gives them theirs.
  *
+ * Every test and suite is named by its key ([ByTestKeys], [ByTestKeyedMessages]): the project's file
+ * and the test's `by/testItems` id, whichever run it was, which is what the platform keeps its last
+ * result by and the editor looks it up by.
+ *
  * All recognized lines are consumed; unrecognized text still flows to the console
  * via the base implementation so nothing is lost.
+ *
+ * @param staged whether the run's node ids name a tree `by run` staged: false for a run in place or of
+ *   plain pytest, null when that cannot be told; see [ByTestSources.sourceFile]
+ * @param fromTarget the file of the project a run target's path is, for a run on one
  */
 class ByTestEventsConverter(
     testFrameworkName: String,
     consoleProperties: TestConsoleProperties,
+    staged: Boolean? = null,
+    fromTarget: ((String) -> Path?)? = null,
 ) : OutputToGeneralTestEventsConverter(testFrameworkName, consoleProperties) {
 
     /**
@@ -51,6 +62,7 @@ class ByTestEventsConverter(
         source?.let { file -> base?.let { VfsUtilCore.getRelativePath(file, it) } } ?: staged
     }
     private val ids = ByNodeIds()
+    private val keys = ByTestKeyedMessages(consoleProperties.project, staged, fromTarget)
     private var finished = false
 
     /** Whether the run's own reporter has said it speaks for the run; see the class comment. */
@@ -69,6 +81,7 @@ class ByTestEventsConverter(
         var handledAny = false
         for (rawLine in text.split('\n')) {
             if (rawLine.isEmpty()) continue
+            ROOTDIR.matchEntire(rawLine.trimEnd())?.let { keys.rootdir(it.groupValues[1]) }
             val events = parser.parseLine(rawLine)
             if (events.isEmpty()) continue
             handledAny = true
@@ -89,7 +102,7 @@ class ByTestEventsConverter(
     }
 
     override fun processServiceMessage(message: ServiceMessage, visitor: ServiceMessageVisitor) {
-        super.processServiceMessage(ids.identified(message), visitor)
+        super.processServiceMessage(keys.keyed(ids.identified(message)), visitor)
     }
 
     /** Translate one [ByTestEvent] to a [ServiceMessageBuilder] and feed it back. */
@@ -130,5 +143,11 @@ class ByTestEventsConverter(
 
         /** The message a TeamCity reporter starts with, before its first test. */
         const val ENTERED_THE_MATRIX = "##teamcity[enteredTheMatrix"
+
+        /**
+         * pytest's header line naming the directory its node ids are from: `rootdir: /p`, and before
+         * pytest 6 `rootdir: /p, inifile: setup.cfg`.
+         */
+        val ROOTDIR = Regex("""^rootdir: (.+?)(?:, inifile:.*)?$""")
     }
 }

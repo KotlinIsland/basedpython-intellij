@@ -156,10 +156,11 @@ class ByTestReporterOutputTest {
     }
 
     @Test
-    fun `each test is at its by line and keeps its pytest node id`() = onEdt {
+    fun `each test is keyed by its by file and keeps its pytest node id`() = onEdt {
         val root = run(output)
         val test = root.find("test_in_class")
-        assertEquals("file:///p/tests/test_k.by:22", test.locationUrl)
+        // the `.by` the reporter placed it in, outside this project, by its path; no line, which moves
+        assertEquals("by_test_item:///p/tests/test_k.by::TestGroup::test_in_class", test.locationUrl)
         assertEquals("tests/test_k.py::TestGroup::test_in_class", test.metainfo)
         assertEquals("tests/test_k.py::TestGroup::test_in_class", ByRerunTargets.nodeId(test.locationUrl, test.metainfo))
     }

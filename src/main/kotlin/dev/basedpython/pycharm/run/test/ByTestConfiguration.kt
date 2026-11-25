@@ -273,7 +273,7 @@ class ByTestConfiguration(project: Project, factory: ConfigurationFactory, name:
                 testFrameworkName: String,
                 consoleProperties: TestConsoleProperties,
             ): OutputToGeneralTestEventsConverter =
-                ByDjangoTestEventsConverter(testFrameworkName, consoleProperties, run.moduleFile, run.labels)
+                ByDjangoTestEventsConverter(testFrameworkName, consoleProperties, run.moduleFile, run.labels, staged(projectPaths), fromTarget)
 
             override fun getTestLocator(): SMTestLocator {
                 val locator = ByTestLocator(projectPaths)
@@ -329,7 +329,7 @@ class ByTestConfiguration(project: Project, factory: ConfigurationFactory, name:
                 testFrameworkName: String,
                 consoleProperties: TestConsoleProperties,
             ): OutputToGeneralTestEventsConverter =
-                ByTestEventsConverter(testFrameworkName, consoleProperties)
+                ByTestEventsConverter(testFrameworkName, consoleProperties, staged(projectPaths), fromTarget)
 
             override fun getTestLocator(): SMTestLocator {
                 val locator = ByTestLocator(projectPaths)
@@ -339,6 +339,13 @@ class ByTestConfiguration(project: Project, factory: ConfigurationFactory, name:
             override fun createRerunFailedTestsAction(consoleView: ConsoleView): AbstractRerunFailedTestsAction =
                 ByRerunFailedTestsAction(consoleView, this)
         }
+
+    /**
+     * Whether a run's node ids name a staged tree, as its converter reads them: not when they are known
+     * to name the project's files, and otherwise not known, so a staged file is looked for first, as
+     * its [ByTestLocator] does.
+     */
+    private fun staged(projectPaths: Boolean): Boolean? = if (projectPaths) false else null
 
     private companion object {
         const val FRAMEWORK_NAME = "pytest (by)"

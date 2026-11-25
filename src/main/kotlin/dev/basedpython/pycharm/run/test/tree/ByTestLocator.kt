@@ -12,9 +12,13 @@ import com.intellij.psi.search.GlobalSearchScope
 import java.nio.file.Path
 
 /**
- * Makes test-tree nodes navigable: resolves the `by_test://` URLs the parser attaches to suites and
- * tests back to the source file and declaration they came from, and the `file://` URLs `by`'s test
- * reporter writes.
+ * Makes test-tree nodes navigable: resolves the `by_test_item://` keys a run gives its tests and
+ * suites ([ByTestKeys]), the `by_test://` URLs the parser attaches to those whose file it could not
+ * place, and the `file://` URLs `by`'s test reporter writes, back to the source file and declaration
+ * they came from.
+ *
+ * A `by_test_item://` key names the project's file and the test's `by/testItems` id, and is resolved
+ * from them alone, whatever run it came from: one in the test history is resolved the same.
  *
  * A `by_test://` URL carries the node id pytest reported. Which file that names, and where the test is
  * declared in it, is `by`'s answer — see [ByTestSources.locate]. A `file://` URL is the reporter's own
@@ -46,10 +50,17 @@ class ByTestLocator(
         scope: GlobalSearchScope,
     ): List<Location<*>> {
         if (protocol == FILE_PROTOCOL) return FileUrlProvider.INSTANCE.getLocation(protocol, path, project, scope)
-        if (protocol != PROTOCOL) return emptyList()
-        // The URL does not say which kind of run reported it; the run does. One of a staged tree
-        // looks for a staged file first, and the project's file after it, as it always has.
-        val place = ByTestSources.locate(project, path, staged = if (projectPaths) false else null) ?: return emptyList()
+        val place = when (protocol) {
+            // the project's file itself, whichever run it was, and the test `by/testItems` gives the id
+            ByTestKeys.PROTOCOL -> {
+                val key = ByTestKeys.parse(path)
+                ByTestKeys.file(project, key)?.let { ByTestSources.place(project, it, key.id) }
+            }
+            // The URL does not say which kind of run reported it; the run does. One of a staged tree
+            // looks for a staged file first, and the project's file after it, as it always has.
+            PROTOCOL -> ByTestSources.locate(project, path, staged = if (projectPaths) false else null)
+            else -> null
+        } ?: return emptyList()
         val psiFile = PsiManager.getInstance(project).findFile(place.file) ?: return emptyList()
         val element: PsiElement = psiFile.findElementAt(place.offset)?.takeIf { place.offset > 0 } ?: psiFile
         return listOf(PsiLocation.fromPsiElement(element))
@@ -81,21 +92,22 @@ class ByTargetTestLocator(
         return FileUrlProvider.INSTANCE.getLocation(protocol, FileUtil.toSystemIndependentName(local.toString()) + position, project, scope)
     }
 
-    /**
-     * [path] as the file and its `:line` or `:line:column` suffix, split where [FileUrlProvider]
-     * splits it: the suffix is what follows the last one or two colons, when it is a number.
-     */
-    private fun splitPosition(path: String): Pair<String, String> {
-        var end = path.length
-        repeat(2) {
-            val colon = path.lastIndexOf(':', end - 1)
-            if (colon <= 0 || path.substring(colon + 1, end).toIntOrNull() == null) return path.substring(0, end) to path.substring(end)
-            end = colon
-        }
-        return path.substring(0, end) to path.substring(end)
-    }
-
     private companion object {
         const val FILE_PROTOCOL: String = "file"
     }
+}
+
+/**
+ * A `file://` URL's path as the file and its `:line` or `:line:column` suffix, split where
+ * [FileUrlProvider] splits it: the suffix is what follows the last one or two colons, when it is a
+ * number.
+ */
+internal fun splitPosition(path: String): Pair<String, String> {
+    var end = path.length
+    repeat(2) {
+        val colon = path.lastIndexOf(':', end - 1)
+        if (colon <= 0 || path.substring(colon + 1, end).toIntOrNull() == null) return path.substring(0, end) to path.substring(end)
+        end = colon
+    }
+    return path.substring(0, end) to path.substring(end)
 }

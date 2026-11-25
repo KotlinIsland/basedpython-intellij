@@ -144,7 +144,7 @@ internal class ByRunAnythingProvider : RunAnythingCommandLineProvider() {
         }.sorted()
 
     private fun ByTestItem.nodeIds(file: String): List<String> =
-        listOf(file + "::" + symbols.joinToString("::")) + children.flatMap { it.nodeIds(file) }
+        if (!runnable) emptyList() else listOf("$file::$id") + children.flatMap { it.nodeIds(file) }
 
     internal companion object {
         const val BY = "by"

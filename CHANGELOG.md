@@ -1,5 +1,13 @@
 ## [Unreleased]
 
+### Added
+
+- A test's gutter icon shows how it last ran, red or green, as in Java and Kotlin; a test class, and a
+  parametrized test, shows the worst of the tests under it. The result is found again after the lines
+  above the test have changed, and whether the run was in place, staged or on a run target.
+- Each case of a parametrized test has a run icon on its row, which runs that case alone, and is a node
+  under its test in the *basedpython Tests* window, once `by` names the cases.
+
 ### Changed
 
 - `buff` is part of `by` as far as the IDE shows: it runs whenever `by` does, from the `buff` beside

@@ -1,5 +1,7 @@
 package dev.basedpython.pycharm.run.test.node
 
+import dev.basedpython.pycharm.run.model.nodeNames
+
 /** What a [ByTestNode] stands for, which decides its icon and what running it means. */
 internal enum class ByTestNodeKind {
     /** The invisible top of the tree; running it runs every test in the project. */
@@ -99,7 +101,7 @@ internal object ByTestNodes {
         val source = collected.source
         val separator = nodeId.indexOf("::")
         val path = if (separator < 0) nodeId else nodeId.substring(0, separator)
-        val names = if (separator < 0) emptyList() else nodeId.substring(separator + 2).split("::")
+        val names = if (separator < 0) emptyList() else nodeNames(nodeId.substring(separator + 2))
 
         val segments = path.split('/').filter { it.isNotEmpty() }
         if (segments.isEmpty()) return

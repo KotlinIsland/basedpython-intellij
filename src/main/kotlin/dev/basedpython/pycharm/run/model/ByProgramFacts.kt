@@ -7,7 +7,6 @@ import dev.basedpython.pycharm.lsp.ext.ByEntryPointResponse
 import dev.basedpython.pycharm.lsp.ext.ByRunModulesProjectReply
 import dev.basedpython.pycharm.lsp.ext.ByTestItemReply
 import dev.basedpython.pycharm.run.main.ByMainFunction
-import org.eclipse.lsp4j.Position
 import org.eclipse.lsp4j.Range
 import java.nio.file.Paths
 
@@ -42,55 +41,144 @@ internal data class ByEntryPoint(
     }
 }
 
-/** A test pytest would collect, or a class tests are collected under — from `by/testItems`. */
+/**
+ * A test pytest would collect, a class tests are collected under, or one case of a parametrized test —
+ * from `by/testItems`.
+ *
+ * A function item has a child of [isCase] per case `by` can name statically, in the format agreed with
+ * `by`: `{"kind": "case", "id": "TestA::test_x[two]", "name": "test_x[two]", "children": []}`, with a
+ * `range` and `selectionRange` on the row that makes the case when there is one row to point at. A
+ * case of a stacked `parametrize`, a class-level one or a fixture's `params=` has none, and is only in
+ * the tree. Where the cases cannot be known the function has no children, as a `by` that names no
+ * cases gives every function.
+ *
+ * An item of a kind this plugin does not know — `error`, which pytest's collection gives, or one newer
+ * than it — is kept but not [runnable]: [walk] passes over it, so nothing runs it or draws an icon for
+ * it.
+ */
 internal data class ByTestItem(
     val name: String,
     val isClass: Boolean,
-    /** The node id's `::`-separated names after the file: `["TestA", "test_b"]`. */
+    /**
+     * The node id's `::`-separated names after the file: `["TestA", "test_b"]`, a case's last name with
+     * its parameters, `["TestA", "test_x[two]"]`.
+     */
     val symbols: List<String>,
-    /** The whole declaration. */
-    val range: Range,
-    /** The name. */
-    val selectionRange: Range,
+    /** The whole declaration, or a case's row; null when `by` gave none, which a case may not have. */
+    val range: Range?,
+    /** The name, or a case's row; null with [range]. */
+    val selectionRange: Range?,
     val children: List<ByTestItem>,
     /** A `unittest.TestCase` test or class, which a runner other than pytest — django's — can run. */
     val unittest: Boolean = false,
+    /** The node id after the file, as `by/testItems` gives it: `TestA::test_x[two]`. */
+    val id: String = symbols.joinToString(NAMES),
+    /** One case of a parametrized test, a child of its function. */
+    val isCase: Boolean = false,
+    /** A class, function or case, which can be run; false for a kind this plugin does not know. */
+    val runnable: Boolean = true,
 ) {
     /**
      * Whether running this item runs a `unittest` test: it is one, or holds one. `by` marks the tests,
      * not the `TestCase` class they are in.
      */
-    val holdsUnittest: Boolean get() = unittest || children.any { it.holdsUnittest }
+    val holdsUnittest: Boolean get() = unittest || runnableChildren.any { it.holdsUnittest }
 
-    /** How many tests running this item runs, before parametrization multiplies them. */
-    val testCount: Int get() = if (isClass) children.sumOf { it.testCount } else 1
+    /**
+     * How many tests running this item runs: a function's cases where `by` named them, and one for a
+     * function whose cases it could not.
+     */
+    val testCount: Int
+        get() = when {
+            isClass -> runnableChildren.sumOf { it.testCount }
+            else -> runnableChildren.size.coerceAtLeast(1)
+        }
+
+    /** The children that can be run, which a class's tests and a function's cases are. */
+    val runnableChildren: List<ByTestItem> get() = children.filter { it.runnable }
 
     companion object {
-        fun of(reply: ByTestItemReply): ByTestItem = ByTestItem(
-            name = reply.name.orEmpty(),
-            isClass = reply.kind == CLASS,
-            symbols = reply.id.orEmpty().split("::").filter { it.isNotEmpty() },
-            range = reply.range ?: EMPTY,
-            selectionRange = reply.selectionRange ?: EMPTY,
-            children = reply.children.map(::of),
-            unittest = reply.unittest,
-        )
+        fun of(reply: ByTestItemReply): ByTestItem {
+            val id = reply.id.orEmpty()
+            return ByTestItem(
+                name = reply.name.orEmpty(),
+                isClass = reply.kind == CLASS,
+                symbols = nodeNames(id),
+                range = reply.range,
+                selectionRange = reply.selectionRange,
+                children = reply.children.map(::of),
+                unittest = reply.unittest,
+                id = id,
+                isCase = reply.kind == CASE,
+                // a `by` from before the field gave none; every item was a class or a function then
+                runnable = reply.kind == null || reply.kind in RUNNABLE,
+            )
+        }
 
         private const val CLASS = "class"
-        private val EMPTY = Range(Position(0, 0), Position(0, 0))
+        private const val CASE = "case"
+        private val RUNNABLE = setOf(CLASS, "function", CASE)
     }
 }
 
-/** Every item in these and below, depth first in source order. */
+/** What separates the names of a node id. */
+private const val NAMES = "::"
+
+/**
+ * The names of a node id's part after the file, split at each `::` outside a case's parameters, which
+ * can hold one of their own: `TestA::test_x[a::b]` is `["TestA", "test_x[a::b]"]`.
+ */
+internal fun nodeNames(id: String): List<String> {
+    val names = ArrayList<String>()
+    var depth = 0
+    var start = 0
+    var at = 0
+    while (at < id.length) {
+        when {
+            id[at] == '[' -> depth++
+            id[at] == ']' && depth > 0 -> depth--
+            depth == 0 && id.startsWith(NAMES, at) -> {
+                names += id.substring(start, at)
+                at += NAMES.length
+                start = at
+                continue
+            }
+        }
+        at++
+    }
+    names += id.substring(start)
+    return names.filter { it.isNotEmpty() }
+}
+
+/** Every runnable item in these and below, depth first in source order; see [ByTestItem.runnable]. */
 internal fun Iterable<ByTestItem>.walk(): Sequence<ByTestItem> =
-    asSequence().flatMap { sequenceOf(it) + it.children.walk() }
+    asSequence().filter { it.runnable }.flatMap { sequenceOf(it) + it.children.walk() }
 
 /**
  * The innermost item whose declaration contains ([line], [column]), 0-based; null outside all of
- * them.
+ * them. A case's declaration is its row.
  */
 internal fun List<ByTestItem>.innermostAt(line: Int, column: Int): ByTestItem? =
-    walk().filter { it.range.contains(line, column) }.lastOrNull()
+    walk().filter { it.range?.contains(line, column) == true }.lastOrNull()
+
+/**
+ * The item a node id's part after the file names, to go to: the item `by` gave that [id], or for a case
+ * with no row its function; for a case `by` does not name, the function it is a case of, by its names
+ * without parameters; null when none is.
+ */
+internal fun List<ByTestItem>.declarationOf(id: String): ByTestItem? {
+    fun find(items: List<ByTestItem>, parent: ByTestItem?): ByTestItem? {
+        for (item in items) {
+            if (!item.runnable) continue
+            if (item.id == id) return if (item.selectionRange == null) parent?.takeIf { it.selectionRange != null } else item
+            find(item.children, item)?.let { return it }
+        }
+        return null
+    }
+    find(this, null)?.let { return it }
+    val declared = nodeNames(id).map { it.substringBefore('[').trim() }
+    return walk().firstOrNull { !it.isCase && it.symbols == declared && it.selectionRange != null }
+}
 
 private fun Range.contains(line: Int, column: Int): Boolean {
     val afterStart = line > start.line || (line == start.line && column >= start.character)

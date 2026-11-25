@@ -10,6 +10,8 @@ import com.intellij.testFramework.junit5.fixture.TestFixtures
 import dev.basedpython.pycharm.lsp.build.ByBuildOutputs
 import dev.basedpython.pycharm.lsp.ext.ByBuildOutput
 import dev.basedpython.pycharm.run.main.ByMainArgumentHistory
+import com.intellij.util.execution.ParametersListUtil
+import dev.basedpython.pycharm.run.model.ByFabricatedTests
 import dev.basedpython.pycharm.run.model.ByProgramModel
 import dev.basedpython.pycharm.run.model.ByReplies
 import dev.basedpython.pycharm.run.test.ByPytest
@@ -244,6 +246,30 @@ class RunConfigurationProducerTest {
         assertNotNull(fromContext, "the pytest producer should fire on a nested `def test_…` method")
         val config = fromContext!!.configuration as ByTestConfiguration
         assertEquals("test_thing.by::TestMath::test_add", config.options.paths)
+    }
+
+    /**
+     * A case's gutter icon is on its row ([ByFabricatedTests], the format agreed with `by`, which gives
+     * no cases yet), and the context there is that case alone, by its node id; a case whose parameters
+     * hold a space is still one target.
+     */
+    @Test
+    fun `a case's row runs that case alone`() = onEdt {
+        val file = fixture.addFileToProject("tests/test_rows.by", ByFabricatedTests.SOURCE)
+        val spaced = ByFabricatedTests.ITEMS.map { item ->
+            if (item.name != "test_number") item
+            else item.copy(children = item.children.map { if (it.id.endsWith("[20]")) it.copy(id = "test_number[twenty x]") else it })
+        }
+        model.rememberTestItems(file.virtualFile, spaced)
+        model.rememberProjectTests(file.virtualFile, spaced)
+        fun pathsAt(offset: Int): String? =
+            (producer<ByTestFromFileProducer>().createConfigurationFromContext(ConfigurationContext(file.findElementAt(offset)!!))
+                ?.configuration as? ByTestConfiguration)?.options?.paths
+        val row = file.text.indexOf("@pytest")
+        assertEquals("tests/test_rows.by::test_number[10]", pathsAt(file.text.indexOf("10", row)))
+        assertEquals("\"tests/test_rows.by::test_number[twenty x]\"", pathsAt(file.text.indexOf("20", row)))
+        assertEquals(listOf("tests/test_rows.by::test_number[twenty x]"), ParametersListUtil.parse(pathsAt(file.text.indexOf("20", row))!!))
+        assertEquals("tests/test_rows.by::test_number", pathsAt(file.text.indexOf("def test_number")))
     }
 
     @Test

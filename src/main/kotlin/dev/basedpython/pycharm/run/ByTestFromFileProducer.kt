@@ -151,7 +151,8 @@ private fun fileTargetFor(context: ConfigurationContext): FileTarget? {
         val line = document.getLineNumber(offset)
         val item = items.innermostAt(line, offset - document.getLineStartOffset(line))
             ?: return target(path, items.any { it.holdsUnittest })
-        return target(path + "::" + item.symbols.joinToString("::"), item.holdsUnittest)
+        // one target, which a case's parameters can put a space in
+        return target(ParametersListUtil.join(listOf(path + "::" + item.id)), item.holdsUnittest)
     }
 
     val items = model.testItems(file) ?: model.projectTests()?.let { it.byFile[file].orEmpty() } ?: return null
