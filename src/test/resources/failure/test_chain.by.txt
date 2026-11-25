@@ -1,0 +1,8 @@
+from calc.checks import check_positive
+
+
+def test_chained():
+    try:
+        check_positive(0)
+    except ValueError as error:
+        raise RuntimeError("wrapped") from error

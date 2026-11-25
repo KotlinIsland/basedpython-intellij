@@ -1,0 +1,2 @@
+##teamcity[testFailed name='test_chained' nodeId='tests/test_chain.by::test_chained' message='RuntimeError: wrapped' details='E   ValueError: not positive: 0|n|nThe above exception was the direct cause of the following exception:|nE   RuntimeError: wrapped']
+##teamcity[testFailed name='test_other_file' nodeId='tests/test_fail.by::test_other_file' message='ValueError: not positive: -1' details='E   ValueError: not positive: -1']

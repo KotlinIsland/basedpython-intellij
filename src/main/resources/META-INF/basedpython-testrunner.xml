@@ -36,6 +36,21 @@
                     anchor="right"
                     icon="/icons/basedpythonTests.svg"
                     factoryClass="dev.basedpython.pycharm.run.test.node.ByTestNodeToolWindowFactory"/>
+        <!-- The line a test failed on, as the platform's TestFailedLine marks Java's and Kotlin's:
+             from the records the SM runner writes through the test configuration's console
+             properties, and rerunning through the producer above. In the group of the plugin's other
+             inspections, named as the language is, lowercase, as the plugin's own name is. -->
+        <!--suppress PluginXmlCapitalization -->
+        <localInspection
+            language="basedpython"
+            groupBundle="messages.BasedPythonBundle"
+            groupKey="inspection.group.basedpython"
+            bundle="messages.BasedPythonBundle"
+            key="testFailedLine.displayName"
+            shortName="BasedPythonTestFailedLine"
+            enabledByDefault="true"
+            level="WARNING"
+            implementationClass="dev.basedpython.pycharm.run.test.failure.ByTestFailedLineInspection"/>
     </extensions>
 
     <projectListeners>

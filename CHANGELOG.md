@@ -7,6 +7,12 @@
   above the test have changed, and whether the run was in place, staged or on a run target.
 - Each case of a parametrized test has a run icon on its row, which runs that case alone, and is a node
   under its test in the *basedpython Tests* window, once `by` names the cases.
+- The line a test failed on is marked, as in Java and Kotlin: the assert in the test, or its call
+  that failed further down, with the failure's first line on it and all of it on hover, and fixes to
+  run or debug the test again. The deepest line of the project's own code it failed in, an assert in
+  a helper or a fixture that raised, is marked too while its file is open. The mark stays on its
+  statement as lines are typed above it, and goes once the test passes. It is the *Failed test line*
+  inspection, under basedpython.
 
 ### Changed
 

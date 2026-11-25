@@ -1,0 +1,13 @@
+<html>
+<body>
+Reports the line a test failed on in its last run, as the platform does for Java and Kotlin tests.
+<p>The statement in the test that failed is marked: its <code>assert</code>, or its call when the test failed in what
+it called. The deepest line of the project's own code the failure went through, an <code>assert</code> in a helper of
+another module or a fixture that raised, is marked too, while its file is open. The first line of what the test
+failed with is shown on the line, and all of it on hover.</p>
+<p>The quick-fixes run or debug the test again; debugging also puts a breakpoint on the marked line. The mark stays
+on its statement while lines are typed above it, and goes once the test passes.</p>
+<p>Read from the results the IDE keeps of pytest and Django test runs started from basedpython's test
+configuration.</p>
+</body>
+</html>

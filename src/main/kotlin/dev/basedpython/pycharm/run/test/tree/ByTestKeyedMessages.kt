@@ -2,7 +2,6 @@ package dev.basedpython.pycharm.run.test.tree
 
 import com.intellij.execution.testframework.sm.ServiceMessageBuilder
 import com.intellij.openapi.project.Project
-import com.intellij.openapi.vfs.LocalFileSystem
 import jetbrains.buildServer.messages.serviceMessages.ServiceMessage
 import jetbrains.buildServer.messages.serviceMessages.ServiceMessageTypes
 import java.nio.file.Path
@@ -87,27 +86,7 @@ internal class ByTestKeyedMessages(
     private fun local(reported: String): String? {
         if (reported in spelled) return spelled[reported]
         val here = if (fromTarget == null) reported.replace('\\', '/') else fromTarget(reported)?.invariantSeparatorsPathString
-        return here?.let(::projectSpelling).also { spelled[reported] = it }
-    }
-
-    /**
-     * [path] under the project's directory as the project names that directory. `by` writes a path from
-     * the working directory the system gives it, whose links are resolved — `/private/tmp/p` for a
-     * project opened as `/tmp/p` — and the editor names a file by the project's own spelling.
-     */
-    private fun projectSpelling(path: String): String {
-        val base = project.basePath?.trimEnd('/') ?: return path
-        if (path.startsWith("$base/")) return path
-        val real = realPath(path) ?: return path
-        val realBase = realPath(base) ?: return path
-        if (!real.startsWith(realBase) || real == realBase) return path
-        return base + "/" + realBase.relativize(real).invariantSeparatorsPathString
-    }
-
-    /** The file at [path] with its links resolved, or null when there is none there. */
-    private fun realPath(path: String): Path? {
-        val file = LocalFileSystem.getInstance().findFileByPath(path) ?: return null
-        return runCatching { file.toNioPath().toRealPath() }.getOrNull()
+        return here?.let { ByProjectSpelling.of(project, it) }.also { spelled[reported] = it }
     }
 
     private fun ServiceMessage.with(changes: Map<String, String>): ServiceMessage {

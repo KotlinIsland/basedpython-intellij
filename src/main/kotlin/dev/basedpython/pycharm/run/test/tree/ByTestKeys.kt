@@ -45,6 +45,15 @@ internal object ByTestKeys {
     fun ofPath(project: Project, path: String, id: String?): String =
         PREFIX + filePart(project, path.replace('\\', '/')) + (id?.takeIf { it.isNotEmpty() }?.let { NAMES + it } ?: "")
 
+    /**
+     * How a key writes [file]'s path: from the project's directory when it is inside it, absolute
+     * otherwise. A failure's frames are written so too ([dev.basedpython.pycharm.run.test.failure.ByFailedLine]).
+     */
+    fun pathOf(project: Project, file: VirtualFile): String = filePart(project, file.path.replace('\\', '/'))
+
+    /** A location URL taken apart, or null when it is not a key. */
+    fun parseUrl(url: String): Key? = url.takeIf { it.startsWith(PREFIX) }?.let { parse(it.substring(PREFIX.length)) }
+
     /** The path of a key's location URL taken apart; [urlPath] is what follows `by_test_item://`. */
     fun parse(urlPath: String): Key {
         val separator = urlPath.indexOf(NAMES)
@@ -56,8 +65,11 @@ internal object ByTestKeys {
      * The file a key names, or null when there is none there: on disk, or under a content root of the
      * project that is not, as an in-memory project's are.
      */
-    fun file(project: Project, key: Key): VirtualFile? {
-        val path = if (isAbsolute(key.path)) key.path else project.basePath?.let { "$it/${key.path}" } ?: return null
+    fun file(project: Project, key: Key): VirtualFile? = fileAt(project, key.path)
+
+    /** The file at [keyPath], a path as [pathOf] writes it, or null when there is none there; see [file]. */
+    fun fileAt(project: Project, keyPath: String): VirtualFile? {
+        val path = if (isAbsolute(keyPath)) keyPath else project.basePath?.let { "$it/$keyPath" } ?: return null
         LocalFileSystem.getInstance().findFileByPath(path)?.takeIf { !it.isDirectory }?.let { return it }
         for (root in ProjectRootManager.getInstance(project).contentRoots) {
             val relative = path.removePrefix(root.path.trimEnd('/') + "/").takeIf { it != path } ?: continue
@@ -77,6 +89,6 @@ internal object ByTestKeys {
     }
 
     /** `/p/x.by`, or `C:/p/x.by` on Windows. */
-    private fun isAbsolute(path: String): Boolean =
+    fun isAbsolute(path: String): Boolean =
         path.startsWith("/") || (path.length > 2 && path[1] == ':' && path[2] == '/')
 }

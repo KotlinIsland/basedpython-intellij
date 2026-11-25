@@ -1,0 +1,50 @@
+import json
+
+import pytest
+
+from calc import add
+from calc.checks import check_positive
+
+
+def helper(x):
+    assert add(x, 1) == 99, "add went wrong"
+
+
+def test_assert_in_test():
+    value = add(1, 1)
+    assert value == 3
+
+
+def test_assert_in_helper():
+    helper(2)
+
+
+def test_other_file():
+    check_positive(-1)
+
+
+def test_library_raise():
+    json.loads("{not json")
+
+
+@pytest.fixture
+def broken():
+    raise RuntimeError("fixture broke")
+
+
+def test_fixture_error(broken):
+    assert broken
+
+
+@pytest.mark.parametrize("n", [1, 2])
+def test_param(n):
+    assert n == 1
+
+
+class TestGroup:
+    def test_method(self):
+        assert add(0, 0) == 1
+
+
+def test_passes():
+    assert add(1, 2) == 3

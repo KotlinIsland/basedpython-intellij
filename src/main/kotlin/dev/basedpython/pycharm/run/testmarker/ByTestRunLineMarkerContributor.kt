@@ -92,9 +92,25 @@ class ByTestRunLineMarkerContributor : RunLineMarkerContributor() {
 
     private fun icon(project: Project, file: VirtualFile, item: ByTestItem): Icon {
         val storage = TestStateStorage.getInstance(project)
-        val last = ByTestResults.last(item, ::severity) { storage.getState(ByTestKeys.of(project, file, it.id)) }
+        val last = ByTestResults.last(item, ByTestResults::severity) { storage.getState(ByTestKeys.of(project, file, it.id)) }
         return getTestStateIcon(last, item.isClass)
     }
+}
+
+/**
+ * The icon the platform draws for a result, `RunLineMarkerContributor.getTestStateIcon`, which it gives
+ * to its contributors only. Never registered: it marks nothing itself.
+ */
+private class ByTestStateIcons : RunLineMarkerContributor() {
+    override fun getInfo(element: PsiElement): Info? = null
+
+    fun of(record: TestStateStorage.Record): Icon = getTestStateIcon(record, false)
+}
+
+/** What the last run said of a test, as the gutter draws it. */
+internal object ByTestResults {
+
+    private val icons = ByTestStateIcons()
 
     /**
      * How much a result asks to be looked at, in the order the gutter draws it: a failure red, a pass
@@ -102,15 +118,14 @@ class ByTestRunLineMarkerContributor : RunLineMarkerContributor() {
      * the icon the platform's `getTestStateIcon` draws for it, since what a record's magnitude means is
      * the platform's internal `TestStateInfo`.
      */
-    private fun severity(record: TestStateStorage.Record): Int = when (getTestStateIcon(record, false)) {
+    fun severity(record: TestStateStorage.Record): Int = when (icons.of(record)) {
         AllIcons.RunConfigurations.TestState.Red2 -> 2
         AllIcons.RunConfigurations.TestState.Green2 -> 1
         else -> 0
     }
-}
 
-/** What the last run said of a test, as the gutter draws it. */
-internal object ByTestResults {
+    /** Whether a result is a failure or an error, which the gutter draws red. */
+    fun failed(record: TestStateStorage.Record): Boolean = severity(record) == 2
 
     /**
      * What the last run said of [item]: the worst of what it said of the tests and cases under it, by

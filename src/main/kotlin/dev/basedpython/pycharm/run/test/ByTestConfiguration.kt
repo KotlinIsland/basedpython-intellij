@@ -31,11 +31,18 @@ import com.intellij.execution.runners.ExecutionEnvironment
 import com.intellij.execution.runners.ProgramRunner
 import com.intellij.execution.testframework.TestConsoleProperties
 import com.intellij.execution.testframework.actions.AbstractRerunFailedTestsAction
+import com.intellij.execution.Location
 import com.intellij.execution.testframework.sm.SMCustomMessagesParsing
+import com.intellij.execution.testframework.sm.SMStacktraceParser
 import com.intellij.execution.testframework.sm.SMTestRunnerConnectionUtil
 import com.intellij.execution.testframework.sm.runner.OutputToGeneralTestEventsConverter
 import com.intellij.execution.testframework.sm.runner.SMTRunnerConsoleProperties
 import com.intellij.execution.testframework.sm.runner.SMTestLocator
+import com.intellij.execution.testframework.sm.runner.SMTestProxy
+import com.intellij.execution.testframework.sm.runner.ui.TestStackTraceParser
+import com.intellij.pom.Navigatable
+import dev.basedpython.pycharm.run.test.failure.ByFramePlaces
+import dev.basedpython.pycharm.run.test.failure.ByTestStackTraces
 import com.intellij.execution.ui.ConsoleView
 import com.intellij.openapi.options.SettingsEditor
 import com.intellij.openapi.project.Project
@@ -171,7 +178,7 @@ class ByTestConfiguration(project: Project, factory: ConfigurationFactory, name:
             val manageFile = manage.directory.resolve(manage.script).toString()
             return PlainPythonTestCommandLineState(project, options, environment, listOf(manageFile) + run.arguments, manage.directory.toString()) { handler, exec ->
                 SMTestRunnerConnectionUtil.createAndAttachConsole(
-                    DJANGO_FRAMEWORK_NAME, handler, djangoConsoleProperties(config, exec, null, run, projectPaths = true),
+                    DJANGO_FRAMEWORK_NAME, handler, djangoConsoleProperties(config, exec, null, run, projectPaths = true, manage.directory.toString()),
                 )
             }
         }
@@ -203,7 +210,7 @@ class ByTestConfiguration(project: Project, factory: ConfigurationFactory, name:
                 var result: ExecutionResult? = null
                 ApplicationManager.getApplication().invokeAndWait {
                     val console = SMTestRunnerConnectionUtil.createAndAttachConsole(
-                        DJANGO_FRAMEWORK_NAME, handler, djangoConsoleProperties(config, executor, fromTarget, run, projectPaths = inPlace),
+                        DJANGO_FRAMEWORK_NAME, handler, djangoConsoleProperties(config, executor, fromTarget, run, projectPaths = inPlace, manage.directory.toString()),
                     )
                     fromTarget?.let { console.addMessageFilter(ByConsoleFilter(project, it)) }
                     result = DefaultExecutionResult(console, handler, *createActions(console, handler, executor))
@@ -255,7 +262,8 @@ class ByTestConfiguration(project: Project, factory: ConfigurationFactory, name:
     /**
      * The console of a Django run: a tree built by node id, as a pytest run's is, and here because a
      * failure is only known once every test has run ([ByUnittestOutputParser]). [run] names the modules
-     * its runner prints by their files, and [projectPaths] says those are the project's.
+     * its runner prints by their files, and [projectPaths] says those are the project's; [workingDir],
+     * `manage.py`'s directory, is where it runs, and what a traceback's relative paths are from.
      */
     private fun djangoConsoleProperties(
         config: ByTestConfiguration,
@@ -263,11 +271,20 @@ class ByTestConfiguration(project: Project, factory: ConfigurationFactory, name:
         fromTarget: ((String) -> Path?)?,
         run: DjangoRun,
         projectPaths: Boolean,
+        workingDir: String,
     ): SMTRunnerConsoleProperties =
-        object : SMTRunnerConsoleProperties(config, DJANGO_FRAMEWORK_NAME, executor), SMCustomMessagesParsing {
+        object : SMTRunnerConsoleProperties(config, DJANGO_FRAMEWORK_NAME, executor), SMCustomMessagesParsing, SMStacktraceParser {
             init {
                 isIdBasedTestTree = true
             }
+
+            private val stackTraces = stackTraces(fromTarget, projectPaths, workingDir)
+
+            override fun getTestStackTraceParser(url: String, proxy: SMTestProxy, project: Project): TestStackTraceParser =
+                stackTraces.parser(url, proxy, project)
+
+            override fun getErrorNavigatable(location: Location<*>, stacktrace: String): Navigatable? =
+                stackTraces.navigatable(project, location, stacktrace)
 
             override fun createTestEventsConverter(
                 testFrameworkName: String,
@@ -314,16 +331,24 @@ class ByTestConfiguration(project: Project, factory: ConfigurationFactory, name:
      * [projectPaths] says the node ids the run reports name the project's own files, as those of
      * plain pytest and of `by run --in-place` do.
      */
-    private fun testConsoleProperties(
+    internal fun testConsoleProperties(
         config: ByTestConfiguration,
         executor: Executor,
         fromTarget: ((String) -> Path?)?,
         projectPaths: Boolean,
     ): SMTRunnerConsoleProperties =
-        object : SMTRunnerConsoleProperties(config, FRAMEWORK_NAME, executor), SMCustomMessagesParsing {
+        object : SMTRunnerConsoleProperties(config, FRAMEWORK_NAME, executor), SMCustomMessagesParsing, SMStacktraceParser {
             init {
                 isIdBasedTestTree = true
             }
+
+            private val stackTraces = stackTraces(fromTarget, projectPaths, config.options.workingDir.ifBlank { project.basePath.orEmpty() })
+
+            override fun getTestStackTraceParser(url: String, proxy: SMTestProxy, project: Project): TestStackTraceParser =
+                stackTraces.parser(url, proxy, project)
+
+            override fun getErrorNavigatable(location: Location<*>, stacktrace: String): Navigatable? =
+                stackTraces.navigatable(project, location, stacktrace)
 
             override fun createTestEventsConverter(
                 testFrameworkName: String,
@@ -346,6 +371,15 @@ class ByTestConfiguration(project: Project, factory: ConfigurationFactory, name:
      * its [ByTestLocator] does.
      */
     private fun staged(projectPaths: Boolean): Boolean? = if (projectPaths) false else null
+
+    /**
+     * What a run tells the platform of each failed test it stores ([ByTestStackTraces]): its frames, in
+     * the project's files, read from the traceback the run wrote. Pytest writes a path from the
+     * directory it ran in, [workingDir] for a run of the project's own files; a staged run's tree is
+     * found as its tests are.
+     */
+    private fun stackTraces(fromTarget: ((String) -> Path?)?, projectPaths: Boolean, workingDir: String): ByTestStackTraces =
+        ByTestStackTraces(ByFramePlaces(project, workingDir.takeIf { projectPaths && it.isNotBlank() }, staged(projectPaths), fromTarget))
 
     private companion object {
         const val FRAMEWORK_NAME = "pytest (by)"
