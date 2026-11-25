@@ -51,6 +51,7 @@ import java.nio.file.Path
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicReference
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
@@ -200,40 +201,47 @@ class ByTestItemsSyncTest {
         assertTrue(stalled.isCancelled, "the overtaken request was left running")
     }
 
+    /**
+     * The fake answers every request with what it holds as the request arrives, as `by` does, and the
+     * test only holds an answer back. It must not hold back every request: the model sends project-wide
+     * ones of its own — anything that finds no answer yet asks for one, half a second later — and one
+     * the fake never answered left the model's refresh waiting and this test's count of requests off by
+     * one (1 run in 4 of the full suite).
+     */
     @Test
     fun `an older project-wide answer does not undo a newer answer about a file, nor the reverse`() = onEdt {
         val file = local("test_race.py")
-        val projectAnswers = CopyOnWriteArrayList<CompletableFuture<ByTestItemsResponse?>>()
-        val fileAnswers = CopyOnWriteArrayList<CompletableFuture<ByTestItemsResponse?>>()
+        val tests = AtomicReference(listOf("test_saved"))
+        val holdProject = AtomicReference<CompletableFuture<Unit>?>()
+        val holdFile = AtomicReference<CompletableFuture<Unit>?>()
         val by = fakeBy(notifies = false) { params ->
-            CompletableFuture<ByTestItemsResponse?>().also { if (params.uri == null) projectAnswers += it else fileAnswers += it }
+            val answer = projectOf(fileReply(file, *tests.get().toTypedArray()))
+            val hold = (if (params.uri == null) holdProject else holdFile).getAndSet(null)
+            hold?.thenApply { answer } ?: answered(answer)
         }
         model.answerTestsWith(by)
+        model.refreshTestsNow()
+        // One the model asks for itself, landing anywhere in what follows.
+        model.requestProjectRefresh()
         coroutineScope {
-            val first = async { model.refreshTestsNow() }
-            until { projectAnswers.size == 1 }
-            projectAnswers[0].complete(projectOf(fileReply(file, "test_saved")))
-            first.await()
-
             // A project-wide request goes out, then one about the file; the file's comes back first.
-            val stale = async { model.refreshTestsNow() }
-            until { projectAnswers.size == 2 }
+            val stale = CompletableFuture<Unit>().also(holdProject::set)
+            val staleRefresh = async { model.refreshTestsNow() }
+            until { holdProject.get() == null }
+            tests.set(listOf("test_saved", "test_typed"))
             model.documentChanged(file)
-            until { fileAnswers.size == 1 }
-            fileAnswers[0].complete(projectOf(fileReply(file, "test_saved", "test_typed")))
             until { model.projectTests()?.byFile?.get(file)?.size == 2 }
-            projectAnswers[1].complete(projectOf(fileReply(file, "test_saved")))
-            stale.await()
+            stale.complete(Unit)
+            staleRefresh.await()
             assertEquals(listOf("test_saved", "test_typed"), model.projectTests()?.byFile?.get(file)?.map { it.name })
 
             // A request about the file goes out, then a project-wide one; the project's comes back first.
+            val older = CompletableFuture<Unit>().also(holdFile::set)
             model.documentChanged(file)
-            until { fileAnswers.size == 2 }
-            val fresh = async { model.refreshTestsNow() }
-            until { projectAnswers.size == 3 }
-            projectAnswers[2].complete(projectOf(fileReply(file, "test_renamed")))
-            fresh.await()
-            fileAnswers[1].complete(projectOf(fileReply(file, "test_saved", "test_typed")))
+            until { holdFile.get() == null }
+            tests.set(listOf("test_renamed"))
+            model.refreshTestsNow()
+            older.complete(Unit)
             delay(100.milliseconds)
             assertEquals(listOf("test_renamed"), model.projectTests()?.byFile?.get(file)?.map { it.name })
         }

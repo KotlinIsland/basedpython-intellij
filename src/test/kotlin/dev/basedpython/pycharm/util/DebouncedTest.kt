@@ -4,6 +4,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
@@ -74,6 +75,35 @@ class DebouncedTest {
         debounced.request()
         delay(300)
 
+        assertEquals(2, runs.get())
+    }
+
+    @Test
+    fun `a cancel drops the pending request and stops the run in progress, and a later request still runs`() = runBlocking {
+        val runs = AtomicInteger()
+        val started = CompletableDeferred<Unit>()
+        val stopped = CompletableDeferred<Unit>()
+        val debounced = Debounced(scope, 50.milliseconds) {
+            if (runs.incrementAndGet() == 1) {
+                started.complete(Unit)
+                try {
+                    awaitCancellation()
+                } finally {
+                    stopped.complete(Unit)
+                }
+            }
+        }
+
+        debounced.request()
+        withTimeout(5.seconds) { started.await() }
+        debounced.request()
+        debounced.cancel()
+        withTimeout(5.seconds) { stopped.await() }
+        delay(300)
+        assertEquals(1, runs.get(), "the request made before the cancel ran")
+
+        debounced.request()
+        delay(300)
         assertEquals(2, runs.get())
     }
 }

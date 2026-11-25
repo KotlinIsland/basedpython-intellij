@@ -573,9 +573,19 @@ internal class ByProgramModel(private val project: Project, scope: CoroutineScop
         modules = null
         tests = null
         testAnswers.clear()
-        testFileRefresh.cancelAll()
+        cancelRefreshes()
         testsClientForTests = null
         trustedForTests = null
+    }
+
+    /**
+     * Drops every refresh asked for and stops those running: one a test, or anything it touched, asked
+     * for would otherwise go to the server the next test puts in, half a second later.
+     */
+    private fun cancelRefreshes() {
+        modulesRefresh.cancel()
+        testsRefresh.cancel()
+        testFileRefresh.cancelAll()
     }
 
     /** Has the project read as trusted or not, rather than as the IDE says; null puts that back. */
@@ -590,9 +600,13 @@ internal class ByProgramModel(private val project: Project, scope: CoroutineScop
         tests = (tests ?: ByProjectTests(emptyMap())).copy(collection = collection)
     }
 
-    /** Has the project's tests asked of [client], rather than of the running `by`; null puts that back. */
+    /**
+     * Has the project's tests asked of [client], rather than of the running `by`, from a clean slate:
+     * no refresh asked for before this reaches it. Null puts that back.
+     */
     @TestOnly
     fun answerTestsWith(client: LspClient?) {
+        cancelRefreshes()
         testsClientForTests = client
     }
 
