@@ -60,7 +60,6 @@ import dev.basedpython.pycharm.debug.recompose.ByRecompositionLink
 import dev.basedpython.pycharm.debug.recompose.ByRecompositionRequests
 import dev.basedpython.pycharm.debug.recompose.ByRecompositionSession
 import dev.basedpython.pycharm.run.ByCommandLineState
-import dev.basedpython.pycharm.run.django.ByManageRuns
 import dev.basedpython.pycharm.util.BasedPythonBundle
 import kotlinx.coroutines.CoroutineScope
 import kotlin.time.Duration.Companion.milliseconds
@@ -793,7 +792,10 @@ internal class ByDapXDebugProcess(
  * Under bpd the opposite holds and dropping them was a bug: bpd starts the interpreter itself and
  * captures its streams, and the wrapper points `bpd dap`'s stdout at the record file, so a program's
  * output reaches the IDE **only** as these events. (`by run`'s own diagnostics are unaffected either
- * way — they are on the process the IDE started, and were never on this path.)
+ * way — they are on the process the IDE started, and were never on this path.) So the program's
+ * stdout and stderr are handed to that process, as if it had written them, and reach the console,
+ * a test run's results tree and everything else that reads a run's output from there
+ * ([ByAdapterOutput.deliver]); only the adapter's own remarks are printed on the console directly.
  *
  * The categories are [ByAdapterOutput]'s to interpret; the platform maps everything that is not
  * `console` or `stderr` onto stdout, which would print `telemetry` at a person and bury `important`
@@ -810,19 +812,6 @@ private class ByOutputSupport(private val backend: () -> ByDebugBackend?) : DapE
 
     override fun formatAndPrintOutput(context: DapExecutionUiContext, event: OutputEventArguments) {
         if (backend()?.ownsDebuggeeOutput != true) return
-        val contentType = when (ByAdapterOutput.registerFor(event.category?.value)) {
-            ByOutputRegister.NORMAL -> ConsoleViewContentType.NORMAL_OUTPUT
-            ByOutputRegister.SYSTEM -> ConsoleViewContentType.SYSTEM_OUTPUT
-            // The console has no register for "not an error, but do not let this scroll past", and
-            // of the three it has this is the only prominent one. Being read matters more here
-            // than the colour being literally true.
-            ByOutputRegister.PROMINENT -> ConsoleViewContentType.ERROR_OUTPUT
-            ByOutputRegister.HIDDEN -> return
-        }
-        context.session.consoleView?.print(event.output, contentType)
-        // the program's own, not the adapter's remarks
-        if (event.category?.value == "stdout" || event.category?.value == "stderr") {
-            ByManageRuns.getInstance(context.session.project).printed(context.session.runProfile, event.output)
-        }
+        ByAdapterOutput.deliver(event.category?.value, event.output, context.executionResult?.processHandler, context.session.consoleView)
     }
 }

@@ -164,12 +164,6 @@ internal class ByManageRuns(private val project: Project, private val scope: Cor
         if (handler.isProcessTerminated) follower.ended(handler.exitCode ?: -1)
     }
 
-    /** Output of the program that [profile] runs which is not its process's: a debugger that has its streams. */
-    fun printed(profile: RunProfile?, text: String) {
-        val id = processes.entries.lastOrNull { it.value.configuration === profile && _state.value.run(it.key)?.running == true }?.key ?: return
-        followers[id]?.read(text)
-    }
-
     private inner class Follower(private val id: Long, private val handler: ProcessHandler) : ProcessListener {
         private val output = ByManageOutput(echoes = (handler as? OSProcessHandler)?.hasPty() == true)
         private var generation = 0
@@ -179,7 +173,7 @@ internal class ByManageRuns(private val project: Project, private val scope: Cor
             if (ProcessOutputType.isStdout(outputType) || ProcessOutputType.isStderr(outputType)) read(event.text)
         }
 
-        fun read(text: String) = synchronized(output) {
+        private fun read(text: String) = synchronized(output) {
             output.text(text)
             generation++
             publish()

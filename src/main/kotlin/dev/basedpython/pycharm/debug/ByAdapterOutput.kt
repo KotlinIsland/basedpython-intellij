@@ -1,5 +1,10 @@
 package dev.basedpython.pycharm.debug
 
+import com.intellij.execution.process.ProcessHandler
+import com.intellij.execution.process.ProcessOutputType
+import com.intellij.execution.ui.ConsoleView
+import com.intellij.execution.ui.ConsoleViewContentType
+
 /**
  * Which of the console's registers a DAP `output` event belongs in, or that it belongs in none.
  *
@@ -58,6 +63,52 @@ internal object ByAdapterOutput {
         STDERR, IMPORTANT -> ByOutputRegister.PROMINENT
         TELEMETRY -> ByOutputRegister.HIDDEN
         else -> ByOutputRegister.NORMAL
+    }
+
+    /**
+     * The stream of the program's that an event in [category] relays, or null for the adapter's own
+     * remarks. Only `stdout` and `stderr` are the program's: DAP's other categories, and any it does
+     * not name, are the adapter talking.
+     */
+    fun programStream(category: String?): ProcessOutputType? = when (category) {
+        STDOUT -> ProcessOutputType.STDOUT
+        STDERR -> ProcessOutputType.STDERR
+        else -> null
+    }
+
+    /**
+     * Puts one event's [text] where it belongs: the program's own output on [run], the process the
+     * run configuration started, as that process's own stdout or stderr; the adapter's remarks on
+     * [console], in their [register][registerFor].
+     *
+     * On the process because that is where a plain run's output is, and everything that reads a
+     * run's output listens there rather than to the console: the test console's
+     * `OutputToGeneralTestEventsConverter`, which builds the results tree from pytest's and Django's
+     * service messages and prints the rest, so a debug run's tests were never in the tree and their
+     * service messages printed raw; `ByManageRuns`, which reads what a server says; the console
+     * itself, which is attached to the process and so prints the text once, with its ANSI colours
+     * decoded as a plain run's are. Under bpd a program's output reaches the IDE only as these
+     * events, so this makes a debug run's output what a plain run's is to everything downstream.
+     *
+     * A session with no process of the IDE's — a child bpd took up, which the platform starts with
+     * none — prints the program's output on [console] too, as ordinary or prominent output.
+     */
+    fun deliver(category: String?, text: String, run: ProcessHandler?, console: ConsoleView?) {
+        val stream = programStream(category)
+        if (stream != null && run != null) {
+            run.notifyTextAvailable(text, stream)
+            return
+        }
+        val contentType = when (registerFor(category)) {
+            ByOutputRegister.NORMAL -> ConsoleViewContentType.NORMAL_OUTPUT
+            ByOutputRegister.SYSTEM -> ConsoleViewContentType.SYSTEM_OUTPUT
+            // The console has no register for "not an error, but do not let this scroll past", and
+            // of the three it has this is the only prominent one. Being read matters more here
+            // than the colour being literally true.
+            ByOutputRegister.PROMINENT -> ConsoleViewContentType.ERROR_OUTPUT
+            ByOutputRegister.HIDDEN -> return
+        }
+        console?.print(text, contentType)
     }
 
     const val CONSOLE: String = "console"

@@ -21,6 +21,7 @@ import com.intellij.ui.components.JBCheckBox
 import com.intellij.ui.components.JBList
 import com.intellij.ui.components.JBTextField
 import com.intellij.util.ui.UIUtil
+import dev.basedpython.pycharm.debug.ByAdapterOutput
 import dev.basedpython.pycharm.lsp.ext.ByDjangoApp
 import dev.basedpython.pycharm.lsp.ext.ByDjangoArgument
 import dev.basedpython.pycharm.lsp.ext.ByDjangoCommand
@@ -278,6 +279,7 @@ class ByManageWindowTest {
         assertFalse(last().running)
     }
 
+    /** Under bpd the program's output arrives as the adapter's events, handed to the run's process ([ByAdapterOutput.deliver]). */
     @Test
     fun `a debugger's copy of the output is read`() = onEdt {
         val configuration = configuration("manage", "runserver")
@@ -285,9 +287,10 @@ class ByManageWindowTest {
         val runs = ByManageRuns.getInstance(fixture.project)
         runs.follow(DefaultDebugExecutor.EXECUTOR_ID, configuration, null, handler)
         handler.startNotify()
-        runs.printed(configuration("manage", "other"), "Starting WSGI development server at http://127.0.0.1:1/\n")
+        // the adapter talking about itself is not the server
+        ByAdapterOutput.deliver(ByAdapterOutput.CONSOLE, "Starting WSGI development server at http://127.0.0.1:2/\n", handler, console = null)
         assertNull(last().facts.server)
-        runs.printed(configuration, "Starting WSGI development server at http://127.0.0.1:1/\n")
+        ByAdapterOutput.deliver(ByAdapterOutput.STDERR, "Starting WSGI development server at http://127.0.0.1:1/\n", handler, console = null)
         assertEquals("http://127.0.0.1:1/", last().facts.server)
     }
 
