@@ -10,11 +10,13 @@ import dev.basedpython.pycharm.run.test.ByPytest
  *   in a run in place, the *transpiled* `.py` in a staged one — or null when nothing narrower than
  *   the run itself is to blame (a `by` diagnostic, a missing binary).
  * @param source how [target] is read, as a [ByCollectedNode]'s is
+ * @param line the 0-based line of [target]'s file the error was raised at, where it is known
  */
 internal data class ByCollectionError(
     val target: String?,
     val message: String,
     val source: ByTestSource = ByTestSource.TRANSPILED,
+    val line: Int? = null,
 )
 
 /**

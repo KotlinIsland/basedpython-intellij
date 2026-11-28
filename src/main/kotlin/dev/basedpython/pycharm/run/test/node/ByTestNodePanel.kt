@@ -89,7 +89,7 @@ internal class ByTestNodePanel(private val project: Project) :
         object : DoubleClickListener() {
             override fun onDoubleClick(event: MouseEvent): Boolean {
                 val node = selectedNode() ?: return false
-                return ByTestNodeActions.navigate(project, node.target, node.source)
+                return ByTestNodeActions.navigate(project, node.target, node.source, node.line)
             }
         }.installOn(tree)
 
@@ -534,7 +534,7 @@ internal class ByTestNodePanel(private val project: Project) :
 
         override fun actionPerformed(e: AnActionEvent) {
             val node = selectedNode() ?: return
-            ByTestNodeActions.navigate(project, node.target, node.source)
+            ByTestNodeActions.navigate(project, node.target, node.source, node.line)
         }
     }
 

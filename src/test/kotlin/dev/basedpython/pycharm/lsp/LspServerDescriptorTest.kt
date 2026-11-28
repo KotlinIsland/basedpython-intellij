@@ -31,6 +31,7 @@ import dev.basedpython.pycharm.lsp.inlay.TEST_HINT_KINDS
 import dev.basedpython.pycharm.lsp.inlay.TEST_HINT_SETTINGS
 import dev.basedpython.pycharm.lsp.inlay.withHintCatalog
 import dev.basedpython.pycharm.lsp.inlay.ByHintMode
+import dev.basedpython.pycharm.run.test.ByTestCollection
 import dev.basedpython.pycharm.settings.BasedPythonSettings
 import dev.basedpython.pycharm.settings.app.BasedPythonAppSettings
 import dev.basedpython.pycharm.settings.ByImportStyle
@@ -310,6 +311,28 @@ class LspServerDescriptorTest {
     // On push still needs computing: the inlay is built before the key goes down.
     assertEquals(true, hints["inferredRaises"])
     assertEquals(true, hints["callArgumentNames"])
+  }
+
+  /**
+   * Whether `by` collects with pytest at all is its own setting, read at start: told only in requests, a
+   * project set to static still had `by collect-tests` run each time a test file changed (measured with
+   * `by` from main at `34465044035d`). Pytest is `by`'s default, and 0.0.3 shows a warning for a key it
+   * does not know, so the key goes only with static.
+   */
+  @Test
+  fun `by is told to collect nothing with pytest only while Settings says static`() = onEdt {
+    val settings = BasedPythonSettings.getInstance(project)
+    val was = settings.testCollection
+    try {
+      fun sent(): Any? = (byDescriptor().createInitializationOptions() as Map<*, *>)["testCollection"]
+      settings.testCollection = ByTestCollection.PYTEST
+      assertEquals(null, sent())
+      assertFalse((byDescriptor().createInitializationOptions() as Map<*, *>).containsKey("testCollection"))
+      settings.testCollection = ByTestCollection.STATIC
+      assertEquals("static", sent())
+    } finally {
+      settings.testCollection = was
+    }
   }
 
   @Test

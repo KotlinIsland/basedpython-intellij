@@ -6,6 +6,7 @@ import com.intellij.ide.trustedProjects.TrustedProjects
 import com.intellij.ide.trustedProjects.TrustedProjectsListener
 import com.intellij.openapi.Disposable
 import com.intellij.openapi.application.ApplicationManager
+import com.intellij.openapi.application.EDT
 import com.intellij.openapi.components.Service
 import com.intellij.openapi.components.service
 import com.intellij.openapi.editor.EditorFactory
@@ -36,7 +37,6 @@ import dev.basedpython.pycharm.lsp.ext.ByRunModulesParams
 import dev.basedpython.pycharm.lsp.ext.ByRunModulesProjectReply
 import dev.basedpython.pycharm.lsp.ext.ByServerExtensions
 import dev.basedpython.pycharm.lsp.ext.ByTestItemsParams
-import dev.basedpython.pycharm.lsp.ext.ByTestItemsResponse
 import dev.basedpython.pycharm.run.test.ByTestCollection
 import dev.basedpython.pycharm.run.test.ByTestRunner
 import dev.basedpython.pycharm.lang.dialect.BasedPythonSources
@@ -45,6 +45,7 @@ import dev.basedpython.pycharm.settings.BasedPythonSettings
 import dev.basedpython.pycharm.util.Debounced
 import dev.basedpython.pycharm.util.DebouncedPerKey
 import java.net.URI
+import java.nio.file.Path
 import java.nio.file.Paths
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -180,11 +181,11 @@ internal class ByProgramModel(private val project: Project, scope: CoroutineScop
      * Waits for the server off the EDT; on it, serves only an answer already held for this revision.
      */
     fun entryPoint(file: VirtualFile): ByEntryPoint? =
-        stamped(entryPoints, file) ?: asked(ENTRY_POINT, file, wait = mayWait(), ::askEntryPoint)
+        stamped(entryPoints, file) ?: asked(ENTRY_POINT, file, wait = mayWait(), ask = ::askEntryPoint)
 
     /** What [entryPoint] already knows about [file] at its current revision, without asking. */
     fun cachedEntryPoint(file: VirtualFile): ByEntryPoint? =
-        stamped(entryPoints, file) ?: run { asked(ENTRY_POINT, file, wait = false, ::askEntryPoint); null }
+        stamped(entryPoints, file) ?: run { asked(ENTRY_POINT, file, wait = false, ask = ::askEntryPoint); null }
 
     /**
      * The command line of the module a `by run` configuration names — [module], or the project's
@@ -240,7 +241,7 @@ internal class ByProgramModel(private val project: Project, scope: CoroutineScop
 
     /** The tests [file] holds as it stands right now; null while that is not known. */
     fun testItems(file: VirtualFile): List<ByTestItem>? =
-        stamped(testFiles, file) ?: asked(TEST_ITEMS, file, wait = mayWait(), ::askTestItems)
+        stamped(testFiles, file) ?: asked(TEST_ITEMS, file, testsClientForTests, wait = mayWait(), ask = ::askTestItems)
 
     /**
      * What `by` says runs [file]'s tests: the answer [testItems] holds for the file as it stands, else
@@ -297,14 +298,20 @@ internal class ByProgramModel(private val project: Project, scope: CoroutineScop
 
     /**
      * `by/testItems` about [file] at revision [stamp], held for that revision; null when it could not
-     * be asked. A file no project holds has no tests. [answered] is handed the whole answer.
+     * be asked. A file no project holds has no tests.
+     *
+     * Whoever asked, the gutter or a notification, the answer goes into [projectTests] too, unless
+     * something newer about the file came first: it is the newest word on the file, and the tree has no
+     * other way to hear it. A `by` collecting with pytest says nothing when an edit leaves a file
+     * `unsaved` — it sends `by/testItemsChanged` once a collection changed its answer, and for an edit
+     * only while it reads the text — so the gutter's request after an edit was the only one to learn it,
+     * and the tree never marked the file (measured with `by` from main at `34465044035d`: no
+     * notification in 8 s after a test was typed into an unsaved file, whose answer said `unsaved`).
+     * The answer's status counts only when it says something about the file: `by` answers a file no
+     * project holds with no files and no `collecting`.
      */
-    private suspend fun askTestFile(
-        client: LspClient,
-        file: VirtualFile,
-        stamp: Long,
-        answered: (ByTestItemsResponse?) -> Unit = {},
-    ): ByTestFileAnswer? {
+    private suspend fun askTestFile(client: LspClient, file: VirtualFile, stamp: Long): ByTestFileAnswer? {
+        val issued = testAnswers.issue()
         val answer = client.awaitBy("by/testItems", ANSWER_TIMEOUT_MS) {
             (it as ByServerExtensions).testItems(ByTestItemsParams(client.descriptor.getFileUri(file), collectionFor(client)))
         }
@@ -315,7 +322,8 @@ internal class ByProgramModel(private val project: Project, scope: CoroutineScop
         }
         testFileRunners[file] = Stamped(stamp, found.runner)
         testFiles[file] = Stamped(stamp, found.items)
-        answered(answer.value)
+        val status = answer.value?.takeIf { it.files.isNotEmpty() }?.status()
+        if (testAnswers.file(issued, file, found, status)) testsChanged()
         return found
     }
 
@@ -347,15 +355,17 @@ internal class ByProgramModel(private val project: Project, scope: CoroutineScop
         testsRefresh.request()
     }
 
-    /** Asks about [file]'s tests, and puts the answer into [projectTests] if nothing newer came first. */
+    /**
+     * Asks about [file]'s tests, puts the answer into [projectTests] if nothing newer came first, and
+     * draws the file again when its icons were drawn from another answer: nothing else asks the
+     * daemon again, as the text did not change.
+     */
     private suspend fun refreshTestFile(file: VirtualFile) {
         if (!file.isValid) return
         val client = testsClientForTests ?: byServerFor(project, file) ?: return
-        val stamp = stampOf(file)
-        val issued = testAnswers.issue()
-        var status = ByTestAnswers.Status()
-        val found = askTestFile(client, file, stamp) { status = it.status() } ?: return
-        if (testAnswers.file(issued, file, found, status)) testsChanged()
+        val before = testFiles[file]?.value
+        val found = askTestFile(client, file, stampOf(file)) ?: return
+        if (found.items != before) rehighlightSoon(file)
     }
 
     /**
@@ -432,7 +442,14 @@ internal class ByProgramModel(private val project: Project, scope: CoroutineScop
         val reply = client.awaitBy("by/testItems", ANSWER_TIMEOUT_MS) {
             (it as ByServerExtensions).testItems(ByTestItemsParams(testCollection = collectionFor(client)))
         }.value ?: return
-        val files = reply.files.mapNotNull { file -> file.uri?.let(::fileAt)?.let { it to ByTestFileAnswer.of(file) } }.toMap()
+        // Found with a refresh: `by` reads the disk, and a file it collected from can be one the VFS has
+        // not heard of yet, made by a tool outside the IDE. Looked up only in the VFS, such a file was
+        // left out of the tree until the next answer, which may never come (measured: a test module
+        // copied in from a shell was answered about in 3.6 s and seen by the VFS of a background IDE in 9).
+        val files = withContext(Dispatchers.IO) {
+            reply.files.mapNotNull { file -> file.uri?.let(::refreshedFileAt)?.let { it to ByTestFileAnswer.of(file) } }.toMap()
+        }
+        val topErrors = withContext(Dispatchers.IO) { reply.topErrors(::refreshedFileAt) }
         // Where each test file is staged, before anyone is told there are tests to run: a target
         // and a node id are built from it. Asked only where it is not known, since it changes
         // when a file moves or the server restarts, both of which forget it.
@@ -442,8 +459,27 @@ internal class ByProgramModel(private val project: Project, scope: CoroutineScop
                 if (answer.items.any { it.runnable } && file.extension == BY_EXTENSION && outputs.cached(file) == null) outputs.of(file)
             }
         }
-        testAnswers.project(issued, files, reply.status(), reply.topErrors(::fileAt))
+        testAnswers.project(issued, files, reply.status(), topErrors)
+        forgetStaleFileAnswers()
         testsChanged()
+    }
+
+    /**
+     * Drops each file's own answer that the project's tests now say otherwise of, and draws the file
+     * again, so its icons are asked for again. A file's own answer is held against its text, but a
+     * `by` collecting with pytest changes what it says of a file whose text did not change: another
+     * file saved, a `conftest` or the configuration edited. Kept, it drew the icons of a collection
+     * that had gone — measured: a `pytest_generate_tests` hook cut from three cases to two, and the
+     * open file's test still offered to run 3 tests while the tree held 2.
+     */
+    private suspend fun forgetStaleFileAnswers() {
+        val held = testAnswers.snapshot().files
+        for ((file, own) in testFiles) {
+            if (own.value == (held[file]?.items ?: emptyList<ByTestItem>())) continue
+            testFiles.remove(file, own)
+            testFileRunners.remove(file)
+            rehighlightSoon(file)
+        }
     }
 
     /** Makes [tests] what [testAnswers] holds, once a project-wide answer is among it, and says so. */
@@ -483,11 +519,13 @@ internal class ByProgramModel(private val project: Project, scope: CoroutineScop
     private fun <T : Any> asked(
         kind: String,
         file: VirtualFile,
+        given: LspClient? = null,
         wait: Boolean,
         ask: suspend (client: LspClient, file: VirtualFile, stamp: Long) -> T?,
     ): T? {
-        // Nothing to ask: no request is worth starting, and in a test there is never a server.
-        val client = byServerFor(project, file) ?: return null
+        // Nothing to ask: no request is worth starting, and in a test there is never a server but the
+        // one it put in ([given]).
+        val client = given ?: byServerFor(project, file) ?: return null
         val stamp = stampOf(file)
         return asking.answer(Question(kind, file), stamp, wait) { ask(client, file, stamp) }
     }
@@ -506,20 +544,24 @@ internal class ByProgramModel(private val project: Project, scope: CoroutineScop
      * pass asks again.
      */
     private fun rehighlight(file: VirtualFile) {
-        ApplicationManager.getApplication().invokeLater(
-            {
-                if (!file.isValid) return@invokeLater
-                val psi = PsiManager.getInstance(project).findFile(file) ?: return@invokeLater
-                DaemonCodeAnalyzer.getInstance(project).restart(psi, LATE_REASON)
-                val codeVision = project.service<CodeVisionHost>()
-                for (editor in EditorFactory.getInstance().allEditors) {
-                    if (editor.project == project && FileDocumentManager.getInstance().getFile(editor.document) == file) {
-                        codeVision.invalidateProvider(CodeVisionHost.LensInvalidateSignal(editor))
-                    }
-                }
-            },
-            project.disposed,
-        )
+        ApplicationManager.getApplication().invokeLater({ redraw(file) }, project.disposed)
+    }
+
+    /** [rehighlight], from a coroutine. */
+    private suspend fun rehighlightSoon(file: VirtualFile) {
+        withContext(Dispatchers.EDT) { if (!project.isDisposed) redraw(file) }
+    }
+
+    private fun redraw(file: VirtualFile) {
+        if (!file.isValid) return
+        val psi = PsiManager.getInstance(project).findFile(file) ?: return
+        DaemonCodeAnalyzer.getInstance(project).restart(psi, LATE_REASON)
+        val codeVision = project.service<CodeVisionHost>()
+        for (editor in EditorFactory.getInstance().allEditors) {
+            if (editor.project == project && FileDocumentManager.getInstance().getFile(editor.document) == file) {
+                codeVision.invalidateProvider(CodeVisionHost.LensInvalidateSignal(editor))
+            }
+        }
     }
 
     private fun restartDaemon() {
@@ -623,11 +665,15 @@ internal class ByProgramModel(private val project: Project, scope: CoroutineScop
 
         /** The file a `file:` URI from the server names, as its VFS path. */
         internal fun pathOf(uri: String): String? =
-            runCatching { Paths.get(URI(uri)) }.getOrNull()
-                ?.let { LocalFileSystem.getInstance().findFileByNioFile(it)?.path ?: it.toString() }
+            pathAt(uri)?.let { LocalFileSystem.getInstance().findFileByNioFile(it)?.path ?: it.toString() }
 
-        private fun fileAt(uri: String): VirtualFile? =
-            runCatching { Paths.get(URI(uri)) }.getOrNull()?.let(LocalFileSystem.getInstance()::findFileByNioFile)
+        private fun fileAt(uri: String): VirtualFile? = pathAt(uri)?.let(LocalFileSystem.getInstance()::findFileByNioFile)
+
+        /** [fileAt], refreshing the VFS for a file it has not heard of yet. Blocks: off the EDT, under no lock. */
+        private fun refreshedFileAt(uri: String): VirtualFile? =
+            pathAt(uri)?.let(LocalFileSystem.getInstance()::refreshAndFindFileByNioFile)
+
+        private fun pathAt(uri: String): Path? = runCatching { Paths.get(URI(uri)) }.getOrNull()
 
         private const val BY_SERVER = "by"
         private const val BY_EXTENSION = "by"

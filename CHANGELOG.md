@@ -31,6 +31,20 @@
   editor tabs, file lists, *Go to* and *Find Usages*. It had basedpython's logo, which made a
   project's Python modules look like its `.by` ones, though nothing transpiles them.
 
+### Fixed
+
+- The *basedpython Tests* window marks a file *unsaved* as soon as it is edited, while `by` collects
+  with pytest; the mark never came, as `by` says nothing of an edit then.
+- A test module made outside the IDE, by a shell or a tool, is in the *basedpython Tests* window once
+  `by` collects it, rather than only after the next change to the tests.
+- A test's run icon follows a change to its collection made in another file, such as a `conftest`
+  that parametrizes it: it offered to run the cases the collection had before.
+- A file pytest could not collect goes, from its node in the *basedpython Tests* window, to the line
+  the error was raised at, rather than to the top of the file.
+- *Collect tests with: static* stops `by` running pytest's collection in the background, and the tree
+  follows typing again; `by` still imported the test modules each time one changed.
+- `by` starts once a project opened untrusted is trusted; it started only once a file was opened.
+
 ## [0.0.7.2]
 
 ### Fixed

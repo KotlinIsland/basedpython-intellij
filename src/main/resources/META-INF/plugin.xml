@@ -1096,6 +1096,9 @@
     <applicationListeners>
         <listener class="dev.basedpython.pycharm.run.watch.WatchModeSaveListener"
                   topic="com.intellij.openapi.fileEditor.FileDocumentManagerListener"/>
+        <!-- `by` started for a project trusted after it opened: see lsp.ByStartOnTrust. -->
+        <listener class="dev.basedpython.pycharm.lsp.ByStartOnTrust"
+                  topic="com.intellij.ide.trustedProjects.TrustedProjectsListener"/>
         <!-- A log point's undo step outlives the plugin but cannot be undone without it; see
              ByLogpointUndo.endHistoriesBeforeUnload. -->
         <listener class="dev.basedpython.pycharm.debug.logpoint.ByLogpointUndoUnloadGuard"

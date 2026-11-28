@@ -94,7 +94,8 @@ internal object ByTestNodeActions {
 
     /**
      * Opens the declaration [target] was collected from — in the `.by` `by run` staged it from, or the
-     * file it names in the project — and reports whether it could.
+     * file it names in the project — and reports whether it could. With a [line], that 0-based line of
+     * the file instead: where an error pytest refused the file for was raised.
      *
      * The same resolution the test tree of a *run* navigates with ([ByTestSources.locate]), so both
      * views land on the same name for the same node id.
@@ -103,9 +104,16 @@ internal object ByTestNodeActions {
         project: Project,
         target: String?,
         source: ByTestSource = ByTestSource.TRANSPILED,
+        line: Int? = null,
     ): Boolean {
-        val place = target?.let { ByTestSources.locate(project, it, staged = source == ByTestSource.TRANSPILED) }
-            ?: return false
+        if (target == null) return false
+        val staged = source == ByTestSource.TRANSPILED
+        if (line != null) {
+            val file = ByTestSources.sourceFile(project, target, staged) ?: return false
+            OpenFileDescriptor(project, file, line, 0).navigate(true)
+            return true
+        }
+        val place = ByTestSources.locate(project, target, staged) ?: return false
         OpenFileDescriptor(project, place.file, place.offset).navigate(true)
         return true
     }

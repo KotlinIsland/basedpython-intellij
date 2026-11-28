@@ -59,6 +59,7 @@ import dev.basedpython.pycharm.debug.dfa.ByDataFlowServer
 import dev.basedpython.pycharm.env.ByLaunch
 import dev.basedpython.pycharm.lang.dialect.BasedPythonProjectDetector
 import dev.basedpython.pycharm.lsp.diagnostics.ByDiagnosticsSupport
+import dev.basedpython.pycharm.run.test.ByTestCollection
 import dev.basedpython.pycharm.settings.BasedPythonSettings
 import dev.basedpython.pycharm.inspections.rules.ByRuleConfiguration
 import dev.basedpython.pycharm.settings.app.BasedPythonAppSettings
@@ -208,6 +209,27 @@ internal fun startByServer(project: Project): String? {
   LspClientManager.getInstance(project).ensureClientStarted(ByLspServerSupportProvider::class.java, descriptor)
   return null
 }
+
+/**
+ * `testCollection`, `by`'s own setting for where `by/testItems` takes the tests from, when Settings'
+ * *Collect tests with* chose its reading of the text; nothing otherwise, as pytest is `by`'s default.
+ *
+ * A request's `testCollection` is not enough for that: the setting decides whether `by` runs pytest's
+ * collection in the background at all, and once one request has asked for pytest it collects from then
+ * on. Sent only in requests, a project set to static still had `by collect-tests` import its test
+ * modules each time one changed (measured with `by` from main at `34465044035d`: 514 ms after a test
+ * file changed on disk), and typing a test changed nothing in the tree, as `by` sends
+ * `by/testItemsChanged` for an edit only while the setting says static. Read at start, like every
+ * option here; a change restarts the server ([dev.basedpython.pycharm.settings.BasedPythonSettingsEffects]).
+ *
+ * Left out rather than sent as `pytest`: a `by` from before the setting, 0.0.3 among them, shows *Received
+ * unknown options during initialization* for it (measured), and such a `by` collects nothing either way.
+ */
+internal fun testCollectionOption(project: Project): Map<String, String> =
+  when (BasedPythonSettings.getInstance(project).testCollection) {
+    ByTestCollection.STATIC -> mapOf("testCollection" to ByTestCollection.STATIC.id)
+    ByTestCollection.PYTEST -> emptyMap()
+  }
 
 internal class ByLspServerSupportProvider : LspIntegrationProvider {
   override fun fileOpened(project: Project, file: VirtualFile, clientStarter: LspClientStarter) {
@@ -361,7 +383,7 @@ internal class ByLspServerDescriptor(
       // `ignore`, above the project's own configuration; ByRuleConfiguration restarts the servers
       // when a profile change changes them.
       "configuration" to mapOf("rules" to ByRuleConfiguration.getInstance(project).current()),
-    )
+    ) + testCollectionOption(project)
 
   // `by` advertises: completion, hover, goto-def/decl/type-def, references, rename,
   // doc highlight, signature help, diagnostics, inlay hints, semantic tokens,

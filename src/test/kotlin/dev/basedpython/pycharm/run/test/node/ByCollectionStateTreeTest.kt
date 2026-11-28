@@ -1,11 +1,14 @@
 package dev.basedpython.pycharm.run.test.node
 
+import com.intellij.openapi.fileEditor.FileDocumentManager
+import com.intellij.openapi.fileEditor.FileEditorManager
 import com.intellij.openapi.util.Disposer
 import com.intellij.testFramework.junit5.fixture.TestFixtures
 import com.intellij.ui.EditorNotificationPanel
 import dev.basedpython.pycharm.run.model.ByProgramModel
 import dev.basedpython.pycharm.run.model.ByReplies
 import dev.basedpython.pycharm.run.model.ByTestCollectionFacts
+import dev.basedpython.pycharm.run.model.ByTestFileError
 import dev.basedpython.pycharm.run.model.ByTestTopError
 import dev.basedpython.pycharm.testFramework.codeInsightFixture
 import dev.basedpython.pycharm.testFramework.onEdt
@@ -47,7 +50,7 @@ class ByCollectionStateTreeTest {
         model.rememberTestCollection(
             ByTestCollectionFacts(
                 unsaved = setOf(edited),
-                fileErrors = mapOf(broken to listOf("ModuleNotFoundError: No module named 'nope'")),
+                fileErrors = mapOf(broken to listOf(ByTestFileError("ModuleNotFoundError: No module named 'nope'", 0))),
                 errors = listOf(ByTestTopError(null, "conftest.py: boom")),
                 collecting = true,
                 unavailable = null,
@@ -69,6 +72,28 @@ class ByCollectionStateTreeTest {
             errors.map { it.name to it.detail },
         )
         assertEquals(ByTestSource.PYTHON, errors.first().source)
+        assertEquals(listOf(0, null), errors.map { it.line })
+    }
+
+    /**
+     * An error item says the line pytest's report has it raised at; the tree went to the file's first
+     * line (measured: a module raising at its line 4).
+     */
+    @Test
+    fun `an error node goes to the line pytest says it was raised at`() = onEdt {
+        val broken = fixture.addFileToProject(
+            "tests/test_raises.py",
+            "import os\n\nif os.environ.get(\"NEVER\") is None:\n    raise ImportError(\"probe\")\n",
+        ).virtualFile
+        model.rememberTestCollection(ByTestCollectionFacts(fileErrors = mapOf(broken to listOf(ByTestFileError("ImportError: probe", 3)))))
+        service.showStatic()
+        val error = nodes((service.state as ByTestNodeService.State.Collected).tree).single { it.kind == ByTestNodeKind.ERROR }
+
+        assertTrue(ByTestNodeActions.navigate(fixture.project, error.target, error.source, error.line))
+
+        val editor = checkNotNull(FileEditorManager.getInstance(fixture.project).selectedTextEditor)
+        assertEquals(broken, FileDocumentManager.getInstance().getFile(editor.document))
+        assertEquals(3, editor.caretModel.logicalPosition.line)
     }
 
     @Test

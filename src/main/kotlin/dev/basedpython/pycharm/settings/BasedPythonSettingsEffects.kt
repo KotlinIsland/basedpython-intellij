@@ -10,6 +10,7 @@ import com.intellij.openapi.util.EmptyRunnable
 import com.intellij.ui.EditorNotifications
 import dev.basedpython.pycharm.lang.dialect.BasedPythonProjectDetector
 import dev.basedpython.pycharm.lang.dialect.PyFileHandling
+import dev.basedpython.pycharm.lsp.reload.BasedPythonLspReloader
 import dev.basedpython.pycharm.run.model.ByProgramModel
 import dev.basedpython.pycharm.run.test.ByTestCollection
 
@@ -42,7 +43,11 @@ internal object BasedPythonSettingsEffects {
     if (after.byEnabled != before.byEnabled) EditorNotifications.getInstance(project).updateAllNotifications()
     if (after.indexGeneratedPython != before.indexGeneratedPython) rescanRoots(project)
     // `by` is asked for the other tree; a project that never asked for one has nothing to ask again.
-    if (after.testCollection != before.testCollection) project.serviceIfCreated<ByProgramModel>()?.testCollectionChanged()
+    // And restarted, as whether it collects with pytest at all is an option it reads at start.
+    if (after.testCollection != before.testCollection) {
+      project.serviceIfCreated<ByProgramModel>()?.testCollectionChanged()
+      BasedPythonLspReloader.getInstance(project).onSettingsChanged()
+    }
   }
 
   /**

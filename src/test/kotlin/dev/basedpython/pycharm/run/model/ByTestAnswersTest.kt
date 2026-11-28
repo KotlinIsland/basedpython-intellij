@@ -9,6 +9,8 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
+import org.eclipse.lsp4j.Position
+import org.eclipse.lsp4j.Range
 import org.junit.jupiter.api.Test
 
 /**
@@ -97,8 +99,20 @@ class ByTestAnswersTest {
 
     // ---- one file's part of an answer ------------------------------------------------------------
 
-    private fun item(name: String, kind: String = "function", message: String? = null, children: List<ByTestItemReply> = emptyList()) =
-        ByTestItemReply(name = name, kind = kind, id = name, children = children, message = message)
+    private fun item(
+        name: String,
+        kind: String = "function",
+        message: String? = null,
+        children: List<ByTestItemReply> = emptyList(),
+        line: Int? = null,
+    ) = ByTestItemReply(
+        name = name,
+        kind = kind,
+        id = name,
+        children = children,
+        message = message,
+        range = line?.let { Range(Position(it, 0), Position(it + 1, 0)) },
+    )
 
     @Test
     fun `an error item is no test, and says what pytest refused`() {
@@ -106,7 +120,7 @@ class ByTestAnswersTest {
             uri = "file:///p/test_a.py",
             tests = listOf(
                 item("test_ok"),
-                item("ImportError", kind = "error", message = "No module named 'nope'"),
+                item("ImportError", kind = "error", message = "No module named 'nope'", line = 3),
                 item("TestA", kind = "class", children = listOf(item("test_b"), item("bad", kind = "error"))),
             ),
             source = "pytest",
@@ -116,7 +130,8 @@ class ByTestAnswersTest {
         assertEquals(listOf("test_ok", "TestA"), answer.items.filter { it.runnable }.map { it.name })
         assertEquals(listOf("test_ok", "TestA", "test_b"), answer.items.walk().map { it.name }.toList())
         assertEquals(listOf("test_b"), answer.items.single { it.isClass }.runnableChildren.map { it.name })
-        assertEquals(listOf("No module named 'nope'", "bad"), answer.errors)
+        // Each at the line pytest's report says it was raised at, where `by` gives one.
+        assertEquals(listOf(ByTestFileError("No module named 'nope'", 3), ByTestFileError("bad")), answer.errors)
     }
 
     @Test
@@ -138,7 +153,7 @@ class ByTestAnswersTest {
         assertEquals(listOf("test_overridden"), answer.items.map { it.name })
         assertEquals(ByTestRunner.PYTEST, answer.runner)
         assertFalse(answer.unsaved)
-        assertEquals(emptyList<String>(), answer.errors)
+        assertEquals(emptyList<ByTestFileError>(), answer.errors)
         assertEquals(ByTestAnswers.Status(), reply.status())
         assertEquals(emptyList<ByTestTopError<String>>(), reply.topErrors { it })
     }

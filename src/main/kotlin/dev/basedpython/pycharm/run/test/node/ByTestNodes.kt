@@ -39,6 +39,8 @@ internal enum class ByTestNodeKind {
  * @param detail a grey (or red, for [ByTestNodeKind.ERROR]) suffix
  * @param unsaved a [ByTestNodeKind.FILE] whose editor text differs from what pytest collected, so the
  *   tests under it are the saved file's
+ * @param line for a [ByTestNodeKind.ERROR], the 0-based line of [target]'s file the error was raised
+ *   at, where it is known: what the node goes to
  */
 internal data class ByTestNode(
     val name: String,
@@ -48,6 +50,7 @@ internal data class ByTestNode(
     val detail: String? = null,
     val source: ByTestSource = ByTestSource.TRANSPILED,
     val unsaved: Boolean = false,
+    val line: Int? = null,
 ) {
     /**
      * How many runnable tests are at or under this node.
@@ -94,6 +97,7 @@ internal object ByTestNodes {
                 target = it.target,
                 detail = if (it.target == null) null else it.message,
                 source = it.source,
+                line = it.line,
             )
         }
         return ByTestNode(rootName, ByTestNodeKind.ROOT, target = null, children = tests + errors)

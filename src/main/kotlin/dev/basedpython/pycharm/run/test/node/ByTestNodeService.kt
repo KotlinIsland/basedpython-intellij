@@ -258,9 +258,9 @@ internal class ByTestNodeService(
                 val (nodePath, source) = place(file) ?: return@flatMap emptyList()
                 items.flatMap(::leaves).map { ByCollectedNode("$nodePath::${it.id}", source) }
             },
-            errors = collection.fileErrors.flatMap { (file, messages) ->
+            errors = collection.fileErrors.flatMap { (file, errors) ->
                 val (nodePath, source) = place(file) ?: return@flatMap emptyList()
-                messages.map { ByCollectionError(nodePath, it, source) }
+                errors.map { ByCollectionError(nodePath, it.message, source, it.line) }
             } + collection.errors.map { error ->
                 val placed = error.file?.let(::place)
                 ByCollectionError(placed?.first, error.message, placed?.second ?: ByTestSource.TRANSPILED)

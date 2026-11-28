@@ -76,16 +76,16 @@ internal class ByTestAnswers<K : Any, A : Any, E : Any> {
 
     /**
      * Takes the answer about [file] to the request numbered [issued], [answer] being what it says
-     * about it; false when it changed nothing, since an answer older than what is held for the file
-     * changes nothing.
+     * about it, and [status] when it says one; false when it changed nothing, since an answer older
+     * than what is held for the file changes nothing.
      */
     @Synchronized
-    fun file(issued: Long, file: K, answer: A, status: Status): Boolean {
+    fun file(issued: Long, file: K, answer: A, status: Status?): Boolean {
         val held = files[file]?.issued ?: projectIssued
         if (issued < held) return false
         val before = snapshot()
         files = files + (file to Held(issued, answer))
-        takeStatus(issued, status)
+        if (status != null) takeStatus(issued, status)
         return snapshot() != before
     }
 
@@ -127,7 +127,7 @@ internal data class ByTestFileAnswer(
      */
     val unsaved: Boolean,
     /** What pytest refused to collect in it. */
-    val errors: List<String>,
+    val errors: List<ByTestFileError>,
 ) {
     companion object {
         /** A file `by` says nothing about: it holds no tests. */
@@ -141,11 +141,17 @@ internal data class ByTestFileAnswer(
             errors = reply.tests.errors(),
         )
 
-        private fun List<ByTestItemReply>.errors(): List<String> = flatMap { item ->
-            if (item.kind == ERROR) listOf(item.message ?: item.name.orEmpty()) else item.children.errors()
-        }.filter { it.isNotBlank() }
+        private fun List<ByTestItemReply>.errors(): List<ByTestFileError> = flatMap { item ->
+            if (item.kind == ERROR) listOf(ByTestFileError(item.message ?: item.name.orEmpty(), item.range?.start?.line)) else item.children.errors()
+        }.filter { it.message.isNotBlank() }
     }
 }
+
+/**
+ * Something pytest refused to collect in a file: its report, and the 0-based [line] of the file the
+ * error was raised at, where `by` gives one, which is where the tree takes the user.
+ */
+internal data class ByTestFileError(val message: String, val line: Int? = null)
 
 /** Something pytest refused to collect that `by` gives no file's tests for, and the file it names, if any. */
 internal data class ByTestTopError<F>(val file: F?, val message: String)

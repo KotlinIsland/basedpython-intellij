@@ -28,10 +28,12 @@ import dev.basedpython.pycharm.testFramework.AnsweringClient
 import dev.basedpython.pycharm.testFramework.codeInsightFixture
 import dev.basedpython.pycharm.testFramework.onEdt
 import com.google.gson.JsonPrimitive
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.future.await
+import kotlinx.coroutines.withContext
 import org.eclipse.lsp4j.InitializeResult
 import org.eclipse.lsp4j.ServerCapabilities
 import org.eclipse.lsp4j.TextDocumentIdentifier
@@ -324,10 +326,110 @@ class ByTestItemsSyncTest {
         val tests = checkNotNull(model.projectTests())
         assertEquals(listOf("test_ok"), tests.byFile[file]?.walk()?.map { it.name }?.toList())
         assertEquals(setOf(file), tests.collection.unsaved)
-        assertEquals(mapOf(file to listOf("ImportError: nope")), tests.collection.fileErrors)
+        assertEquals(mapOf(file to listOf(ByTestFileError("ImportError: nope"))), tests.collection.fileErrors)
         assertEquals(listOf(ByTestTopError<VirtualFile>(null, "conftest.py: boom")), tests.collection.errors)
         assertTrue(tests.collection.collecting)
         assertNull(tests.collection.unavailable)
+    }
+
+    // ---- one cache of what by said ------------------------------------------------------------------
+
+    /**
+     * `by` collecting with pytest sends no `by/testItemsChanged` when an edit leaves a file unsaved, so the
+     * gutter's request after the edit is the one that hears it (measured with `by` from main at
+     * `34465044035d`: the tree was not marked for 8 s while that answer said `unsaved`).
+     */
+    @Test
+    fun `what by says of a file the gutter asks about reaches the tree, unsaved and all`() = onEdt {
+        val file = local("test_gutter.py")
+        val by = fakeBy(notifies = true) { params ->
+            val reply = fileReply(file, "test_saved").copy(source = "pytest", unsaved = params.uri != null)
+            answered(projectOf(reply))
+        }
+        model.answerTestsWith(by)
+        model.refreshTestsNow()
+        assertEquals(emptySet<VirtualFile>(), model.projectTests()?.collection?.unsaved)
+
+        val items = withContext(Dispatchers.IO) { model.testItems(file) }
+
+        assertEquals(listOf("test_saved"), items?.map { it.name })
+        assertEquals(by.descriptor.getFileUri(file), by.asked.last().uri)
+        until { model.projectTests()?.collection?.unsaved == setOf(file) }
+    }
+
+    @Test
+    fun `an answer about a file no project holds says nothing of pytest's collection`() = onEdt {
+        val file = local("test_project.py")
+        val outside = local("scratch.py")
+        val by = fakeBy(notifies = true) { params ->
+            answered(
+                if (params.uri == null) projectOf(fileReply(file, "test_static")).copy(collectionUnavailable = "pytest is not installed")
+                else ByTestItemsResponse(),
+            )
+        }
+        model.answerTestsWith(by)
+        model.refreshTestsNow()
+
+        withContext(Dispatchers.IO) { model.testItems(outside) }
+
+        assertTrue(by.asked.any { it.uri == by.descriptor.getFileUri(outside) }, "asked ${by.asked}")
+        assertEquals("pytest is not installed", model.projectTests()?.collection?.unavailable)
+    }
+
+    /**
+     * A file's own answer is held against its text, but pytest's collection of it changes when another
+     * file does (measured: a `pytest_generate_tests` hook cut from three cases to two, and the open file
+     * still offered to run 3 tests while the tree held 2).
+     */
+    @Test
+    fun `a file's own answer the project's tests now say otherwise of is asked again`() = onEdt {
+        val file = local("test_generated.py")
+        val tests = AtomicReference(listOf("test_a", "test_b"))
+        val by = fakeBy(notifies = true) { answered(projectOf(fileReply(file, *tests.get().toTypedArray()))) }
+        model.answerTestsWith(by)
+        model.refreshTestsNow()
+        assertEquals(listOf("test_a", "test_b"), withContext(Dispatchers.IO) { model.testItems(file) }?.map { it.name })
+
+        tests.set(listOf("test_a"))
+        model.refreshTestsNow()
+        val asked = by.asked.count { it.uri != null }
+
+        assertEquals(listOf("test_a"), withContext(Dispatchers.IO) { model.testItems(file) }?.map { it.name })
+        assertEquals(asked + 1, by.asked.count { it.uri != null }, "the file was not asked again: ${by.asked}")
+        assertEquals(listOf("test_a"), model.projectTests()?.byFile?.get(file)?.map { it.name })
+    }
+
+    @Test
+    fun `a file's own answer the project's tests agree with is kept`() = onEdt {
+        val file = local("test_steady.py")
+        val by = fakeBy(notifies = true) { answered(projectOf(fileReply(file, "test_a"))) }
+        model.answerTestsWith(by)
+        model.refreshTestsNow()
+        withContext(Dispatchers.IO) { model.testItems(file) }
+        model.refreshTestsNow()
+        val asked = by.asked.count { it.uri != null }
+
+        withContext(Dispatchers.IO) { model.testItems(file) }
+
+        assertEquals(asked, by.asked.count { it.uri != null })
+    }
+
+    /**
+     * `by` reads the disk, and a test module a tool outside the IDE made is one the VFS may not have heard
+     * of yet (measured in a background IDE: answered about in 3.6 s, seen by the VFS in 9).
+     */
+    @Test
+    fun `a file by answers about that the VFS has not heard of yet is in the tree`() = onEdt {
+        val path = Files.writeString(dir.resolve("test_from_a_shell.py"), "def test_shell(): pass\n")
+        assertNull(LocalFileSystem.getInstance().findFileByNioFile(path), "the VFS knew the file already")
+        val reply = ByTestFileReply(uri = path.toUri().toString(), tests = listOf(item("test_shell")))
+        model.answerTestsWith(fakeBy(notifies = true) { answered(projectOf(reply)) })
+
+        model.refreshTestsNow()
+
+        val held = model.projectTests()?.byFile.orEmpty().entries.singleOrNull()
+        assertEquals(path.toRealPath().toString(), held?.key?.toNioPath()?.toRealPath()?.toString())
+        assertEquals(listOf("test_shell"), held?.value?.map { it.name })
     }
 
     // ---- what asks for the whole tree again ---------------------------------------------------------

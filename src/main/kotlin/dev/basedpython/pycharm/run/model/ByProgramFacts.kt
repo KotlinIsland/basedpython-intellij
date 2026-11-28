@@ -220,7 +220,7 @@ internal data class ByTestCollectionFacts(
     /** Files whose editor text differs from what pytest collected. */
     val unsaved: Set<VirtualFile> = emptySet(),
     /** What pytest refused to collect in each file. */
-    val fileErrors: Map<VirtualFile, List<String>> = emptyMap(),
+    val fileErrors: Map<VirtualFile, List<ByTestFileError>> = emptyMap(),
     /** What it refused that is no file's tests. */
     val errors: List<ByTestTopError<VirtualFile>> = emptyList(),
     /** Whether a collection is running, whose answer will replace this one. */

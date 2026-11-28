@@ -1,16 +1,26 @@
 package dev.basedpython.pycharm.lsp
 
+import com.intellij.ide.trustedProjects.TrustedProjects
+import com.intellij.ide.trustedProjects.TrustedProjectsListener
+import com.intellij.ide.trustedProjects.TrustedProjectsLocator
 import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.application.smartReadAction
+import com.intellij.openapi.components.Service
+import com.intellij.openapi.components.service
 import com.intellij.openapi.project.Project
+import com.intellij.openapi.project.ProjectManager
 import com.intellij.openapi.startup.ProjectActivity
 import com.intellij.psi.search.FileTypeIndex
 import com.intellij.psi.search.GlobalSearchScope
 import dev.basedpython.pycharm.lang.BasedPythonFileType
 import dev.basedpython.pycharm.lang.dialect.BasedPythonProjectDetector
 import dev.basedpython.pycharm.settings.BasedPythonSettings
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.jetbrains.annotations.TestOnly
+import kotlin.io.path.invariantSeparatorsPathString
 
 /**
  * Starts `by` when a project that holds basedpython sources opens, rather than when the first of them
@@ -33,6 +43,61 @@ internal class ByStartOnOpen : ProjectActivity {
         if (!byServesProject(project)) return
         // resolving the binary can mean asking uv
         withContext(Dispatchers.IO) { startByServer(project) }
+    }
+}
+
+/**
+ * Starts `by` when a project that was opened untrusted is trusted, as [ByStartOnOpen] starts it when a
+ * trusted one opens.
+ *
+ * The platform starts no server in a project that is not trusted, so the start [ByStartOnOpen] asked
+ * for as the project opened came to nothing, and trusting it asks for none again: nothing ran until a
+ * file `by` serves was opened in an editor, and the test tree said it found no tests (measured in
+ * IntelliJ IDEA 263.8311.30: no `by` 20 s after trusting a project opened untrusted, with no file open;
+ * asked for here, it was running 129 ms later).
+ *
+ * Heard as the located project, which every trust is told as: one given by its path, as Trusted
+ * Locations and `TrustedProjects.setProjectTrusted(Path, …)` give it, names no project, and is told to
+ * the overload taking a project not at all (measured in 263.8311.30), so the open projects under its
+ * roots are the ones trusted.
+ */
+internal class ByStartOnTrust : TrustedProjectsListener {
+    override fun onProjectTrusted(locatedProject: TrustedProjectsLocator.LocatedProject) {
+        val named = locatedProject.project
+        val projects = if (named != null) listOf(named) else ProjectManager.getInstance().openProjects.filter { project ->
+            val base = project.basePath ?: return@filter false
+            locatedProject.projectRoots.any { root ->
+                val under = root.invariantSeparatorsPathString.trimEnd('/')
+                base == under || base.startsWith("$under/")
+            }
+        }
+        for (project in projects) {
+            if (!project.isDisposed && TrustedProjects.isProjectTrusted(project)) project.service<ByStarts>().startIfServed()
+        }
+    }
+}
+
+/** Where a start that has to look at the project first, as [ByStartOnTrust]'s does, runs. */
+@Service(Service.Level.PROJECT)
+internal class ByStarts(private val project: Project, private val scope: CoroutineScope) {
+
+    /** What starts `by`, when a test says; a test has no server to start. */
+    @Volatile
+    private var startForTests: ((Project) -> Unit)? = null
+
+    /** Starts `by` if the project is one it serves ([byServesProject]). Any thread; never blocks. */
+    fun startIfServed() {
+        scope.launch {
+            if (!byServesProject(project)) return@launch
+            val start = startForTests
+            // resolving the binary can mean asking uv
+            if (start != null) start(project) else withContext(Dispatchers.IO) { startByServer(project) }
+        }
+    }
+
+    @TestOnly
+    fun startWith(start: ((Project) -> Unit)?) {
+        startForTests = start
     }
 }
 
