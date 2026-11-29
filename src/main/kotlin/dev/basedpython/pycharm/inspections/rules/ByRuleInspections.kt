@@ -5,6 +5,7 @@ import com.intellij.codeInsight.daemon.HighlightDisplayKey
 import com.intellij.codeInspection.InspectionProfileEntry
 import com.intellij.codeInspection.LocalInspectionEP
 import com.intellij.codeInspection.LocalInspectionTool
+import com.intellij.codeInspection.ex.InspectionProfileImpl
 import com.intellij.codeInspection.ex.LocalInspectionToolWrapper
 import com.intellij.lang.annotation.HighlightSeverity
 import com.intellij.openapi.Disposable
@@ -102,21 +103,29 @@ internal class ByRuleInspections : PersistentStateComponent<ByRuleInspections.St
     /**
      * Adds the rules' inspections that [manager]'s profiles do not have yet. A profile is initialized
      * first, so that the settings it has stored for them are what they are read from.
+     *
+     * The platform's base profile ([InspectionProfileImpl.BASE_PROFILE]) gets them first, though it is
+     * in no manager's profiles: a profile writes out each tool that differs from the base profile's, and
+     * a tool the base profile has not got differs, so every profile wrote every rule at its default level
+     * into its file (measured). It is also what a profile takes a tool's level and whether it is on from.
      */
     fun install(manager: InspectionProfileManager, project: Project?) {
         val rules = rules
         if (rules.isEmpty()) return
-        for (profile in manager.profiles) {
-            profile.initInspectionTools(project)
-            var added = false
-            for (rule in rules) {
-                val shortName = ByRuleInspection.shortName(rule.name)
-                if (profile.getToolsOrNull(shortName, project) != null) continue
-                profile.addTool(project, LocalInspectionToolWrapper(ByRuleInspectionEP(rule, plugin)), null)
-                added = true
-            }
-            if (added) profile.profileChanged()
+        installInto(InspectionProfileImpl.BASE_PROFILE.get(), rules, null)
+        for (profile in manager.profiles) installInto(profile, rules, project)
+    }
+
+    private fun installInto(profile: InspectionProfileImpl, rules: List<ByRule>, project: Project?) {
+        profile.initInspectionTools(project)
+        var added = false
+        for (rule in rules) {
+            val shortName = ByRuleInspection.shortName(rule.name)
+            if (profile.getToolsOrNull(shortName, project) != null) continue
+            profile.addTool(project, LocalInspectionToolWrapper(ByRuleInspectionEP(rule, plugin)), null)
+            added = true
         }
+        if (added) profile.profileChanged()
     }
 
     /**
@@ -128,9 +137,11 @@ internal class ByRuleInspections : PersistentStateComponent<ByRuleInspections.St
         LocalInspectionEP.LOCAL_INSPECTION.extensionList.first { it.pluginDescriptor.pluginId.idString == BundledBinaries.PLUGIN_ID }.pluginDescriptor
     }
 
-    /** Takes every rule's inspection out of the profiles of the application and of every open project, and out of the key registry. */
+    /** Takes every rule's inspection out of the base profile, the profiles of the application and of every open project, and out of the key registry. */
     override fun dispose() {
         val shortNames = rules.map { ByRuleInspection.shortName(it.name) }
+        val base = InspectionProfileImpl.BASE_PROFILE.get()
+        for (shortName in shortNames) base.getToolsOrNull(shortName, null)?.tool?.let(base::removeTool)
         val managers = listOf(InspectionProfileManager.getInstance() to null) +
             ProjectManager.getInstance().openProjects.map { InspectionProfileManager.getInstance(it) to it }
         for ((manager, project) in managers) for (profile in manager.profiles) {

@@ -3,8 +3,11 @@ package dev.basedpython.pycharm.inspections.rules
 import com.intellij.codeHighlighting.HighlightDisplayLevel
 import com.intellij.codeInsight.daemon.HighlightDisplayKey
 import com.intellij.codeInspection.ex.InspectionProfileImpl
+import com.intellij.codeInspection.ex.InspectionToolRegistrar
 import com.intellij.lang.annotation.HighlightSeverity
+import com.intellij.openapi.util.JDOMUtil
 import com.intellij.profile.codeInspection.InspectionProjectProfileManager
+import com.intellij.profile.codeInspection.ProjectInspectionProfileManager
 import com.intellij.testFramework.junit5.fixture.TestFixtures
 import dev.basedpython.pycharm.lsp.ext.ByRule
 import dev.basedpython.pycharm.testFramework.codeInsightFixture
@@ -13,6 +16,7 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
 
 /**
@@ -29,6 +33,18 @@ class ByRuleInspectionsTest {
         ByRule("possibly-unresolved-reference", "detects references to possibly undefined names", "warn", "stable"),
         ByRule("unused-ignore-comment", "detects unused ignore comments", "ignore", "preview"),
     )
+
+    /**
+     * The rules are the application's, so the ones a test makes would stay for every test after it:
+     * three rules that are not `invalid-argument-type` left that code no rule, and `ExplainRuleFixTest`
+     * offered no fix for it when it ran later in the same JVM (measured).
+     */
+    private val rulesBefore = ByRuleInspections.getInstance().state
+
+    @AfterEach
+    fun restoreRules() {
+        ByRuleInspections.getInstance().loadState(rulesBefore)
+    }
 
     private fun profile(): InspectionProfileImpl {
         ByRuleInspections.getInstance().update(rules)
@@ -108,6 +124,58 @@ class ByRuleInspectionsTest {
             profile.setErrorLevel(unresolved, HighlightDisplayLevel.ERROR, fixture.project)
             profile.setToolEnabled(unused.shortName, false, fixture.project)
             profile.setToolEnabled(possibly.shortName, true, fixture.project)
+        }
+    }
+
+    /**
+     * A profile writes out each tool that differs from the platform's base profile's, and one the base
+     * profile has not got differs, so every profile wrote every rule into its file at its default level.
+     * The fixture's profile has no base profile, and no profile initializes in a test unless asked, so
+     * this makes one as the platform makes `Project Default`.
+     */
+    @Test
+    fun `a profile writes only the rules it changes into its file, and drops the defaults an older plugin wrote`() = onEdt {
+        ByRuleInspections.getInstance().update(rules)
+        val manager = ProjectInspectionProfileManager.getInstance(fixture.project)
+        val profile = InspectionProfileImpl("Rules Probe", InspectionToolRegistrar.getInstance(), manager)
+        InspectionProfileImpl.INIT_INSPECTIONS = true
+        try {
+            profile.readExternal(JDOMUtil.load(
+                """
+                <profile version="1.0">
+                  <option name="myName" value="Rules Probe" />
+                  <inspection_tool class="ByRule_unresolved-reference" enabled="true" level="ERROR" enabled_by_default="true" />
+                  <inspection_tool class="ByRule_possibly-unresolved-reference" enabled="false" level="WARNING" enabled_by_default="false" />
+                  <inspection_tool class="ByRule_unused-ignore-comment" enabled="false" level="WARNING" enabled_by_default="false" />
+                </profile>
+                """.trimIndent(),
+            ))
+            manager.addProfile(profile)
+            ByRuleInspections.getInstance().install(manager, fixture.project)
+
+            assertTrue(profile.isToolEnabled(HighlightDisplayKey.find("ByRule_unresolved-reference")))
+            assertFalse(profile.isToolEnabled(HighlightDisplayKey.find("ByRule_possibly-unresolved-reference")))
+            val written = JDOMUtil.write(profile.writeScheme()).lines().map { it.trim() }.filter { it.startsWith("<inspection_tool") }
+            assertEquals(
+                listOf("""<inspection_tool class="ByRule_possibly-unresolved-reference" enabled="false" level="WARNING" enabled_by_default="false" />"""),
+                written,
+            )
+        } finally {
+            manager.deleteProfile(profile)
+            InspectionProfileImpl.INIT_INSPECTIONS = false
+        }
+    }
+
+    @Test
+    fun `the rules come out of the base profile with the plugin`() = onEdt {
+        val base = InspectionProfileImpl.BASE_PROFILE.get()
+        profile()
+        assertNotNull(base.getToolsOrNull("ByRule_unresolved-reference", null))
+        try {
+            ByRuleInspections.getInstance().dispose()
+            assertEquals(null, base.getToolsOrNull("ByRule_unresolved-reference", null))
+        } finally {
+            ByRuleInspections.getInstance().installEverywhere()
         }
     }
 }
