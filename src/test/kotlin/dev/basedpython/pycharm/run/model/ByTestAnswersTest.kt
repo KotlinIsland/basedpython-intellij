@@ -183,8 +183,8 @@ class ByTestAnswersTest {
 
     /**
      * The line of pytest's report that says what went wrong is `by`'s to pick, as `summary` beside the
-     * report in `message`, which it agreed to send; no `by` sends it yet, so these answers are made up
-     * to the agreed shape. An answer without it, as every `by` gives today, has none.
+     * report in `message`. Made up, for the shapes no recorded answer has: a blank summary, an error
+     * that is a string, and an answer without the field, as a `by` from before `dbe0f03f5` gives.
      */
     @Test
     fun `an error's summary is read where by gives one, of a file's error and of one that is no file's`() {
@@ -215,6 +215,63 @@ class ByTestAnswersTest {
                 ByTestTopError(null, "a string has none"),
             ),
             reply.topErrors<String> { it },
+        )
+    }
+
+    /**
+     * What a real `by` sends ([ByReplies.errorProbe]), recorded from main at `dbe0f03f5`, the first to
+     * send `summary`, with pytest 9.2.0: each error's summary is read as it gave it, and its whole
+     * report as its message, of a file's error and of one that is no file's. A module-level
+     * `pytest.skip` and a module imported as another of the same basename have none.
+     */
+    @Test
+    fun `each error of a real by's answer is read with the summary it gave`() {
+        fun fileErrors(name: String): Map<String, List<Pair<String?, String>>> {
+            val probe = ByReplies.errorProbe(name)
+            return probe.answer.files
+                .map { probe.pathOf(checkNotNull(it.uri)) to ByTestFileAnswer.of(it).errors }
+                .filter { it.second.isNotEmpty() }
+                .associate { (path, errors) -> path to errors.map { it.summary to it.message.lines().last() } }
+        }
+
+        assertEquals(
+            mapOf(
+                "tests/test_broken.py" to listOf(
+                    "ModuleNotFoundError: No module named 'a_module_that_does_not_exist'" to "E   ModuleNotFoundError: No module named 'a_module_that_does_not_exist'",
+                ),
+                "tests/test_noarg.py" to listOf(
+                    "Failed: In tests/test_noarg.py::test_c: function uses no argument 'x'" to "In tests/test_noarg.py::test_c: function uses no argument 'x'",
+                ),
+                "tests/test_skip.py" to listOf(
+                    null to "Using pytest.skip outside of a test will skip the entire module. If that's your intention, pass `allow_module_level=True`. " +
+                        "If you want to skip a specific test or an entire class, use the @pytest.mark.skip or @pytest.mark.skipif decorators.",
+                ),
+                "tests/test_syntax.py" to listOf("SyntaxError: invalid syntax" to "E   SyntaxError: invalid syntax"),
+                "tests/two/test_dup.py" to listOf(null to "HINT: remove __pycache__ / .pyc files and/or use a unique basename for your test file modules"),
+            ),
+            fileErrors("errors"),
+        )
+        assertTrue(ByReplies.errorProbe("errors").answer.errors.isEmpty())
+        // Read from the text, `by check`'s report is the message and the summary both.
+        assertEquals(
+            mapOf("tests/test_noarg.py" to listOf("`test_c` uses no argument `x` to parametrize" to "`test_c` uses no argument `x` to parametrize")),
+            fileErrors("errors-static"),
+        )
+
+        fun topErrors(name: String) = ByReplies.errorProbe(name).answer.topErrors<String> { it }.map { it.file to it.summary }
+        assertEquals(listOf(null to "Wrong expression passed to '-k': bad (: at column 6: expected identifier; got end of input"), topErrors("bad-k"))
+        assertEquals(listOf(null to "Unknown config option: no_such_key"), topErrors("strict-config"))
+        assertEquals(listOf(null to "RuntimeError: a hook failed on purpose"), topErrors("hook-raises"))
+        val hook = ByReplies.errorProbe("hook-raises").answer.topErrors<String> { it }.single().message
+        assertTrue(hook.startsWith("Traceback (most recent call last):") && hook.endsWith("\nRuntimeError: a hook failed on purpose"), hook)
+
+        // An option pytest does not take stops it before it collects: no error, but why it cannot.
+        val unknown = ByReplies.errorProbe("unknown-option").answer
+        assertEquals(emptyList<ByTestTopError<String>>(), unknown.topErrors<String> { it })
+        assertTrue(unknown.files.all { file -> ByTestFileAnswer.of(file).errors.isEmpty() })
+        assertEquals(
+            "pytest stopped before it collected anything: unrecognized arguments: --nope",
+            unknown.status().unavailable?.lines()?.first(),
         )
     }
 }

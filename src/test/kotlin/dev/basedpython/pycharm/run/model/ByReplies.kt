@@ -4,7 +4,9 @@ import com.google.gson.Gson
 import com.google.gson.JsonObject
 import dev.basedpython.pycharm.lsp.ext.ByEntryPointResponse
 import dev.basedpython.pycharm.lsp.ext.ByTestItemReply
+import dev.basedpython.pycharm.lsp.ext.ByTestItemsResponse
 import dev.basedpython.pycharm.run.main.ByMainFunction
+import org.eclipse.lsp4j.jsonrpc.json.MessageJsonHandler
 
 /**
  * What a real `by server` answered to `by/entryPoint` and `by/testItems` about a set of sources,
@@ -46,4 +48,38 @@ internal object ByReplies {
     /** The command line of `def main([signature]): ...`, as the server reads it. */
     fun main(signature: String): ByMainFunction =
         ByMainFunction.of(checkNotNull(entryPoint("def main($signature): ...\n").main) { "no main in $signature" })
+
+    private val errorProbes: JsonObject by lazy {
+        val stream = checkNotNull(ByReplies::class.java.getResourceAsStream("/by-replies/test-items-errors.json")) {
+            "by-replies/test-items-errors.json missing from the test classpath"
+        }
+        stream.reader().use { Gson().fromJson(it, JsonObject::class.java) }
+    }
+
+    /**
+     * A project whose tests pytest refuses in each way it can, and what a real `by` answered to
+     * `by/testItems` about the whole of it, recorded in `by-replies/test-items-errors.json`: the files
+     * by their paths from the project's root, and the answer, read as lsp4j reads it off the wire.
+     * The project's root is `/probe` in the answer, and the home directory `/home/me`; the rest is as
+     * `by` sent it.
+     */
+    class ErrorProbe(val files: Map<String, String>, val answer: ByTestItemsResponse) {
+        /** The path from the project's root of the file a `file:///probe/…` URI of the answer names. */
+        fun pathOf(uri: String): String = uri.removePrefix(PROBE_ROOT).also { check(it != uri) { "$uri is not the probe's" } }
+    }
+
+    /** The probe recorded as [name]. */
+    fun errorProbe(name: String): ErrorProbe {
+        val entry = errorProbes.getAsJsonArray("probes").map { it.asJsonObject }.firstOrNull { it["name"].asString == name }
+            ?: error("no recorded probe $name")
+        return ErrorProbe(
+            files = entry.getAsJsonObject("files").entrySet().associate { (path, text) -> path to text.asString },
+            answer = MessageJsonHandler(emptyMap()).gson.fromJson(entry["answer"], ByTestItemsResponse::class.java),
+        )
+    }
+
+    /** The version of `by` the probes were recorded with. */
+    val errorProbesBy: String get() = errorProbes["by"].asString
+
+    private const val PROBE_ROOT = "file:///probe/"
 }

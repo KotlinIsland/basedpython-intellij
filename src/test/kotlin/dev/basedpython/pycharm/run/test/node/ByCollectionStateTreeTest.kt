@@ -11,9 +11,15 @@ import com.intellij.ui.treeStructure.Tree
 import com.intellij.util.ui.tree.TreeUtil
 import dev.basedpython.pycharm.run.model.ByProgramModel
 import dev.basedpython.pycharm.run.model.ByReplies
+import com.intellij.ui.SimpleColoredComponent
+import com.intellij.openapi.vfs.VfsUtilCore
+import com.intellij.openapi.vfs.VirtualFile
 import dev.basedpython.pycharm.run.model.ByTestCollectionFacts
+import dev.basedpython.pycharm.run.model.ByTestFileAnswer
 import dev.basedpython.pycharm.run.model.ByTestFileError
 import dev.basedpython.pycharm.run.model.ByTestTopError
+import dev.basedpython.pycharm.run.model.status
+import dev.basedpython.pycharm.run.model.topErrors
 import dev.basedpython.pycharm.testFramework.codeInsightFixture
 import dev.basedpython.pycharm.testFramework.onEdt
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -113,8 +119,8 @@ class ByCollectionStateTreeTest {
      * An error row showed the first line of pytest's report, the useful line at its end out of sight
      * with no tooltip (measured with `by` from main at `4b6d1214b`: *ImportError while importing test
      * module '…'.*, and nothing else). The row shows the line `by` picks out of the report as its
-     * `summary`, which it agreed to send and no `by` sends yet, else the first line; the whole report
-     * goes with the node, for its tooltip and *Copy Error Report*.
+     * `summary`, else the first line; the whole report goes with the node, for its tooltip and *Copy
+     * Error Report*. What a real `by` sends is the next test's.
      */
     @Test
     fun `an error row shows by's summary of the report, else its first line, and keeps the whole report`() = onEdt {
@@ -146,6 +152,76 @@ class ByCollectionStateTreeTest {
             errors.map { it.name to it.detail },
         )
         assertEquals(listOf(report, report, usage, usage), errors.map { it.report })
+    }
+
+    /**
+     * The rows a real `by`'s answers are drawn as ([ByReplies.errorProbe], recorded from main at
+     * `dbe0f03f5`, the first to send `summary`, with pytest 9.2.0), as the tree's own renderer draws
+     * them: a file's error by its path and `by`'s summary, else the report's first line, one that is no
+     * file's by its summary, and every one with its whole report as its tooltip.
+     */
+    @Test
+    fun `the error rows of a real by's answers show its summaries`() = onEdt {
+        // Each probe's copy of a file is the same text, and the light project adds a file only once.
+        val added = mutableMapOf<String, VirtualFile>()
+        fun rows(name: String): List<String> {
+            val probe = ByReplies.errorProbe(name)
+            val answer = probe.answer
+            // Only the files the answer names: the light project is every test's, and a conftest or a
+            // pyproject.toml left in it would be read by the others.
+            val files = answer.files.map { probe.pathOf(checkNotNull(it.uri)) }
+                .associateWith { path ->
+                    val text = probe.files.getValue(path)
+                    added.getOrPut(path) { fixture.addFileToProject(path, text).virtualFile }
+                        .also { assertEquals(text, VfsUtilCore.loadText(it), "$path differs between probes") }
+                }
+            model.forgetAll()
+            model.rememberTestCollection(
+                ByTestCollectionFacts(
+                    fileErrors = answer.files
+                        .associate { files.getValue(probe.pathOf(checkNotNull(it.uri))) to ByTestFileAnswer.of(it).errors }
+                        .filterValues { it.isNotEmpty() },
+                    errors = answer.topErrors { files[probe.pathOf(it)] },
+                    unavailable = answer.status().unavailable,
+                ),
+            )
+            service.showStatic()
+            val panel = ByTestNodePanel(fixture.project)
+            try {
+                val tree = checkNotNull(find(panel, Tree::class.java))
+                TreeUtil.expandAll(tree)
+                return (0 until tree.rowCount).mapNotNull { row ->
+                    val swing = tree.getPathForRow(row).lastPathComponent as DefaultMutableTreeNode
+                    val node = swing.userObject as ByTestNode
+                    if (node.kind != ByTestNodeKind.ERROR) return@mapNotNull null
+                    val cell = tree.cellRenderer.getTreeCellRendererComponent(tree, swing, false, false, true, row, false) as SimpleColoredComponent
+                    assertEquals(ByErrorReports.tooltip(checkNotNull(node.report)), cell.toolTipText, "the tooltip of $node")
+                    cell.getCharSequence(false).toString()
+                }
+            } finally {
+                Disposer.dispose(panel)
+            }
+        }
+
+        assertEquals(
+            listOf(
+                "tests/test_broken.py  ModuleNotFoundError: No module named 'a_module_that_does_not_exist'",
+                "tests/test_noarg.py  Failed: In tests/test_noarg.py::test_c: function uses no argument 'x'",
+                "tests/test_skip.py  Using pytest.skip outside of a test will skip the entire module. If that's your intention, pass " +
+                    "`allow_module_level=True`. If you want to skip a specific test or an entire class, use the @pytest.mark.skip or " +
+                    "@pytest.mark.skipif decorators.",
+                "tests/test_syntax.py  SyntaxError: invalid syntax",
+                "tests/two/test_dup.py  import file mismatch:",
+            ),
+            rows("errors"),
+        )
+        assertEquals(listOf("tests/test_noarg.py  `test_c` uses no argument `x` to parametrize"), rows("errors-static"))
+        val broken = "tests/test_broken.py  ModuleNotFoundError: No module named 'a_module_that_does_not_exist'"
+        assertEquals(listOf(broken, "Wrong expression passed to '-k': bad (: at column 6: expected identifier; got end of input"), rows("bad-k"))
+        assertEquals(listOf(broken, "Unknown config option: no_such_key"), rows("strict-config"))
+        assertEquals(listOf(broken, "RuntimeError: a hook failed on purpose"), rows("hook-raises"))
+        // pytest stopped before it collected: no error rows, but the banner saying why.
+        assertEquals(emptyList<String>(), rows("unknown-option"))
     }
 
     @Test

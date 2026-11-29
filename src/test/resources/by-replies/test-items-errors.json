@@ -1,0 +1,2039 @@
+{
+ "by": "0.0.3 (dbe0f03f5 2026-11-29)",
+ "pytest": "9.2.0",
+ "python": "3.15.2",
+ "recorded": "initialize, then by/testItems for the whole project with testCollection as given, over stdio, until an answer that is not collecting",
+ "probes": [
+  {
+   "name": "errors",
+   "what": "a module that fails to import, one with a syntax error, a parametrize of an argument the test does not take, a module-level pytest.skip, and two test_dup.py of one basename",
+   "testCollection": "pytest",
+   "files": {
+    "pyproject.toml": "[project]\nname = \"probe\"\nversion = \"0.1.0\"\nrequires-python = \">=3.12\"\ndependencies = []\n\n[dependency-groups]\ndev = [\"pytest\"]\n\n[tool.pytest.ini_options]\npython_functions = [\"test_*\", \"check_*\"]\n\n[tool.basedpython]\n",
+    "tests/__init__.py": "",
+    "tests/one/test_dup.py": "def test_dup_one():\n    assert True\n",
+    "tests/test_broken.py": "\"\"\"A module pytest cannot import: its error row is what the tooltip is measured on.\"\"\"\n\nimport pytest\n\nfrom a_module_that_does_not_exist import something\n\n\ndef test_never_collected():\n    assert something\n",
+    "tests/test_math.py": "import pytest\n\n\ndef test_add():\n    assert 1 + 1 == 2\n\n\n@pytest.mark.parametrize(\"a,b\", [(1, 2), (2, 3)])\ndef test_lt(a, b):\n    assert a < b\n\n\nclass TestGroup:\n    def test_one(self):\n        assert True\n\n    def check_found_by_pattern(self):\n        assert True\n",
+    "tests/test_noarg.py": "import pytest\n\n\n@pytest.mark.parametrize(\"x\", [1, 2])\ndef test_c():\n    assert True\n",
+    "tests/test_other.py": "def test_other():\n    assert True\n",
+    "tests/test_skip.py": "import pytest\n\npytest.skip(\"not on this platform\")\n\n\ndef test_skipped():\n    assert True\n",
+    "tests/test_syntax.py": "def test_fine():\n    assert True\n\n\ndef test_broken(:\n    pass\n",
+    "tests/two/test_dup.py": "def test_dup_two():\n    assert True\n"
+   },
+   "answer": {
+    "collecting": false,
+    "errors": [],
+    "files": [
+     {
+      "runner": "pytest",
+      "source": "pytest",
+      "tests": [
+       {
+        "children": [],
+        "id": "test_dup_one",
+        "kind": "function",
+        "name": "test_dup_one",
+        "range": {
+         "end": {
+          "character": 15,
+          "line": 1
+         },
+         "start": {
+          "character": 0,
+          "line": 0
+         }
+        },
+        "selectionRange": {
+         "end": {
+          "character": 16,
+          "line": 0
+         },
+         "start": {
+          "character": 4,
+          "line": 0
+         }
+        },
+        "unittest": false
+       }
+      ],
+      "uri": "file:///probe/tests/one/test_dup.py"
+     },
+     {
+      "runner": "pytest",
+      "source": "pytest",
+      "tests": [
+       {
+        "children": [],
+        "id": "test_add",
+        "kind": "function",
+        "name": "test_add",
+        "range": {
+         "end": {
+          "character": 21,
+          "line": 4
+         },
+         "start": {
+          "character": 0,
+          "line": 3
+         }
+        },
+        "selectionRange": {
+         "end": {
+          "character": 12,
+          "line": 3
+         },
+         "start": {
+          "character": 4,
+          "line": 3
+         }
+        },
+        "unittest": false
+       },
+       {
+        "children": [
+         {
+          "children": [],
+          "id": "test_lt[1-2]",
+          "kind": "case",
+          "name": "test_lt[1-2]",
+          "range": {
+           "end": {
+            "character": 39,
+            "line": 7
+           },
+           "start": {
+            "character": 33,
+            "line": 7
+           }
+          },
+          "selectionRange": {
+           "end": {
+            "character": 39,
+            "line": 7
+           },
+           "start": {
+            "character": 33,
+            "line": 7
+           }
+          },
+          "unittest": false
+         },
+         {
+          "children": [],
+          "id": "test_lt[2-3]",
+          "kind": "case",
+          "name": "test_lt[2-3]",
+          "range": {
+           "end": {
+            "character": 47,
+            "line": 7
+           },
+           "start": {
+            "character": 41,
+            "line": 7
+           }
+          },
+          "selectionRange": {
+           "end": {
+            "character": 47,
+            "line": 7
+           },
+           "start": {
+            "character": 41,
+            "line": 7
+           }
+          },
+          "unittest": false
+         }
+        ],
+        "id": "test_lt",
+        "kind": "function",
+        "name": "test_lt",
+        "range": {
+         "end": {
+          "character": 16,
+          "line": 9
+         },
+         "start": {
+          "character": 0,
+          "line": 7
+         }
+        },
+        "selectionRange": {
+         "end": {
+          "character": 11,
+          "line": 8
+         },
+         "start": {
+          "character": 4,
+          "line": 8
+         }
+        },
+        "unittest": false
+       },
+       {
+        "children": [
+         {
+          "children": [],
+          "id": "TestGroup::test_one",
+          "kind": "function",
+          "name": "test_one",
+          "range": {
+           "end": {
+            "character": 19,
+            "line": 14
+           },
+           "start": {
+            "character": 4,
+            "line": 13
+           }
+          },
+          "selectionRange": {
+           "end": {
+            "character": 16,
+            "line": 13
+           },
+           "start": {
+            "character": 8,
+            "line": 13
+           }
+          },
+          "unittest": false
+         },
+         {
+          "children": [],
+          "id": "TestGroup::check_found_by_pattern",
+          "kind": "function",
+          "name": "check_found_by_pattern",
+          "range": {
+           "end": {
+            "character": 19,
+            "line": 17
+           },
+           "start": {
+            "character": 4,
+            "line": 16
+           }
+          },
+          "selectionRange": {
+           "end": {
+            "character": 30,
+            "line": 16
+           },
+           "start": {
+            "character": 8,
+            "line": 16
+           }
+          },
+          "unittest": false
+         }
+        ],
+        "id": "TestGroup",
+        "kind": "class",
+        "name": "TestGroup",
+        "range": {
+         "end": {
+          "character": 19,
+          "line": 17
+         },
+         "start": {
+          "character": 0,
+          "line": 12
+         }
+        },
+        "selectionRange": {
+         "end": {
+          "character": 15,
+          "line": 12
+         },
+         "start": {
+          "character": 6,
+          "line": 12
+         }
+        },
+        "unittest": false
+       }
+      ],
+      "uri": "file:///probe/tests/test_math.py"
+     },
+     {
+      "runner": "pytest",
+      "source": "pytest",
+      "tests": [
+       {
+        "children": [],
+        "id": "test_other",
+        "kind": "function",
+        "name": "test_other",
+        "range": {
+         "end": {
+          "character": 15,
+          "line": 1
+         },
+         "start": {
+          "character": 0,
+          "line": 0
+         }
+        },
+        "selectionRange": {
+         "end": {
+          "character": 14,
+          "line": 0
+         },
+         "start": {
+          "character": 4,
+          "line": 0
+         }
+        },
+        "unittest": false
+       }
+      ],
+      "uri": "file:///probe/tests/test_other.py"
+     },
+     {
+      "runner": "pytest",
+      "source": "pytest",
+      "tests": [
+       {
+        "children": [],
+        "kind": "error",
+        "message": "ImportError while importing test module '/probe/tests/test_broken.py'.\nHint: make sure your test modules/packages have valid Python names.\nTraceback:\n/home/me/.cache/ty/basedpython-run/a-62b18ddb1b373997/runs/6773dfd8194f685f51bd28893a46223bcc5272473f799b91c085cf4b4ba220b5/_by_pytest.py:308: in by_import_path\n    return import_path(path, mode=mode, **options)\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n/home/me/.local/share/uv/python/cpython-3.15.2-macos-aarch64-none/lib/python3.15/importlib/__init__.py:88: in import_module\n    return _bootstrap._gcd_import(name[level:], package, level)\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\ntests/test_broken.py:5: in <module>\n    from a_module_that_does_not_exist import something\nE   ModuleNotFoundError: No module named 'a_module_that_does_not_exist'",
+        "name": "test_broken.py",
+        "range": {
+         "end": {
+          "character": 0,
+          "line": 5
+         },
+         "start": {
+          "character": 0,
+          "line": 4
+         }
+        },
+        "selectionRange": {
+         "end": {
+          "character": 0,
+          "line": 5
+         },
+         "start": {
+          "character": 0,
+          "line": 4
+         }
+        },
+        "summary": "ModuleNotFoundError: No module named 'a_module_that_does_not_exist'",
+        "unittest": false
+       }
+      ],
+      "uri": "file:///probe/tests/test_broken.py"
+     },
+     {
+      "runner": "pytest",
+      "source": "pytest",
+      "tests": [
+       {
+        "children": [],
+        "kind": "error",
+        "message": "In tests/test_noarg.py::test_c: function uses no argument 'x'",
+        "name": "test_noarg.py",
+        "summary": "Failed: In tests/test_noarg.py::test_c: function uses no argument 'x'",
+        "unittest": false
+       }
+      ],
+      "uri": "file:///probe/tests/test_noarg.py"
+     },
+     {
+      "runner": "pytest",
+      "source": "pytest",
+      "tests": [
+       {
+        "children": [],
+        "kind": "error",
+        "message": "Using pytest.skip outside of a test will skip the entire module. If that's your intention, pass `allow_module_level=True`. If you want to skip a specific test or an entire class, use the @pytest.mark.skip or @pytest.mark.skipif decorators.",
+        "name": "test_skip.py",
+        "range": {
+         "end": {
+          "character": 0,
+          "line": 3
+         },
+         "start": {
+          "character": 0,
+          "line": 2
+         }
+        },
+        "selectionRange": {
+         "end": {
+          "character": 0,
+          "line": 3
+         },
+         "start": {
+          "character": 0,
+          "line": 2
+         }
+        },
+        "unittest": false
+       }
+      ],
+      "uri": "file:///probe/tests/test_skip.py"
+     },
+     {
+      "runner": "pytest",
+      "source": "pytest",
+      "tests": [
+       {
+        "children": [],
+        "kind": "error",
+        "message": ".venv/lib/python3.15/site-packages/_pytest/python.py:528: in importtestmodule\n    mod = import_path(\n/home/me/.cache/ty/basedpython-run/a-62b18ddb1b373997/runs/6773dfd8194f685f51bd28893a46223bcc5272473f799b91c085cf4b4ba220b5/_by_pytest.py:308: in by_import_path\n    return import_path(path, mode=mode, **options)\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n.venv/lib/python3.15/site-packages/_pytest/pathlib.py:640: in import_path\n    importlib.import_module(module_name)\n/home/me/.local/share/uv/python/cpython-3.15.2-macos-aarch64-none/lib/python3.15/importlib/__init__.py:88: in import_module\n    return _bootstrap._gcd_import(name[level:], package, level)\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n<frozen importlib._bootstrap>:1389: in _gcd_import\n    ???\n<frozen importlib._bootstrap>:1353: in _find_and_load\n    ???\n<frozen importlib._bootstrap>:1249: in _find_and_load_unlocked\n    ???\n<frozen importlib._bootstrap>:857: in _load_unlocked\n    ???\n.venv/lib/python3.15/site-packages/_pytest/assertion/rewrite.py:176: in exec_module\n    source_hash, co = _rewrite_test(fn, self.config)\n                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n.venv/lib/python3.15/site-packages/_pytest/assertion/rewrite.py:339: in _rewrite_test\n    tree = ast.parse(source, filename=strfn)\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n/home/me/.local/share/uv/python/cpython-3.15.2-macos-aarch64-none/lib/python3.15/ast.py:46: in parse\n    return compile(source, filename, mode, flags,\nE     File \"/probe/tests/test_syntax.py\", line 5\nE       def test_broken(:\nE                       ^\nE   SyntaxError: invalid syntax",
+        "name": "test_syntax.py",
+        "range": {
+         "end": {
+          "character": 0,
+          "line": 5
+         },
+         "start": {
+          "character": 0,
+          "line": 4
+         }
+        },
+        "selectionRange": {
+         "end": {
+          "character": 0,
+          "line": 5
+         },
+         "start": {
+          "character": 0,
+          "line": 4
+         }
+        },
+        "summary": "SyntaxError: invalid syntax",
+        "unittest": false
+       }
+      ],
+      "uri": "file:///probe/tests/test_syntax.py"
+     },
+     {
+      "runner": "pytest",
+      "source": "pytest",
+      "tests": [
+       {
+        "children": [],
+        "kind": "error",
+        "message": "import file mismatch:\nimported module 'test_dup' has this __file__ attribute:\n  /probe/tests/one/test_dup.py\nwhich is not the same as the test file we want to collect:\n  /probe/tests/two/test_dup.py\nHINT: remove __pycache__ / .pyc files and/or use a unique basename for your test file modules",
+        "name": "test_dup.py",
+        "unittest": false
+       }
+      ],
+      "uri": "file:///probe/tests/two/test_dup.py"
+     }
+    ]
+   }
+  },
+  {
+   "name": "errors-static",
+   "what": "the same project, read from the text",
+   "testCollection": "static",
+   "files": {
+    "pyproject.toml": "[project]\nname = \"probe\"\nversion = \"0.1.0\"\nrequires-python = \">=3.12\"\ndependencies = []\n\n[dependency-groups]\ndev = [\"pytest\"]\n\n[tool.pytest.ini_options]\npython_functions = [\"test_*\", \"check_*\"]\n\n[tool.basedpython]\n",
+    "tests/__init__.py": "",
+    "tests/one/test_dup.py": "def test_dup_one():\n    assert True\n",
+    "tests/test_broken.py": "\"\"\"A module pytest cannot import: its error row is what the tooltip is measured on.\"\"\"\n\nimport pytest\n\nfrom a_module_that_does_not_exist import something\n\n\ndef test_never_collected():\n    assert something\n",
+    "tests/test_math.py": "import pytest\n\n\ndef test_add():\n    assert 1 + 1 == 2\n\n\n@pytest.mark.parametrize(\"a,b\", [(1, 2), (2, 3)])\ndef test_lt(a, b):\n    assert a < b\n\n\nclass TestGroup:\n    def test_one(self):\n        assert True\n\n    def check_found_by_pattern(self):\n        assert True\n",
+    "tests/test_noarg.py": "import pytest\n\n\n@pytest.mark.parametrize(\"x\", [1, 2])\ndef test_c():\n    assert True\n",
+    "tests/test_other.py": "def test_other():\n    assert True\n",
+    "tests/test_skip.py": "import pytest\n\npytest.skip(\"not on this platform\")\n\n\ndef test_skipped():\n    assert True\n",
+    "tests/test_syntax.py": "def test_fine():\n    assert True\n\n\ndef test_broken(:\n    pass\n",
+    "tests/two/test_dup.py": "def test_dup_two():\n    assert True\n"
+   },
+   "answer": {
+    "collecting": false,
+    "errors": [],
+    "files": [
+     {
+      "runner": "pytest",
+      "source": "static",
+      "tests": [
+       {
+        "children": [],
+        "id": "test_dup_one",
+        "kind": "function",
+        "name": "test_dup_one",
+        "range": {
+         "end": {
+          "character": 15,
+          "line": 1
+         },
+         "start": {
+          "character": 0,
+          "line": 0
+         }
+        },
+        "selectionRange": {
+         "end": {
+          "character": 16,
+          "line": 0
+         },
+         "start": {
+          "character": 4,
+          "line": 0
+         }
+        },
+        "unittest": false
+       }
+      ],
+      "uri": "file:///probe/tests/one/test_dup.py"
+     },
+     {
+      "runner": "pytest",
+      "source": "static",
+      "tests": [
+       {
+        "children": [],
+        "id": "test_never_collected",
+        "kind": "function",
+        "name": "test_never_collected",
+        "range": {
+         "end": {
+          "character": 20,
+          "line": 8
+         },
+         "start": {
+          "character": 0,
+          "line": 7
+         }
+        },
+        "selectionRange": {
+         "end": {
+          "character": 24,
+          "line": 7
+         },
+         "start": {
+          "character": 4,
+          "line": 7
+         }
+        },
+        "unittest": false
+       }
+      ],
+      "uri": "file:///probe/tests/test_broken.py"
+     },
+     {
+      "runner": "pytest",
+      "source": "static",
+      "tests": [
+       {
+        "children": [],
+        "id": "test_add",
+        "kind": "function",
+        "name": "test_add",
+        "range": {
+         "end": {
+          "character": 21,
+          "line": 4
+         },
+         "start": {
+          "character": 0,
+          "line": 3
+         }
+        },
+        "selectionRange": {
+         "end": {
+          "character": 12,
+          "line": 3
+         },
+         "start": {
+          "character": 4,
+          "line": 3
+         }
+        },
+        "unittest": false
+       },
+       {
+        "children": [
+         {
+          "children": [],
+          "id": "test_lt[1-2]",
+          "kind": "case",
+          "name": "test_lt[1-2]",
+          "range": {
+           "end": {
+            "character": 39,
+            "line": 7
+           },
+           "start": {
+            "character": 33,
+            "line": 7
+           }
+          },
+          "selectionRange": {
+           "end": {
+            "character": 39,
+            "line": 7
+           },
+           "start": {
+            "character": 33,
+            "line": 7
+           }
+          },
+          "unittest": false
+         },
+         {
+          "children": [],
+          "id": "test_lt[2-3]",
+          "kind": "case",
+          "name": "test_lt[2-3]",
+          "range": {
+           "end": {
+            "character": 47,
+            "line": 7
+           },
+           "start": {
+            "character": 41,
+            "line": 7
+           }
+          },
+          "selectionRange": {
+           "end": {
+            "character": 47,
+            "line": 7
+           },
+           "start": {
+            "character": 41,
+            "line": 7
+           }
+          },
+          "unittest": false
+         }
+        ],
+        "id": "test_lt",
+        "kind": "function",
+        "name": "test_lt",
+        "range": {
+         "end": {
+          "character": 16,
+          "line": 9
+         },
+         "start": {
+          "character": 0,
+          "line": 7
+         }
+        },
+        "selectionRange": {
+         "end": {
+          "character": 11,
+          "line": 8
+         },
+         "start": {
+          "character": 4,
+          "line": 8
+         }
+        },
+        "unittest": false
+       },
+       {
+        "children": [
+         {
+          "children": [],
+          "id": "TestGroup::test_one",
+          "kind": "function",
+          "name": "test_one",
+          "range": {
+           "end": {
+            "character": 19,
+            "line": 14
+           },
+           "start": {
+            "character": 4,
+            "line": 13
+           }
+          },
+          "selectionRange": {
+           "end": {
+            "character": 16,
+            "line": 13
+           },
+           "start": {
+            "character": 8,
+            "line": 13
+           }
+          },
+          "unittest": false
+         },
+         {
+          "children": [],
+          "id": "TestGroup::check_found_by_pattern",
+          "kind": "function",
+          "name": "check_found_by_pattern",
+          "range": {
+           "end": {
+            "character": 19,
+            "line": 17
+           },
+           "start": {
+            "character": 4,
+            "line": 16
+           }
+          },
+          "selectionRange": {
+           "end": {
+            "character": 30,
+            "line": 16
+           },
+           "start": {
+            "character": 8,
+            "line": 16
+           }
+          },
+          "unittest": false
+         }
+        ],
+        "id": "TestGroup",
+        "kind": "class",
+        "name": "TestGroup",
+        "range": {
+         "end": {
+          "character": 19,
+          "line": 17
+         },
+         "start": {
+          "character": 0,
+          "line": 12
+         }
+        },
+        "selectionRange": {
+         "end": {
+          "character": 15,
+          "line": 12
+         },
+         "start": {
+          "character": 6,
+          "line": 12
+         }
+        },
+        "unittest": false
+       }
+      ],
+      "uri": "file:///probe/tests/test_math.py"
+     },
+     {
+      "runner": "pytest",
+      "source": "static",
+      "tests": [
+       {
+        "children": [],
+        "kind": "error",
+        "message": "`test_c` uses no argument `x` to parametrize",
+        "name": "test_noarg.py",
+        "range": {
+         "end": {
+          "character": 28,
+          "line": 3
+         },
+         "start": {
+          "character": 25,
+          "line": 3
+         }
+        },
+        "selectionRange": {
+         "end": {
+          "character": 28,
+          "line": 3
+         },
+         "start": {
+          "character": 25,
+          "line": 3
+         }
+        },
+        "summary": "`test_c` uses no argument `x` to parametrize",
+        "unittest": false
+       }
+      ],
+      "uri": "file:///probe/tests/test_noarg.py"
+     },
+     {
+      "runner": "pytest",
+      "source": "static",
+      "tests": [
+       {
+        "children": [],
+        "id": "test_other",
+        "kind": "function",
+        "name": "test_other",
+        "range": {
+         "end": {
+          "character": 15,
+          "line": 1
+         },
+         "start": {
+          "character": 0,
+          "line": 0
+         }
+        },
+        "selectionRange": {
+         "end": {
+          "character": 14,
+          "line": 0
+         },
+         "start": {
+          "character": 4,
+          "line": 0
+         }
+        },
+        "unittest": false
+       }
+      ],
+      "uri": "file:///probe/tests/test_other.py"
+     },
+     {
+      "runner": "pytest",
+      "source": "static",
+      "tests": [
+       {
+        "children": [],
+        "id": "test_fine",
+        "kind": "function",
+        "name": "test_fine",
+        "range": {
+         "end": {
+          "character": 15,
+          "line": 1
+         },
+         "start": {
+          "character": 0,
+          "line": 0
+         }
+        },
+        "selectionRange": {
+         "end": {
+          "character": 13,
+          "line": 0
+         },
+         "start": {
+          "character": 4,
+          "line": 0
+         }
+        },
+        "unittest": false
+       },
+       {
+        "children": [],
+        "id": "test_broken",
+        "kind": "function",
+        "name": "test_broken",
+        "range": {
+         "end": {
+          "character": 8,
+          "line": 5
+         },
+         "start": {
+          "character": 0,
+          "line": 4
+         }
+        },
+        "selectionRange": {
+         "end": {
+          "character": 15,
+          "line": 4
+         },
+         "start": {
+          "character": 4,
+          "line": 4
+         }
+        },
+        "unittest": false
+       }
+      ],
+      "uri": "file:///probe/tests/test_syntax.py"
+     },
+     {
+      "runner": "pytest",
+      "source": "static",
+      "tests": [
+       {
+        "children": [],
+        "id": "test_dup_two",
+        "kind": "function",
+        "name": "test_dup_two",
+        "range": {
+         "end": {
+          "character": 15,
+          "line": 1
+         },
+         "start": {
+          "character": 0,
+          "line": 0
+         }
+        },
+        "selectionRange": {
+         "end": {
+          "character": 16,
+          "line": 0
+         },
+         "start": {
+          "character": 4,
+          "line": 0
+         }
+        },
+        "unittest": false
+       }
+      ],
+      "uri": "file:///probe/tests/two/test_dup.py"
+     }
+    ]
+   }
+  },
+  {
+   "name": "bad-k",
+   "what": "addopts with a -k pytest cannot read",
+   "testCollection": "pytest",
+   "files": {
+    "pyproject.toml": "[project]\nname = \"probe\"\nversion = \"0.1.0\"\nrequires-python = \">=3.12\"\ndependencies = []\n\n[dependency-groups]\ndev = [\"pytest\"]\n\n[tool.pytest.ini_options]\npython_functions = [\"test_*\", \"check_*\"]\naddopts = [\"-k\", \"bad (\"]\n\n[tool.basedpython]\n",
+    "tests/__init__.py": "",
+    "tests/test_broken.py": "\"\"\"A module pytest cannot import: its error row is what the tooltip is measured on.\"\"\"\n\nimport pytest\n\nfrom a_module_that_does_not_exist import something\n\n\ndef test_never_collected():\n    assert something\n",
+    "tests/test_math.py": "import pytest\n\n\ndef test_add():\n    assert 1 + 1 == 2\n\n\n@pytest.mark.parametrize(\"a,b\", [(1, 2), (2, 3)])\ndef test_lt(a, b):\n    assert a < b\n\n\nclass TestGroup:\n    def test_one(self):\n        assert True\n\n    def check_found_by_pattern(self):\n        assert True\n",
+    "tests/test_other.py": "def test_other():\n    assert True\n"
+   },
+   "answer": {
+    "collecting": false,
+    "errors": [
+     {
+      "message": "Wrong expression passed to '-k': bad (: at column 6: expected identifier; got end of input",
+      "summary": "Wrong expression passed to '-k': bad (: at column 6: expected identifier; got end of input"
+     }
+    ],
+    "files": [
+     {
+      "runner": "pytest",
+      "source": "pytest",
+      "tests": [
+       {
+        "children": [],
+        "id": "test_add",
+        "kind": "function",
+        "name": "test_add",
+        "range": {
+         "end": {
+          "character": 21,
+          "line": 4
+         },
+         "start": {
+          "character": 0,
+          "line": 3
+         }
+        },
+        "selectionRange": {
+         "end": {
+          "character": 12,
+          "line": 3
+         },
+         "start": {
+          "character": 4,
+          "line": 3
+         }
+        },
+        "unittest": false
+       },
+       {
+        "children": [
+         {
+          "children": [],
+          "id": "test_lt[1-2]",
+          "kind": "case",
+          "name": "test_lt[1-2]",
+          "range": {
+           "end": {
+            "character": 39,
+            "line": 7
+           },
+           "start": {
+            "character": 33,
+            "line": 7
+           }
+          },
+          "selectionRange": {
+           "end": {
+            "character": 39,
+            "line": 7
+           },
+           "start": {
+            "character": 33,
+            "line": 7
+           }
+          },
+          "unittest": false
+         },
+         {
+          "children": [],
+          "id": "test_lt[2-3]",
+          "kind": "case",
+          "name": "test_lt[2-3]",
+          "range": {
+           "end": {
+            "character": 47,
+            "line": 7
+           },
+           "start": {
+            "character": 41,
+            "line": 7
+           }
+          },
+          "selectionRange": {
+           "end": {
+            "character": 47,
+            "line": 7
+           },
+           "start": {
+            "character": 41,
+            "line": 7
+           }
+          },
+          "unittest": false
+         }
+        ],
+        "id": "test_lt",
+        "kind": "function",
+        "name": "test_lt",
+        "range": {
+         "end": {
+          "character": 16,
+          "line": 9
+         },
+         "start": {
+          "character": 0,
+          "line": 7
+         }
+        },
+        "selectionRange": {
+         "end": {
+          "character": 11,
+          "line": 8
+         },
+         "start": {
+          "character": 4,
+          "line": 8
+         }
+        },
+        "unittest": false
+       },
+       {
+        "children": [
+         {
+          "children": [],
+          "id": "TestGroup::test_one",
+          "kind": "function",
+          "name": "test_one",
+          "range": {
+           "end": {
+            "character": 19,
+            "line": 14
+           },
+           "start": {
+            "character": 4,
+            "line": 13
+           }
+          },
+          "selectionRange": {
+           "end": {
+            "character": 16,
+            "line": 13
+           },
+           "start": {
+            "character": 8,
+            "line": 13
+           }
+          },
+          "unittest": false
+         },
+         {
+          "children": [],
+          "id": "TestGroup::check_found_by_pattern",
+          "kind": "function",
+          "name": "check_found_by_pattern",
+          "range": {
+           "end": {
+            "character": 19,
+            "line": 17
+           },
+           "start": {
+            "character": 4,
+            "line": 16
+           }
+          },
+          "selectionRange": {
+           "end": {
+            "character": 30,
+            "line": 16
+           },
+           "start": {
+            "character": 8,
+            "line": 16
+           }
+          },
+          "unittest": false
+         }
+        ],
+        "id": "TestGroup",
+        "kind": "class",
+        "name": "TestGroup",
+        "range": {
+         "end": {
+          "character": 19,
+          "line": 17
+         },
+         "start": {
+          "character": 0,
+          "line": 12
+         }
+        },
+        "selectionRange": {
+         "end": {
+          "character": 15,
+          "line": 12
+         },
+         "start": {
+          "character": 6,
+          "line": 12
+         }
+        },
+        "unittest": false
+       }
+      ],
+      "uri": "file:///probe/tests/test_math.py"
+     },
+     {
+      "runner": "pytest",
+      "source": "pytest",
+      "tests": [
+       {
+        "children": [],
+        "id": "test_other",
+        "kind": "function",
+        "name": "test_other",
+        "range": {
+         "end": {
+          "character": 15,
+          "line": 1
+         },
+         "start": {
+          "character": 0,
+          "line": 0
+         }
+        },
+        "selectionRange": {
+         "end": {
+          "character": 14,
+          "line": 0
+         },
+         "start": {
+          "character": 4,
+          "line": 0
+         }
+        },
+        "unittest": false
+       }
+      ],
+      "uri": "file:///probe/tests/test_other.py"
+     },
+     {
+      "runner": "pytest",
+      "source": "pytest",
+      "tests": [
+       {
+        "children": [],
+        "kind": "error",
+        "message": "ImportError while importing test module '/probe/tests/test_broken.py'.\nHint: make sure your test modules/packages have valid Python names.\nTraceback:\n/home/me/.cache/ty/basedpython-run/b-6636ef54e5aab85c/runs/48ae5d85c3d385d3a51628233599f35640a235f4636b5551d15be07e4d703163/_by_pytest.py:308: in by_import_path\n    return import_path(path, mode=mode, **options)\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n/home/me/.local/share/uv/python/cpython-3.15.2-macos-aarch64-none/lib/python3.15/importlib/__init__.py:88: in import_module\n    return _bootstrap._gcd_import(name[level:], package, level)\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\ntests/test_broken.py:5: in <module>\n    from a_module_that_does_not_exist import something\nE   ModuleNotFoundError: No module named 'a_module_that_does_not_exist'",
+        "name": "test_broken.py",
+        "range": {
+         "end": {
+          "character": 0,
+          "line": 5
+         },
+         "start": {
+          "character": 0,
+          "line": 4
+         }
+        },
+        "selectionRange": {
+         "end": {
+          "character": 0,
+          "line": 5
+         },
+         "start": {
+          "character": 0,
+          "line": 4
+         }
+        },
+        "summary": "ModuleNotFoundError: No module named 'a_module_that_does_not_exist'",
+        "unittest": false
+       }
+      ],
+      "uri": "file:///probe/tests/test_broken.py"
+     }
+    ]
+   }
+  },
+  {
+   "name": "strict-config",
+   "what": "addopts with --strict-config, and an option pytest does not know",
+   "testCollection": "pytest",
+   "files": {
+    "pyproject.toml": "[project]\nname = \"probe\"\nversion = \"0.1.0\"\nrequires-python = \">=3.12\"\ndependencies = []\n\n[dependency-groups]\ndev = [\"pytest\"]\n\n[tool.pytest.ini_options]\npython_functions = [\"test_*\", \"check_*\"]\naddopts = [\"--strict-config\"]\nno_such_key = \"x\"\n\n[tool.basedpython]\n",
+    "tests/__init__.py": "",
+    "tests/test_broken.py": "\"\"\"A module pytest cannot import: its error row is what the tooltip is measured on.\"\"\"\n\nimport pytest\n\nfrom a_module_that_does_not_exist import something\n\n\ndef test_never_collected():\n    assert something\n",
+    "tests/test_math.py": "import pytest\n\n\ndef test_add():\n    assert 1 + 1 == 2\n\n\n@pytest.mark.parametrize(\"a,b\", [(1, 2), (2, 3)])\ndef test_lt(a, b):\n    assert a < b\n\n\nclass TestGroup:\n    def test_one(self):\n        assert True\n\n    def check_found_by_pattern(self):\n        assert True\n",
+    "tests/test_other.py": "def test_other():\n    assert True\n"
+   },
+   "answer": {
+    "collecting": false,
+    "errors": [
+     {
+      "message": "Unknown config option: no_such_key",
+      "summary": "Unknown config option: no_such_key"
+     }
+    ],
+    "files": [
+     {
+      "runner": "pytest",
+      "source": "pytest",
+      "tests": [
+       {
+        "children": [],
+        "id": "test_add",
+        "kind": "function",
+        "name": "test_add",
+        "range": {
+         "end": {
+          "character": 21,
+          "line": 4
+         },
+         "start": {
+          "character": 0,
+          "line": 3
+         }
+        },
+        "selectionRange": {
+         "end": {
+          "character": 12,
+          "line": 3
+         },
+         "start": {
+          "character": 4,
+          "line": 3
+         }
+        },
+        "unittest": false
+       },
+       {
+        "children": [
+         {
+          "children": [],
+          "id": "test_lt[1-2]",
+          "kind": "case",
+          "name": "test_lt[1-2]",
+          "range": {
+           "end": {
+            "character": 39,
+            "line": 7
+           },
+           "start": {
+            "character": 33,
+            "line": 7
+           }
+          },
+          "selectionRange": {
+           "end": {
+            "character": 39,
+            "line": 7
+           },
+           "start": {
+            "character": 33,
+            "line": 7
+           }
+          },
+          "unittest": false
+         },
+         {
+          "children": [],
+          "id": "test_lt[2-3]",
+          "kind": "case",
+          "name": "test_lt[2-3]",
+          "range": {
+           "end": {
+            "character": 47,
+            "line": 7
+           },
+           "start": {
+            "character": 41,
+            "line": 7
+           }
+          },
+          "selectionRange": {
+           "end": {
+            "character": 47,
+            "line": 7
+           },
+           "start": {
+            "character": 41,
+            "line": 7
+           }
+          },
+          "unittest": false
+         }
+        ],
+        "id": "test_lt",
+        "kind": "function",
+        "name": "test_lt",
+        "range": {
+         "end": {
+          "character": 16,
+          "line": 9
+         },
+         "start": {
+          "character": 0,
+          "line": 7
+         }
+        },
+        "selectionRange": {
+         "end": {
+          "character": 11,
+          "line": 8
+         },
+         "start": {
+          "character": 4,
+          "line": 8
+         }
+        },
+        "unittest": false
+       },
+       {
+        "children": [
+         {
+          "children": [],
+          "id": "TestGroup::test_one",
+          "kind": "function",
+          "name": "test_one",
+          "range": {
+           "end": {
+            "character": 19,
+            "line": 14
+           },
+           "start": {
+            "character": 4,
+            "line": 13
+           }
+          },
+          "selectionRange": {
+           "end": {
+            "character": 16,
+            "line": 13
+           },
+           "start": {
+            "character": 8,
+            "line": 13
+           }
+          },
+          "unittest": false
+         },
+         {
+          "children": [],
+          "id": "TestGroup::check_found_by_pattern",
+          "kind": "function",
+          "name": "check_found_by_pattern",
+          "range": {
+           "end": {
+            "character": 19,
+            "line": 17
+           },
+           "start": {
+            "character": 4,
+            "line": 16
+           }
+          },
+          "selectionRange": {
+           "end": {
+            "character": 30,
+            "line": 16
+           },
+           "start": {
+            "character": 8,
+            "line": 16
+           }
+          },
+          "unittest": false
+         }
+        ],
+        "id": "TestGroup",
+        "kind": "class",
+        "name": "TestGroup",
+        "range": {
+         "end": {
+          "character": 19,
+          "line": 17
+         },
+         "start": {
+          "character": 0,
+          "line": 12
+         }
+        },
+        "selectionRange": {
+         "end": {
+          "character": 15,
+          "line": 12
+         },
+         "start": {
+          "character": 6,
+          "line": 12
+         }
+        },
+        "unittest": false
+       }
+      ],
+      "uri": "file:///probe/tests/test_math.py"
+     },
+     {
+      "runner": "pytest",
+      "source": "pytest",
+      "tests": [
+       {
+        "children": [],
+        "id": "test_other",
+        "kind": "function",
+        "name": "test_other",
+        "range": {
+         "end": {
+          "character": 15,
+          "line": 1
+         },
+         "start": {
+          "character": 0,
+          "line": 0
+         }
+        },
+        "selectionRange": {
+         "end": {
+          "character": 14,
+          "line": 0
+         },
+         "start": {
+          "character": 4,
+          "line": 0
+         }
+        },
+        "unittest": false
+       }
+      ],
+      "uri": "file:///probe/tests/test_other.py"
+     },
+     {
+      "runner": "pytest",
+      "source": "pytest",
+      "tests": [
+       {
+        "children": [],
+        "kind": "error",
+        "message": "ImportError while importing test module '/probe/tests/test_broken.py'.\nHint: make sure your test modules/packages have valid Python names.\nTraceback:\n/home/me/.cache/ty/basedpython-run/c-a5ca4252f930278b/runs/14e611557bd828d1ca53b5b4491fe13a77848bcb7eebd98c04245061a3ce3821/_by_pytest.py:308: in by_import_path\n    return import_path(path, mode=mode, **options)\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n/home/me/.local/share/uv/python/cpython-3.15.2-macos-aarch64-none/lib/python3.15/importlib/__init__.py:88: in import_module\n    return _bootstrap._gcd_import(name[level:], package, level)\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\ntests/test_broken.py:5: in <module>\n    from a_module_that_does_not_exist import something\nE   ModuleNotFoundError: No module named 'a_module_that_does_not_exist'",
+        "name": "test_broken.py",
+        "range": {
+         "end": {
+          "character": 0,
+          "line": 5
+         },
+         "start": {
+          "character": 0,
+          "line": 4
+         }
+        },
+        "selectionRange": {
+         "end": {
+          "character": 0,
+          "line": 5
+         },
+         "start": {
+          "character": 0,
+          "line": 4
+         }
+        },
+        "summary": "ModuleNotFoundError: No module named 'a_module_that_does_not_exist'",
+        "unittest": false
+       }
+      ],
+      "uri": "file:///probe/tests/test_broken.py"
+     }
+    ]
+   }
+  },
+  {
+   "name": "hook-raises",
+   "what": "a conftest whose pytest_collection_modifyitems raises",
+   "testCollection": "pytest",
+   "files": {
+    "conftest.py": "def pytest_collection_modifyitems(session, config, items):\n    raise RuntimeError(\"a hook failed on purpose\")\n",
+    "pyproject.toml": "[project]\nname = \"probe\"\nversion = \"0.1.0\"\nrequires-python = \">=3.12\"\ndependencies = []\n\n[dependency-groups]\ndev = [\"pytest\"]\n\n[tool.pytest.ini_options]\npython_functions = [\"test_*\", \"check_*\"]\n\n[tool.basedpython]\n",
+    "tests/__init__.py": "",
+    "tests/test_broken.py": "\"\"\"A module pytest cannot import: its error row is what the tooltip is measured on.\"\"\"\n\nimport pytest\n\nfrom a_module_that_does_not_exist import something\n\n\ndef test_never_collected():\n    assert something\n",
+    "tests/test_math.py": "import pytest\n\n\ndef test_add():\n    assert 1 + 1 == 2\n\n\n@pytest.mark.parametrize(\"a,b\", [(1, 2), (2, 3)])\ndef test_lt(a, b):\n    assert a < b\n\n\nclass TestGroup:\n    def test_one(self):\n        assert True\n\n    def check_found_by_pattern(self):\n        assert True\n",
+    "tests/test_other.py": "def test_other():\n    assert True\n"
+   },
+   "answer": {
+    "collecting": false,
+    "errors": [
+     {
+      "message": "Traceback (most recent call last):\n  File \"/probe/.venv/lib/python3.15/site-packages/_pytest/main.py\", line 333, in wrap_session\n    session.exitstatus = doit(config, session) or 0\n                         ~~~~^^^^^^^^^^^^^^^^^\n  File \"/probe/.venv/lib/python3.15/site-packages/_pytest/main.py\", line 386, in _main\n    config.hook.pytest_collection(session=session)\n    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^\n  File \"/probe/.venv/lib/python3.15/site-packages/pluggy/_caller.py\", line 197, in __call__\n    return self._hookexec(\n           ~~~~~~~~~~~~~~^\n        self.name, self._hookimpls.copy(), call_kwargs, firstresult\n        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n    )\n    ^\n  File \"/probe/.venv/lib/python3.15/site-packages/pluggy/_manager.py\", line 183, in _hookexec\n    return self._inner_hookexec(hook_name, methods, kwargs, firstresult)\n           ~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/probe/.venv/lib/python3.15/site-packages/pluggy/_execution.py\", line 195, in _multicall\n    raise exception\n  File \"/probe/.venv/lib/python3.15/site-packages/pluggy/_execution.py\", line 167, in _multicall\n    teardown.throw(exception)\n    ~~~~~~~~~~~~~~^^^^^^^^^^^\n  File \"/probe/.venv/lib/python3.15/site-packages/_pytest/logging.py\", line 816, in pytest_collection\n    return (yield)\n            ^^^^^\n  File \"/probe/.venv/lib/python3.15/site-packages/pluggy/_execution.py\", line 167, in _multicall\n    teardown.throw(exception)\n    ~~~~~~~~~~~~~~^^^^^^^^^^^\n  File \"/home/me/.cache/ty/basedpython-run/d-fa6909d73d76f2a5/runs/ed8cf4683ce46037b030ba48d3919ded5a580487e96d81d6e1cf2266d8d3044d/_by_collect.py\", line 244, in pytest_collection\n    result = yield\n             ^^^^^\n  File \"/probe/.venv/lib/python3.15/site-packages/pluggy/_execution.py\", line 167, in _multicall\n    teardown.throw(exception)\n    ~~~~~~~~~~~~~~^^^^^^^^^^^\n  File \"/probe/.venv/lib/python3.15/site-packages/_pytest/warnings.py\", line 84, in pytest_collection\n    return (yield)\n            ^^^^^\n  File \"/probe/.venv/lib/python3.15/site-packages/pluggy/_execution.py\", line 167, in _multicall\n    teardown.throw(exception)\n    ~~~~~~~~~~~~~~^^^^^^^^^^^\n  File \"/probe/.venv/lib/python3.15/site-packages/_pytest/config/__init__.py\", line 1617, in pytest_collection\n    return (yield)\n            ^^^^^\n  File \"/probe/.venv/lib/python3.15/site-packages/pluggy/_execution.py\", line 147, in _multicall\n    res = hook_impl.function(*args)\n  File \"/probe/.venv/lib/python3.15/site-packages/_pytest/main.py\", line 397, in pytest_collection\n    session.perform_collect()\n    ~~~~~~~~~~~~~~~~~~~~~~~^^\n  File \"/probe/.venv/lib/python3.15/site-packages/_pytest/main.py\", line 875, in perform_collect\n    hook.pytest_collection_modifyitems(\n    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^\n        session=self, config=self.config, items=items\n        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n    )\n    ^\n  File \"/probe/.venv/lib/python3.15/site-packages/pluggy/_caller.py\", line 197, in __call__\n    return self._hookexec(\n           ~~~~~~~~~~~~~~^\n        self.name, self._hookimpls.copy(), call_kwargs, firstresult\n        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n    )\n    ^\n  File \"/probe/.venv/lib/python3.15/site-packages/pluggy/_manager.py\", line 183, in _hookexec\n    return self._inner_hookexec(hook_name, methods, kwargs, firstresult)\n           ~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/probe/.venv/lib/python3.15/site-packages/pluggy/_execution.py\", line 195, in _multicall\n    raise exception\n  File \"/probe/.venv/lib/python3.15/site-packages/pluggy/_execution.py\", line 167, in _multicall\n    teardown.throw(exception)\n    ~~~~~~~~~~~~~~^^^^^^^^^^^\n  File \"/probe/.venv/lib/python3.15/site-packages/_pytest/cacheprovider.py\", line 455, in pytest_collection_modifyitems\n    res = yield\n          ^^^^^\n  File \"/probe/.venv/lib/python3.15/site-packages/pluggy/_execution.py\", line 167, in _multicall\n    teardown.throw(exception)\n    ~~~~~~~~~~~~~~^^^^^^^^^^^\n  File \"/probe/.venv/lib/python3.15/site-packages/_pytest/cacheprovider.py\", line 382, in pytest_collection_modifyitems\n    res = yield\n          ^^^^^\n  File \"/probe/.venv/lib/python3.15/site-packages/pluggy/_execution.py\", line 147, in _multicall\n    res = hook_impl.function(*args)\n  File \"/probe/conftest.py\", line 2, in pytest_collection_modifyitems\n    raise RuntimeError(\"a hook failed on purpose\")\nRuntimeError: a hook failed on purpose",
+      "summary": "RuntimeError: a hook failed on purpose"
+     }
+    ],
+    "files": [
+     {
+      "runner": "pytest",
+      "source": "pytest",
+      "tests": [
+       {
+        "children": [],
+        "id": "test_add",
+        "kind": "function",
+        "name": "test_add",
+        "range": {
+         "end": {
+          "character": 21,
+          "line": 4
+         },
+         "start": {
+          "character": 0,
+          "line": 3
+         }
+        },
+        "selectionRange": {
+         "end": {
+          "character": 12,
+          "line": 3
+         },
+         "start": {
+          "character": 4,
+          "line": 3
+         }
+        },
+        "unittest": false
+       },
+       {
+        "children": [
+         {
+          "children": [],
+          "id": "test_lt[1-2]",
+          "kind": "case",
+          "name": "test_lt[1-2]",
+          "range": {
+           "end": {
+            "character": 39,
+            "line": 7
+           },
+           "start": {
+            "character": 33,
+            "line": 7
+           }
+          },
+          "selectionRange": {
+           "end": {
+            "character": 39,
+            "line": 7
+           },
+           "start": {
+            "character": 33,
+            "line": 7
+           }
+          },
+          "unittest": false
+         },
+         {
+          "children": [],
+          "id": "test_lt[2-3]",
+          "kind": "case",
+          "name": "test_lt[2-3]",
+          "range": {
+           "end": {
+            "character": 47,
+            "line": 7
+           },
+           "start": {
+            "character": 41,
+            "line": 7
+           }
+          },
+          "selectionRange": {
+           "end": {
+            "character": 47,
+            "line": 7
+           },
+           "start": {
+            "character": 41,
+            "line": 7
+           }
+          },
+          "unittest": false
+         }
+        ],
+        "id": "test_lt",
+        "kind": "function",
+        "name": "test_lt",
+        "range": {
+         "end": {
+          "character": 16,
+          "line": 9
+         },
+         "start": {
+          "character": 0,
+          "line": 7
+         }
+        },
+        "selectionRange": {
+         "end": {
+          "character": 11,
+          "line": 8
+         },
+         "start": {
+          "character": 4,
+          "line": 8
+         }
+        },
+        "unittest": false
+       },
+       {
+        "children": [
+         {
+          "children": [],
+          "id": "TestGroup::test_one",
+          "kind": "function",
+          "name": "test_one",
+          "range": {
+           "end": {
+            "character": 19,
+            "line": 14
+           },
+           "start": {
+            "character": 4,
+            "line": 13
+           }
+          },
+          "selectionRange": {
+           "end": {
+            "character": 16,
+            "line": 13
+           },
+           "start": {
+            "character": 8,
+            "line": 13
+           }
+          },
+          "unittest": false
+         },
+         {
+          "children": [],
+          "id": "TestGroup::check_found_by_pattern",
+          "kind": "function",
+          "name": "check_found_by_pattern",
+          "range": {
+           "end": {
+            "character": 19,
+            "line": 17
+           },
+           "start": {
+            "character": 4,
+            "line": 16
+           }
+          },
+          "selectionRange": {
+           "end": {
+            "character": 30,
+            "line": 16
+           },
+           "start": {
+            "character": 8,
+            "line": 16
+           }
+          },
+          "unittest": false
+         }
+        ],
+        "id": "TestGroup",
+        "kind": "class",
+        "name": "TestGroup",
+        "range": {
+         "end": {
+          "character": 19,
+          "line": 17
+         },
+         "start": {
+          "character": 0,
+          "line": 12
+         }
+        },
+        "selectionRange": {
+         "end": {
+          "character": 15,
+          "line": 12
+         },
+         "start": {
+          "character": 6,
+          "line": 12
+         }
+        },
+        "unittest": false
+       }
+      ],
+      "uri": "file:///probe/tests/test_math.py"
+     },
+     {
+      "runner": "pytest",
+      "source": "pytest",
+      "tests": [
+       {
+        "children": [],
+        "id": "test_other",
+        "kind": "function",
+        "name": "test_other",
+        "range": {
+         "end": {
+          "character": 15,
+          "line": 1
+         },
+         "start": {
+          "character": 0,
+          "line": 0
+         }
+        },
+        "selectionRange": {
+         "end": {
+          "character": 14,
+          "line": 0
+         },
+         "start": {
+          "character": 4,
+          "line": 0
+         }
+        },
+        "unittest": false
+       }
+      ],
+      "uri": "file:///probe/tests/test_other.py"
+     },
+     {
+      "runner": "pytest",
+      "source": "pytest",
+      "tests": [
+       {
+        "children": [],
+        "kind": "error",
+        "message": "ImportError while importing test module '/probe/tests/test_broken.py'.\nHint: make sure your test modules/packages have valid Python names.\nTraceback:\n/home/me/.cache/ty/basedpython-run/d-fa6909d73d76f2a5/runs/ed8cf4683ce46037b030ba48d3919ded5a580487e96d81d6e1cf2266d8d3044d/_by_pytest.py:308: in by_import_path\n    return import_path(path, mode=mode, **options)\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n/home/me/.local/share/uv/python/cpython-3.15.2-macos-aarch64-none/lib/python3.15/importlib/__init__.py:88: in import_module\n    return _bootstrap._gcd_import(name[level:], package, level)\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\ntests/test_broken.py:5: in <module>\n    from a_module_that_does_not_exist import something\nE   ModuleNotFoundError: No module named 'a_module_that_does_not_exist'",
+        "name": "test_broken.py",
+        "range": {
+         "end": {
+          "character": 0,
+          "line": 5
+         },
+         "start": {
+          "character": 0,
+          "line": 4
+         }
+        },
+        "selectionRange": {
+         "end": {
+          "character": 0,
+          "line": 5
+         },
+         "start": {
+          "character": 0,
+          "line": 4
+         }
+        },
+        "summary": "ModuleNotFoundError: No module named 'a_module_that_does_not_exist'",
+        "unittest": false
+       }
+      ],
+      "uri": "file:///probe/tests/test_broken.py"
+     }
+    ]
+   }
+  },
+  {
+   "name": "unknown-option",
+   "what": "addopts with an option pytest does not take",
+   "testCollection": "pytest",
+   "files": {
+    "pyproject.toml": "[project]\nname = \"probe\"\nversion = \"0.1.0\"\nrequires-python = \">=3.12\"\ndependencies = []\n\n[dependency-groups]\ndev = [\"pytest\"]\n\n[tool.pytest.ini_options]\npython_functions = [\"test_*\", \"check_*\"]\naddopts = [\"--nope\"]\n\n[tool.basedpython]\n",
+    "tests/__init__.py": "",
+    "tests/test_broken.py": "\"\"\"A module pytest cannot import: its error row is what the tooltip is measured on.\"\"\"\n\nimport pytest\n\nfrom a_module_that_does_not_exist import something\n\n\ndef test_never_collected():\n    assert something\n",
+    "tests/test_math.py": "import pytest\n\n\ndef test_add():\n    assert 1 + 1 == 2\n\n\n@pytest.mark.parametrize(\"a,b\", [(1, 2), (2, 3)])\ndef test_lt(a, b):\n    assert a < b\n\n\nclass TestGroup:\n    def test_one(self):\n        assert True\n\n    def check_found_by_pattern(self):\n        assert True\n",
+    "tests/test_other.py": "def test_other():\n    assert True\n"
+   },
+   "answer": {
+    "collecting": false,
+    "collectionUnavailable": "pytest stopped before it collected anything: unrecognized arguments: --nope\n  inifile: /probe/pyproject.toml\n  rootdir: /probe",
+    "errors": [],
+    "files": [
+     {
+      "runner": "pytest",
+      "source": "static",
+      "tests": [
+       {
+        "children": [],
+        "id": "test_never_collected",
+        "kind": "function",
+        "name": "test_never_collected",
+        "range": {
+         "end": {
+          "character": 20,
+          "line": 8
+         },
+         "start": {
+          "character": 0,
+          "line": 7
+         }
+        },
+        "selectionRange": {
+         "end": {
+          "character": 24,
+          "line": 7
+         },
+         "start": {
+          "character": 4,
+          "line": 7
+         }
+        },
+        "unittest": false
+       }
+      ],
+      "uri": "file:///probe/tests/test_broken.py"
+     },
+     {
+      "runner": "pytest",
+      "source": "static",
+      "tests": [
+       {
+        "children": [],
+        "id": "test_add",
+        "kind": "function",
+        "name": "test_add",
+        "range": {
+         "end": {
+          "character": 21,
+          "line": 4
+         },
+         "start": {
+          "character": 0,
+          "line": 3
+         }
+        },
+        "selectionRange": {
+         "end": {
+          "character": 12,
+          "line": 3
+         },
+         "start": {
+          "character": 4,
+          "line": 3
+         }
+        },
+        "unittest": false
+       },
+       {
+        "children": [
+         {
+          "children": [],
+          "id": "test_lt[1-2]",
+          "kind": "case",
+          "name": "test_lt[1-2]",
+          "range": {
+           "end": {
+            "character": 39,
+            "line": 7
+           },
+           "start": {
+            "character": 33,
+            "line": 7
+           }
+          },
+          "selectionRange": {
+           "end": {
+            "character": 39,
+            "line": 7
+           },
+           "start": {
+            "character": 33,
+            "line": 7
+           }
+          },
+          "unittest": false
+         },
+         {
+          "children": [],
+          "id": "test_lt[2-3]",
+          "kind": "case",
+          "name": "test_lt[2-3]",
+          "range": {
+           "end": {
+            "character": 47,
+            "line": 7
+           },
+           "start": {
+            "character": 41,
+            "line": 7
+           }
+          },
+          "selectionRange": {
+           "end": {
+            "character": 47,
+            "line": 7
+           },
+           "start": {
+            "character": 41,
+            "line": 7
+           }
+          },
+          "unittest": false
+         }
+        ],
+        "id": "test_lt",
+        "kind": "function",
+        "name": "test_lt",
+        "range": {
+         "end": {
+          "character": 16,
+          "line": 9
+         },
+         "start": {
+          "character": 0,
+          "line": 7
+         }
+        },
+        "selectionRange": {
+         "end": {
+          "character": 11,
+          "line": 8
+         },
+         "start": {
+          "character": 4,
+          "line": 8
+         }
+        },
+        "unittest": false
+       },
+       {
+        "children": [
+         {
+          "children": [],
+          "id": "TestGroup::test_one",
+          "kind": "function",
+          "name": "test_one",
+          "range": {
+           "end": {
+            "character": 19,
+            "line": 14
+           },
+           "start": {
+            "character": 4,
+            "line": 13
+           }
+          },
+          "selectionRange": {
+           "end": {
+            "character": 16,
+            "line": 13
+           },
+           "start": {
+            "character": 8,
+            "line": 13
+           }
+          },
+          "unittest": false
+         },
+         {
+          "children": [],
+          "id": "TestGroup::check_found_by_pattern",
+          "kind": "function",
+          "name": "check_found_by_pattern",
+          "range": {
+           "end": {
+            "character": 19,
+            "line": 17
+           },
+           "start": {
+            "character": 4,
+            "line": 16
+           }
+          },
+          "selectionRange": {
+           "end": {
+            "character": 30,
+            "line": 16
+           },
+           "start": {
+            "character": 8,
+            "line": 16
+           }
+          },
+          "unittest": false
+         }
+        ],
+        "id": "TestGroup",
+        "kind": "class",
+        "name": "TestGroup",
+        "range": {
+         "end": {
+          "character": 19,
+          "line": 17
+         },
+         "start": {
+          "character": 0,
+          "line": 12
+         }
+        },
+        "selectionRange": {
+         "end": {
+          "character": 15,
+          "line": 12
+         },
+         "start": {
+          "character": 6,
+          "line": 12
+         }
+        },
+        "unittest": false
+       }
+      ],
+      "uri": "file:///probe/tests/test_math.py"
+     },
+     {
+      "runner": "pytest",
+      "source": "static",
+      "tests": [
+       {
+        "children": [],
+        "id": "test_other",
+        "kind": "function",
+        "name": "test_other",
+        "range": {
+         "end": {
+          "character": 15,
+          "line": 1
+         },
+         "start": {
+          "character": 0,
+          "line": 0
+         }
+        },
+        "selectionRange": {
+         "end": {
+          "character": 14,
+          "line": 0
+         },
+         "start": {
+          "character": 4,
+          "line": 0
+         }
+        },
+        "unittest": false
+       }
+      ],
+      "uri": "file:///probe/tests/test_other.py"
+     }
+    ]
+   }
+  }
+ ]
+}
