@@ -16,7 +16,12 @@ import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.platform.ide.progress.withBackgroundProgress
 import dev.basedpython.pycharm.actions.ByCli
 import dev.basedpython.pycharm.env.ByEnvironments
+import com.intellij.ide.trustedProjects.TrustedProjectsListener
+import com.intellij.ide.trustedProjects.TrustedProjectsLocator
 import dev.basedpython.pycharm.lsp.ByCommandFlags
+import dev.basedpython.pycharm.lsp.ByLspLifecycleListener
+import dev.basedpython.pycharm.lsp.ByServerStatus
+import dev.basedpython.pycharm.statusbar.LspServerStateService
 import dev.basedpython.pycharm.lsp.build.ByBuildOutputs
 import dev.basedpython.pycharm.run.model.ByProgramModel
 import dev.basedpython.pycharm.run.model.ByProjectTests
@@ -36,6 +41,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.time.Duration.Companion.milliseconds
+import org.jetbrains.annotations.TestOnly
 
 
 /**
@@ -69,7 +75,11 @@ internal class ByTestNodeService(
 
     /** What the view has to show right now. */
     sealed interface State {
-        /** Nothing known yet: the server has not answered, or is not running. */
+        /**
+         * Nothing known yet: the server has not answered, or is not running. Which of those is
+         * [ByServerStatus.of] and [ByProgramModel.askingForTests], which a view asks when it draws this,
+         * and is told of again whenever it changes ([addListener]).
+         */
         data object Idle : State
 
         /** A pytest collection is running; the previous [tree] (if any) stays on screen meanwhile. */
@@ -122,7 +132,52 @@ internal class ByTestNodeService(
     private val outcomeListeners = CopyOnWriteArrayList<() -> Unit>()
 
     init {
-        project.messageBus.connect(this).subscribe(ByProgramModel.CHANGED, Runnable { showStatic() })
+        val connection = project.messageBus.connect(this)
+        connection.subscribe(ByProgramModel.CHANGED, Runnable { showStatic() })
+        // Why there is no tree yet changes with these; nothing else says so.
+        connection.subscribe(
+            ByLspLifecycleListener.TOPIC,
+            object : ByLspLifecycleListener {
+                override fun serverInitialized(serverName: String) = serverChanged()
+                override fun serverStopped(serverName: String, shutdownNormally: Boolean) = serverChanged()
+            },
+        )
+        // Heard as the located project, which every trust is told as: one given by path names none.
+        ApplicationManager.getApplication().messageBus.connect(this).subscribe(
+            TrustedProjectsListener.TOPIC,
+            object : TrustedProjectsListener {
+                override fun onProjectTrusted(locatedProject: TrustedProjectsLocator.LocatedProject) = serverChanged()
+                override fun onProjectUntrusted(locatedProject: TrustedProjectsLocator.LocatedProject) = serverChanged()
+            },
+        )
+    }
+
+    /**
+     * Something that decides why there is no tree yet changed: `by` started or stopped, the project's
+     * trust, or Settings. Looks for the binary again and has the view drawn again. Any thread.
+     */
+    fun serverChanged() {
+        LspServerStateService.getInstance(project).refresh { listeners.forEach { it() } }
+    }
+
+    /** Where the project's `by` is, which says why the state is [State.Idle]. Reads nothing slow; any thread. */
+    fun serverStatus(): ByServerStatus = statusForTests ?: ByServerStatus.of(project)
+
+    /** What [serverStatus] says, when a test says: a headless IDE trusts every project and runs no `by`. */
+    @Volatile
+    private var statusForTests: ByServerStatus? = null
+
+    /** Has [serverStatus] say [status], telling nobody; null puts the real one back. */
+    @TestOnly
+    fun statusForTests(status: ByServerStatus?) {
+        statusForTests = status
+    }
+
+    /** Shows nothing from `by` yet, with `by` [status]; null puts the real one back. */
+    @TestOnly
+    fun showIdleForTests(status: ByServerStatus?) {
+        statusForTests = status
+        setState(State.Idle)
     }
 
     /** Registers [listener], called on the EDT after every [state] change, until [parent] is disposed. */
@@ -216,7 +271,11 @@ internal class ByTestNodeService(
      */
     fun showStatic() {
         if (collecting.get()) return
-        val tests = model.projectTests() ?: return
+        val tests = model.projectTests() ?: run {
+            // Still nothing, but asked for now, or no longer being asked for, either of which the view says.
+            if (state == State.Idle) setState(State.Idle)
+            return
+        }
         setState(
             State.Collected(
                 buildTree(staticCollection(tests)),
@@ -260,10 +319,10 @@ internal class ByTestNodeService(
             },
             errors = collection.fileErrors.flatMap { (file, errors) ->
                 val (nodePath, source) = place(file) ?: return@flatMap emptyList()
-                errors.map { ByCollectionError(nodePath, it.message, source, it.line) }
+                errors.map { ByCollectionError(nodePath, it.message, source, it.line, it.summary) }
             } + collection.errors.map { error ->
                 val placed = error.file?.let(::place)
-                ByCollectionError(placed?.first, error.message, placed?.second ?: ByTestSource.TRANSPILED)
+                ByCollectionError(placed?.first, error.message, placed?.second ?: ByTestSource.TRANSPILED, summary = error.summary)
             },
             unsavedFiles = collection.unsaved.mapNotNullTo(LinkedHashSet()) { place(it)?.first },
         )

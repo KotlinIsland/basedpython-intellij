@@ -1286,7 +1286,8 @@ data class ByTestItemsResponse(
     val collecting: Boolean = false,
     /**
      * What pytest refused to collect that is no file's: each a string, or an object with a `message`
-     * and perhaps a `uri`. Raw, so that either shape is read rather than failing the whole answer.
+     * and perhaps a `uri` and a `summary`, as [ByTestItemReply.summary]. Raw, so that either shape is
+     * read rather than failing the whole answer.
      */
     val errors: List<com.google.gson.JsonElement> = emptyList(),
 )
@@ -1322,6 +1323,13 @@ data class ByTestItemReply(
     val children: List<ByTestItemReply> = emptyList(),
     /** What a `kind: "error"` item says pytest refused to collect; [name] when it says nothing more. */
     val message: String? = null,
+    /**
+     * Of a `kind: "error"` item, the one line of [message] that says what went wrong, as `by` picks it:
+     * pytest's crash line for an error raised while collecting (`ImportError: No module named 'x'`), its
+     * own error line for a usage error, the message itself for one read from the text. Absent when
+     * pytest's report has no such line, and from a `by` from before the field.
+     */
+    val summary: String? = null,
 )
 
 /** Field names are the wire format of `ty_server`'s `RunModulesParams`, which is `deny_unknown_fields`. */

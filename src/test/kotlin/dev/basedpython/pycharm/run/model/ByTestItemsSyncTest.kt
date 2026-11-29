@@ -16,6 +16,7 @@ import dev.basedpython.pycharm.debug.dfa.ByDataFlowServer
 import dev.basedpython.pycharm.lsp.ByExperimental
 import dev.basedpython.pycharm.lsp.ByLspClient
 import dev.basedpython.pycharm.lsp.ByLspServerSupportProvider
+import dev.basedpython.pycharm.lsp.ext.ByRunModulesResponse
 import dev.basedpython.pycharm.lsp.ext.ByTestFileReply
 import dev.basedpython.pycharm.lsp.ext.ByTestItemReply
 import dev.basedpython.pycharm.lsp.ext.ByTestItemsChangedParams
@@ -53,6 +54,7 @@ import java.nio.file.Path
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
@@ -296,6 +298,89 @@ class ByTestItemsSyncTest {
         assertNull(by.asked.last().uri)
     }
 
+    /**
+     * `by` sends `by/testItemsChanged` once its own collection has settled, so a wait of the plugin's own
+     * only added to the tree's latency (measured with `by` from main at `4b6d1214b`: asked again 304 ms
+     * after a file's notification and 506 ms after the project's).
+     */
+    @Test
+    fun `a notification is asked about at once, not after a wait of the plugin's own`() = onEdt {
+        val file = local("test_at_once.py")
+        val by = fakeBy(notifies = true) { answered(projectOf(fileReply(file, "test_saved"))) }
+        model.answerTestsWith(by)
+        model.refreshTestsNow()
+
+        for (uri in listOf(by.descriptor.getFileUri(file), null)) {
+            val before = by.asked.size
+            val notified = TimeSource.Monotonic.markNow()
+            model.testItemsChanged(uri)
+            until { by.asked.size > before }
+            val waited = notified.elapsedNow()
+            assertTrue(waited < 150.milliseconds, "asked about ${uri ?: "the project"} $waited after the notification")
+            assertEquals(uri, by.asked.last().uri)
+        }
+    }
+
+    @Test
+    fun `notifications while a request is out are one more request after it, for a file and for the project`() = onEdt {
+        val file = local("test_coalesced.py")
+        for (perFile in listOf(true, false)) {
+            val holds = CopyOnWriteArrayList<CompletableFuture<Unit>>()
+            val answers = CopyOnWriteArrayList<CompletableFuture<ByTestItemsResponse?>>()
+            val by = fakeBy(notifies = true) { params ->
+                val reply = projectOf(fileReply(file, "test_saved"))
+                if ((params.uri != null) != perFile) return@fakeBy answered(reply)
+                CompletableFuture<Unit>().also(holds::add).thenApply { reply }.also(answers::add)
+            }
+            model.answerTestsWith(by)
+            val asked = { by.asked.count { (it.uri != null) == perFile } }
+            val uri = if (perFile) by.descriptor.getFileUri(file) else null
+
+            model.testItemsChanged(uri)
+            until { asked() == 1 }
+            repeat(5) { model.testItemsChanged(uri) }
+            // Longer than any wait the plugin ever had of its own, so a request it would send beside or
+            // instead of the first has gone out by now.
+            delay(800.milliseconds)
+            assertEquals(1, asked(), "a second request went out beside the first")
+            assertTrue(answers.none { it.isCancelled }, "the request out was cancelled, its answer thrown away")
+
+            holds.single().complete(Unit)
+            until { asked() == 2 }
+            holds.last().complete(Unit)
+            delay(800.milliseconds)
+            assertEquals(2, asked(), "five notifications while the first was out are one more request")
+            model.forgetAll()
+        }
+    }
+
+    /**
+     * While `by` had not yet answered about the project's tests, the tree read the model each time an
+     * answer about modules came, which asked for both again: `by/runModules` went out every 500 ms, 24
+     * times in the 12 s `by` took over its first `by/testItems` (measured with `by` from main at
+     * `4b6d1214b`), and `by/testItems` a second time once it answered.
+     */
+    @Test
+    fun `waiting for the first answer asks for nothing again`() = onEdt {
+        val file = local("test_first.py")
+        val hold = CompletableFuture<Unit>()
+        val by = fakeBy(notifies = true) { hold.thenApply { projectOf(fileReply(file, "test_saved")) } }
+        model.answerTestsWith(by)
+        // What the tree does whenever the model says it changed: reads it.
+        fixture.project.messageBus.connect(fixture.testRootDisposable).subscribe(ByProgramModel.CHANGED, Runnable { model.projectTests() })
+
+        assertNull(model.projectTests())
+        delay(2.seconds)
+
+        assertEquals(1, by.askedModules.get(), "by/runModules asked while by/testItems was out")
+        assertEquals(1, by.asked.size, "by/testItems asked while it was out: ${by.asked}")
+        hold.complete(Unit)
+        until { model.projectTests() != null }
+        delay(1.seconds)
+        assertEquals(1, by.askedModules.get())
+        assertEquals(1, by.asked.size, "by/testItems asked again once it answered: ${by.asked}")
+    }
+
     @Test
     fun `the notification is one lsp4j reads off the wire`() {
         val method = ServiceEndpoints.getSupportedMethods(ByLspClient::class.java)["by/testItemsChanged"]
@@ -483,18 +568,26 @@ class ByTestItemsSyncTest {
     private fun fakeBy(notifies: Boolean, answer: (ByTestItemsParams) -> CompletableFuture<ByTestItemsResponse?>) =
         FakeTestItemsBy(fixture.project, notifies, answer)
 
-    /** A `by` answering `by/testItems` with what [answer] says to each request, which it keeps in [asked]. */
+    /**
+     * A `by` answering `by/testItems` with what [answer] says to each request, which it keeps in [asked],
+     * and `by/runModules` with no modules, which it counts in [askedModules].
+     */
     class FakeTestItemsBy(
         override val project: Project,
         notifies: Boolean,
         private val answer: (ByTestItemsParams) -> CompletableFuture<ByTestItemsResponse?>,
     ) : LspClient {
         val asked: MutableList<ByTestItemsParams> = CopyOnWriteArrayList()
+        val askedModules = AtomicInteger()
 
         override val initializeResult: InitializeResult =
             if (notifies) AnsweringClient.experimental(ByExperimental.TEST_ITEMS_CHANGED) else InitializeResult(ServerCapabilities())
 
         private val server = Proxy.newProxyInstance(javaClass.classLoader, arrayOf(ByDataFlowServer::class.java)) { _, method, args ->
+            if (method.getAnnotation(JsonRequest::class.java)?.value == "by/runModules") {
+                askedModules.incrementAndGet()
+                return@newProxyInstance CompletableFuture.completedFuture(ByRunModulesResponse())
+            }
             check(method.getAnnotation(JsonRequest::class.java)?.value == "by/testItems") { "unexpected ${method.name}" }
             val params = args!!.single() as ByTestItemsParams
             asked += params

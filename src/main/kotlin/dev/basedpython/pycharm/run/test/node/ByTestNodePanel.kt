@@ -9,7 +9,15 @@ import com.intellij.openapi.actionSystem.ActionUpdateThread
 import com.intellij.openapi.actionSystem.AnActionEvent
 import com.intellij.openapi.actionSystem.DefaultActionGroup
 import com.intellij.openapi.actionSystem.ToggleAction
+import com.intellij.ide.CopyProvider
+import com.intellij.ide.DataManager
+import com.intellij.openapi.actionSystem.ActionUiKind
+import com.intellij.openapi.actionSystem.DataContext
+import com.intellij.openapi.actionSystem.DataSink
+import com.intellij.openapi.actionSystem.PlatformDataKeys
 import com.intellij.openapi.actionSystem.ex.ActionUtil
+import com.intellij.openapi.application.ApplicationManager
+import com.intellij.openapi.ide.CopyPasteManager
 import com.intellij.openapi.project.DumbAwareAction
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.ui.SimpleToolWindowPanel
@@ -25,12 +33,20 @@ import com.intellij.ui.components.JBScrollPane
 import com.intellij.ui.treeStructure.Tree
 import com.intellij.util.ui.tree.TreeUtil
 import dev.basedpython.pycharm.BasedPythonIcons
+import dev.basedpython.pycharm.lsp.ByServerStatus
+import dev.basedpython.pycharm.lsp.reload.BasedPythonLspReloader
+import dev.basedpython.pycharm.lsp.startByServer
+import dev.basedpython.pycharm.run.model.ByProgramModel
+import dev.basedpython.pycharm.settings.ui.BasedPythonSettingsPage
 import dev.basedpython.pycharm.util.BasedPythonBundle
 import java.awt.BorderLayout
+import java.awt.datatransfer.StringSelection
 import java.awt.event.MouseEvent
+import org.jetbrains.annotations.Nls
 import javax.swing.Icon
 import javax.swing.JPanel
 import javax.swing.JTree
+import javax.swing.ToolTipManager
 import javax.swing.tree.DefaultMutableTreeNode
 import javax.swing.tree.DefaultTreeModel
 import javax.swing.tree.TreePath
@@ -81,6 +97,8 @@ internal class ByTestNodePanel(private val project: Project) :
         tree.showsRootHandles = true
         tree.selectionModel.selectionMode = TreeSelectionModel.SINGLE_TREE_SELECTION
         tree.cellRenderer = NodeRenderer { states }
+        // An error row's tooltip is its whole report; the tree asks the renderer for it.
+        ToolTipManager.sharedInstance().registerComponent(tree)
         // Lets the running spinner actually spin: a cell renderer paints once per repaint, so the
         // icon has to be allowed to drive repaints of its own row.
         ClientProperty.put(tree, AnimatedIcon.ANIMATION_IN_RENDERER_ALLOWED, true)
@@ -136,7 +154,8 @@ internal class ByTestNodePanel(private val project: Project) :
     private fun render() {
         val state = service.state
         val serverCollecting = (state as? ByTestNodeService.State.Collected)?.collecting == true
-        tree.setPaintBusy(state is ByTestNodeService.State.Collecting || serverCollecting)
+        val waiting = (state as? ByTestNodeService.State.Idle)?.let { waiting() }
+        tree.setPaintBusy(state is ByTestNodeService.State.Collecting || serverCollecting || waiting?.busy == true)
         val unavailable = (state as? ByTestNodeService.State.Collected)?.unavailable
         unavailableBanner.text = unavailable?.let { BasedPythonBundle.message("testNodes.collectionUnavailable", it) }.orEmpty()
         unavailableBanner.isVisible = unavailable != null
@@ -145,7 +164,7 @@ internal class ByTestNodePanel(private val project: Project) :
             is ByTestNodeService.State.Collecting -> state.tree
             ByTestNodeService.State.Idle -> null
         }
-        renderEmptyText(state)
+        renderEmptyText(state, waiting)
 
         val expanded = expandedPaths()
         val selected = selectedNode()?.target
@@ -183,9 +202,14 @@ internal class ByTestNodePanel(private val project: Project) :
      * command, its working directory and pytest's own rootdir line. Every empty state offers to run
      * that collection, since it is never run unasked.
      */
-    private fun renderEmptyText(state: ByTestNodeService.State) {
+    private fun renderEmptyText(state: ByTestNodeService.State, waiting: Waiting?) {
         val text = tree.emptyText
         text.clear()
+        if (waiting != null) {
+            text.setText(waiting.text)
+            waiting.action?.let { (label, act) -> text.appendLine(label, SimpleTextAttributes.LINK_PLAIN_ATTRIBUTES) { act() } }
+            return
+        }
         if (state is ByTestNodeService.State.Collecting || (state as? ByTestNodeService.State.Collected)?.collecting == true) {
             text.setText(BasedPythonBundle.message("testNodes.collecting"))
             return
@@ -218,6 +242,56 @@ internal class ByTestNodePanel(private val project: Project) :
             BasedPythonBundle.message("testNodes.empty.collect"),
             SimpleTextAttributes.LINK_PLAIN_ATTRIBUTES,
         ) { service.refresh() }
+    }
+
+    /** What the tree says while it has nothing from `by`: why, whether that is worth a spinner, and what to do. */
+    private class Waiting(@Nls val text: String, val busy: Boolean = false, val action: Pair<@Nls String, () -> Unit>? = null)
+
+    /**
+     * Why there is no tree yet, and the obvious thing to do about it where there is one.
+     *
+     * Before `by`'s first answer the tree said *No tests found.*, which is a conclusion: 4-10 s with a
+     * debug `by` (13 s measured, `by` from main at `4b6d1214b` with its first answer held 8 s), and for
+     * good in a project that is not trusted, where the IDE starts no `by` at all. Not trusting a project
+     * is the user's choice, so that one is offered, as the platform asks it, and never made here.
+     */
+    private fun waiting(): Waiting {
+        return when (service.serverStatus()) {
+            ByServerStatus.STARTING -> Waiting(BasedPythonBundle.message("testNodes.waiting.starting"), busy = true)
+            ByServerStatus.RUNNING -> if (ByProgramModel.getInstance(project).askingForTests) {
+                Waiting(BasedPythonBundle.message("testNodes.waiting.collecting"), busy = true)
+            } else {
+                Waiting(BasedPythonBundle.message("testNodes.waiting.unanswered"), action = BasedPythonBundle.message("testNodes.waiting.askAgain") to {
+                    ByProgramModel.getInstance(project).requestProjectRefresh()
+                })
+            }
+            ByServerStatus.UNTRUSTED -> Waiting(
+                BasedPythonBundle.message("testNodes.waiting.untrusted"),
+                action = platformAction(TRUST_PROJECT_ACTION)?.let { trust -> BasedPythonBundle.message("testNodes.waiting.trust") to trust },
+            )
+            ByServerStatus.SWITCHED_OFF -> Waiting(BasedPythonBundle.message("testNodes.waiting.switchedOff"), action = BasedPythonBundle.message("testNodes.waiting.settings") to {
+                BasedPythonSettingsPage.show(project)
+            })
+            ByServerStatus.NO_BINARY -> Waiting(BasedPythonBundle.message("testNodes.waiting.noBinary"), action = BasedPythonBundle.message("testNodes.waiting.settings") to {
+                BasedPythonSettingsPage.show(project)
+            })
+            ByServerStatus.CRASHED -> Waiting(BasedPythonBundle.message("testNodes.waiting.crashed"), action = BasedPythonBundle.message("testNodes.waiting.restart") to {
+                BasedPythonLspReloader.getInstance(project).restartNow()
+            })
+            ByServerStatus.STOPPED -> Waiting(BasedPythonBundle.message("testNodes.waiting.stopped"), action = BasedPythonBundle.message("testNodes.waiting.start") to {
+                // resolving the binary can mean asking uv
+                ApplicationManager.getApplication().executeOnPooledThread { if (!project.isDisposed) startByServer(project) }
+            })
+        }
+    }
+
+    /** Performs the action registered as [id], as though it were picked from this tree; null when there is none. */
+    private fun platformAction(id: String): (() -> Unit)? {
+        val action = ActionManager.getInstance().getAction(id) ?: return null
+        return {
+            val event = AnActionEvent.createEvent(action, DataManager.getInstance().getDataContext(tree), null, TOOLBAR_PLACE, ActionUiKind.NONE, null)
+            ActionUtil.performAction(action, event)
+        }
     }
 
     /**
@@ -266,6 +340,8 @@ internal class ByTestNodePanel(private val project: Project) :
             val node = (value as? DefaultMutableTreeNode)?.userObject as? ByTestNode ?: return
             val state = states()[node] ?: ByTestState.NOT_RUN
             icon = iconFor(node.kind, state)
+            // Set or cleared on every row: the renderer is one component, painted for each.
+            toolTipText = node.report?.let(ByErrorReports::tooltip)
             append(node.name)
             node.detail?.let {
                 append("  $it", SimpleTextAttributes.ERROR_ATTRIBUTES)
@@ -390,6 +466,7 @@ internal class ByTestNodePanel(private val project: Project) :
         add(DebugAction())
         addSeparator()
         add(NavigateAction())
+        add(CopyReportAction())
         addSeparator()
         add(RefreshAction())
         add(ByShowCollectionOutputAction(project))
@@ -538,6 +615,40 @@ internal class ByTestNodePanel(private val project: Project) :
         }
     }
 
+    /** Copies the selected error row's whole report, of which the row shows one line. */
+    private inner class CopyReportAction : DumbAwareAction(
+        BasedPythonBundle.messagePointer("testNodes.action.copyReport"),
+        BasedPythonBundle.messagePointer("testNodes.action.copyReport.description"),
+        AllIcons.Actions.Copy,
+    ) {
+        override fun getActionUpdateThread(): ActionUpdateThread = ActionUpdateThread.EDT
+
+        override fun update(e: AnActionEvent) {
+            e.presentation.isEnabledAndVisible = selectedNode()?.report != null
+        }
+
+        override fun actionPerformed(e: AnActionEvent) {
+            selectedNode()?.report?.let { CopyPasteManager.getInstance().setContents(StringSelection(it)) }
+        }
+    }
+
+    /** Edit | Copy and its shortcut on an error row copy its report, as [CopyReportAction] does. */
+    override fun uiDataSnapshot(sink: DataSink) {
+        super.uiDataSnapshot(sink)
+        copyProvider()?.let { sink[PlatformDataKeys.COPY_PROVIDER] = it }
+    }
+
+    /** What copies the selected error row's report; null when no error row is selected. */
+    fun copyProvider(): CopyProvider? {
+        val report = selectedNode()?.report ?: return null
+        return object : CopyProvider {
+            override fun getActionUpdateThread(): ActionUpdateThread = ActionUpdateThread.EDT
+            override fun isCopyEnabled(dataContext: DataContext): Boolean = true
+            override fun isCopyVisible(dataContext: DataContext): Boolean = true
+            override fun performCopy(dataContext: DataContext) = CopyPasteManager.getInstance().setContents(StringSelection(report))
+        }
+    }
+
     private inner class ExpandAllAction : DumbAwareAction(
         BasedPythonBundle.messagePointer("testNodes.action.expandAll"),
         BasedPythonBundle.messagePointer("testNodes.action.expandAll"),
@@ -566,5 +677,11 @@ internal class ByTestNodePanel(private val project: Project) :
 
         /** Tests below which a fresh collection is shown fully expanded. */
         const val AUTO_EXPAND_LIMIT = 200
+
+        /**
+         * The platform's *Trust Project…*, the dialog its own untrusted-project banner opens: registered
+         * by the platform in every IDE, and performed by its id, as its class and the dialog are internal.
+         */
+        const val TRUST_PROJECT_ACTION = "ShowTrustProjectDialog"
     }
 }

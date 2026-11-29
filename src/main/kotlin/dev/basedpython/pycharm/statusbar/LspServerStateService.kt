@@ -17,6 +17,7 @@ import dev.basedpython.pycharm.lsp.ByLspServerSupportProvider
 import dev.basedpython.pycharm.lsp.version.runningServerVersion
 import dev.basedpython.pycharm.settings.BasedPythonSettings
 import java.nio.file.Files
+import java.util.concurrent.CopyOnWriteArrayList
 
 /**
  * What the status bar reports for one server. Named for meaning rather than colour: a healthy
@@ -48,6 +49,10 @@ internal data class ServerSnapshot(
     /** Whether the binaries have been looked for yet; until they have, [byPath] means nothing. */
     val resolved: Boolean,
 ) {
+    /** Whether the binaries were looked for and no runnable `by` was among them. */
+    val byMissing: Boolean
+        get() = resolved && byPath == null
+
     /** What the widget shows: `by`'s light, unless `buff` has a problem, which is then `by`'s. */
     val light: ServerLight
         get() = if (buffLight == ServerLight.PROBLEM) ServerLight.PROBLEM else byLight
@@ -120,8 +125,18 @@ internal class LspServerStateService(private val project: Project) : Disposable 
         )
     }
 
-    /** Looks for the binaries again in the background, then runs [then] on the EDT. */
+    /** What asked [refresh] to be told, until a look finishes. */
+    private val waiting = CopyOnWriteArrayList<() -> Unit>()
+
+    /**
+     * Looks for the binaries again in the background, then runs [then] on the EDT.
+     *
+     * Looks made close together are one, which runs every [then] it stands for: a look coalesced into a
+     * later one is cancelled, and its [then] would otherwise never run, so the widget and the test tree,
+     * which both ask when a server starts, would each miss what the other asked for.
+     */
     fun refresh(then: () -> Unit) {
+        waiting += then
         ReadAction.nonBlocking<Binaries> {
             Binaries(executable(BasedPythonBinaries.launchBy(project)), executable(BasedPythonBinaries.launchBuff(project)))
         }
@@ -129,7 +144,9 @@ internal class LspServerStateService(private val project: Project) : Disposable 
             .expireWith(this)
             .finishOnUiThread(ModalityState.any()) {
                 binaries = it
-                then()
+                val told = waiting.toList()
+                waiting.removeAll(told)
+                told.forEach { it() }
             }
             .submit(AppExecutorUtil.getAppExecutorService())
     }

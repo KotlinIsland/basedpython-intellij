@@ -13,6 +13,7 @@ import dev.basedpython.pycharm.lang.dialect.PyFileHandling
 import dev.basedpython.pycharm.lsp.reload.BasedPythonLspReloader
 import dev.basedpython.pycharm.run.model.ByProgramModel
 import dev.basedpython.pycharm.run.test.ByTestCollection
+import dev.basedpython.pycharm.run.test.node.ByTestNodeService
 
 /**
  * What the IDE has to be told when settings that it caches an answer to change — so every place
@@ -40,7 +41,11 @@ internal object BasedPythonSettingsEffects {
       BasedPythonProjectDetector.fileTypesMayHaveChanged("basedpython .py handling changed")
     }
     // the opt-in banner is not asked where `by` is off
-    if (after.byEnabled != before.byEnabled) EditorNotifications.getInstance(project).updateAllNotifications()
+    if (after.byEnabled != before.byEnabled) {
+      EditorNotifications.getInstance(project).updateAllNotifications()
+      // the test tree says why it has no tests, and `by` switched off is one reason
+      project.serviceIfCreated<ByTestNodeService>()?.serverChanged()
+    }
     if (after.indexGeneratedPython != before.indexGeneratedPython) rescanRoots(project)
     // `by` is asked for the other tree; a project that never asked for one has nothing to ask again.
     // And restarted, as whether it collects with pytest at all is an option it reads at start.

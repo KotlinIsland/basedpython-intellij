@@ -11,10 +11,14 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import java.util.concurrent.atomic.AtomicInteger
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TimeSource
 
 class DebouncedTest {
 
@@ -105,5 +109,44 @@ class DebouncedTest {
         debounced.request()
         delay(300)
         assertEquals(2, runs.get())
+    }
+
+    @Test
+    fun `a request naming no quiet runs at once, and ends a window a longer one opened`() = runBlocking {
+        val ran = CompletableDeferred<TimeSource.Monotonic.ValueTimeMark>()
+        val debounced = Debounced(scope, 2.seconds) { ran.complete(TimeSource.Monotonic.markNow()) }
+
+        debounced.request()
+        delay(50)
+        val asked = TimeSource.Monotonic.markNow()
+        debounced.request(Duration.ZERO)
+
+        val waited = withTimeout(5.seconds) { ran.await() } - asked
+        assertTrue(waited < 150.milliseconds, "ran $waited after the request")
+    }
+
+    @Test
+    fun `a request if idle is nothing while one is pending or running, and a run once it is done`() = runBlocking {
+        val runs = AtomicInteger()
+        val release = CompletableDeferred<Unit>()
+        val debounced = Debounced(scope, 20.milliseconds) {
+            if (runs.incrementAndGet() == 1) release.await()
+        }
+        assertFalse(debounced.isBusy)
+
+        debounced.request()
+        assertTrue(debounced.isBusy, "pending")
+        delay(100)
+        repeat(5) { debounced.requestIfIdle() }
+        assertTrue(debounced.isBusy, "running")
+        release.complete(Unit)
+        delay(200)
+        assertEquals(1, runs.get(), "a request if idle while one ran ran again after it")
+        assertFalse(debounced.isBusy)
+
+        debounced.requestIfIdle()
+        delay(200)
+        assertEquals(2, runs.get())
+        assertFalse(debounced.isBusy)
     }
 }

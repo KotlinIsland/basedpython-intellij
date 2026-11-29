@@ -142,19 +142,27 @@ internal data class ByTestFileAnswer(
         )
 
         private fun List<ByTestItemReply>.errors(): List<ByTestFileError> = flatMap { item ->
-            if (item.kind == ERROR) listOf(ByTestFileError(item.message ?: item.name.orEmpty(), item.range?.start?.line)) else item.children.errors()
+            if (item.kind == ERROR) {
+                listOf(ByTestFileError(item.message ?: item.name.orEmpty(), item.range?.start?.line, item.summary?.takeIf { it.isNotBlank() }))
+            } else {
+                item.children.errors()
+            }
         }.filter { it.message.isNotBlank() }
     }
 }
 
 /**
- * Something pytest refused to collect in a file: its report, and the 0-based [line] of the file the
- * error was raised at, where `by` gives one, which is where the tree takes the user.
+ * Something pytest refused to collect in a file: its report, the 0-based [line] of the file the error
+ * was raised at, where `by` gives one, which is where the tree takes the user, and the one line of the
+ * report that says what went wrong, where `by` picks one ([dev.basedpython.pycharm.lsp.ext.ByTestItemReply.summary]).
  */
-internal data class ByTestFileError(val message: String, val line: Int? = null)
+internal data class ByTestFileError(val message: String, val line: Int? = null, val summary: String? = null)
 
-/** Something pytest refused to collect that `by` gives no file's tests for, and the file it names, if any. */
-internal data class ByTestTopError<F>(val file: F?, val message: String)
+/**
+ * Something pytest refused to collect that `by` gives no file's tests for, the file it names, if any,
+ * and its [summary] line, as [ByTestFileError]'s.
+ */
+internal data class ByTestTopError<F>(val file: F?, val message: String, val summary: String? = null)
 
 /** The [ByTestAnswers.Status] a `by/testItems` answer gives; nothing, from a `by` from before it. */
 internal fun ByTestItemsResponse?.status(): ByTestAnswers.Status =
@@ -162,8 +170,8 @@ internal fun ByTestItemsResponse?.status(): ByTestAnswers.Status =
 
 /**
  * The errors with no file's tests in a `by/testItems` answer: each a string, or an object with a
- * `message` (or `name`) and perhaps a `uri`, which [fileAt] resolves. Anything else is skipped rather
- * than failing the answer.
+ * `message` (or `name`) and perhaps a `uri`, which [fileAt] resolves, and a `summary`. Anything else is
+ * skipped rather than failing the answer.
  */
 internal fun <F> ByTestItemsResponse.topErrors(fileAt: (String) -> F?): List<ByTestTopError<F>> = errors.mapNotNull { error ->
     when {
@@ -171,7 +179,7 @@ internal fun <F> ByTestItemsResponse.topErrors(fileAt: (String) -> F?): List<ByT
         error.isJsonObject -> {
             val fields = error.asJsonObject
             val message = (fields.string("message") ?: fields.string("name"))?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
-            ByTestTopError(fields.string("uri")?.let(fileAt), message)
+            ByTestTopError(fields.string("uri")?.let(fileAt), message, fields.string("summary")?.takeIf { it.isNotBlank() })
         }
         else -> null
     }

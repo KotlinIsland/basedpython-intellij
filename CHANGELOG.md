@@ -44,6 +44,17 @@
 - *Collect tests with: static* stops `by` running pytest's collection in the background, and the tree
   follows typing again; `by` still imported the test modules each time one changed.
 - `by` starts once a project opened untrusted is trusted; it started only once a file was opened.
+- Until `by` has listed the tests, the *basedpython Tests* window says it is waiting for `by` to start
+  or to list them, or why it cannot: the project is not trusted, with *Trust Project…*, `by` is
+  switched off or has no binary, with *Open Settings*, or `by` stopped, with *Restart by*. It said
+  *No tests found.*, and in a project not trusted it said so for good.
+- The window follows `by`'s word that the tests changed at once; it waited 300 ms after a file's word
+  and 500 ms after the project's before asking again, as well as what `by` waited itself.
+- `by` is no longer asked for the project's modules twice a second while it is working out the tests
+  for the first time.
+- A row of the *basedpython Tests* window for an error pytest gave has all of pytest's report as its
+  tooltip, and *Copy Error Report*, or Copy, copies it; the row shows one line of it, the one `by`
+  picks once it says which.
 
 ## [0.0.7.2]
 

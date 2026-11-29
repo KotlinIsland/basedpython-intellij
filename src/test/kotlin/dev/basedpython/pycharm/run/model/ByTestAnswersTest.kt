@@ -180,4 +180,41 @@ class ByTestAnswersTest {
         )
         assertNull(null.status().unavailable)
     }
+
+    /**
+     * The line of pytest's report that says what went wrong is `by`'s to pick, as `summary` beside the
+     * report in `message`, which it agreed to send; no `by` sends it yet, so these answers are made up
+     * to the agreed shape. An answer without it, as every `by` gives today, has none.
+     */
+    @Test
+    fun `an error's summary is read where by gives one, of a file's error and of one that is no file's`() {
+        val report = "ImportError while importing test module '/p/tests/test_x.py'.\nTraceback:\nE   ImportError: No module named 'x'"
+        val reply = Gson().fromJson(
+            """{"files": [{"uri": "file:///p/tests/test_x.py", "source": "pytest", "tests": [
+                  {"name": "test_x.py", "kind": "error", "message": ${Gson().toJson(report)}, "summary": "ImportError: No module named 'x'"},
+                  {"name": "other", "kind": "error", "message": "no summary here"},
+                  {"name": "blank", "kind": "error", "message": "blank summary", "summary": " "}]}],
+                "errors": [
+                  {"message": "ERROR: usage: pytest [options]\nerror: unrecognized arguments: --nope", "summary": "error: unrecognized arguments: --nope"},
+                  {"message": "conftest.py: boom"}, "a string has none"]}""",
+            ByTestItemsResponse::class.java,
+        )
+
+        assertEquals(
+            listOf(
+                ByTestFileError(report, summary = "ImportError: No module named 'x'"),
+                ByTestFileError("no summary here"),
+                ByTestFileError("blank summary"),
+            ),
+            ByTestFileAnswer.of(reply.files.single()).errors,
+        )
+        assertEquals(
+            listOf(
+                ByTestTopError(null, "ERROR: usage: pytest [options]\nerror: unrecognized arguments: --nope", "error: unrecognized arguments: --nope"),
+                ByTestTopError(null, "conftest.py: boom"),
+                ByTestTopError(null, "a string has none"),
+            ),
+            reply.topErrors<String> { it },
+        )
+    }
 }

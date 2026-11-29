@@ -42,6 +42,7 @@ import dev.basedpython.pycharm.run.test.ByTestRunner
 import dev.basedpython.pycharm.lang.dialect.BasedPythonSources
 import dev.basedpython.pycharm.run.main.ByMainFunction
 import dev.basedpython.pycharm.settings.BasedPythonSettings
+import dev.basedpython.pycharm.util.CoalescedPerKey
 import dev.basedpython.pycharm.util.Debounced
 import dev.basedpython.pycharm.util.DebouncedPerKey
 import java.net.URI
@@ -52,6 +53,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.plus
 import kotlinx.coroutines.withContext
 import org.jetbrains.annotations.TestOnly
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
@@ -130,10 +132,13 @@ internal class ByProgramModel(private val project: Project, scope: CoroutineScop
     private val modulesRefresh = Debounced(scope, REFRESH_DEBOUNCE) { refreshModules() }
     private val testsRefresh = Debounced(scope, REFRESH_DEBOUNCE) { refreshTests() }
 
-    /** One file's tests asked again, a moment after it was edited or `by` said it changed. */
+    /** One file's tests asked again, a moment after it was edited, of a `by` that does not say when they change. */
     private val testFileRefresh = DebouncedPerKey<VirtualFile>(scope, TYPING_DEBOUNCE) { refreshTestFile(it) }
 
-    /** The server tests are asked of, when a test says which. */
+    /** One file's tests asked again the moment `by` says they changed, one request at a time ([testItemsChanged]). */
+    private val testFileNotified = CoalescedPerKey<VirtualFile>(scope) { refreshTestFile(it) }
+
+    /** The server the project-wide answers are asked of, when a test says which. */
     @Volatile
     private var testsClientForTests: LspClient? = null
 
@@ -276,7 +281,13 @@ internal class ByProgramModel(private val project: Project, scope: CoroutineScop
      * The tests of every file of the project, as of the last project-wide answer; null before there
      * has been one. Never waits.
      */
-    fun projectTests(): ByProjectTests? = tests ?: run { requestProjectRefresh(); null }
+    fun projectTests(): ByProjectTests? = tests ?: run { askUnanswered(); null }
+
+    /**
+     * Whether the project's tests are being asked for: a request is out, or about to be. False before
+     * any has been asked for and after one came to nothing, such as one to a `by` that was not running.
+     */
+    val askingForTests: Boolean get() = testsRefresh.isBusy
 
     /**
      * The path pytest names [file] by when it collects the tree `by run` stages ([stagedPath]), as of
@@ -343,15 +354,22 @@ internal class ByProgramModel(private val project: Project, scope: CoroutineScop
     /**
      * `by/testItemsChanged`: what `by` answers about [uri]'s tests changed, or with none, about the
      * project's. Any thread.
+     *
+     * Asked again at once, with no wait of its own: `by` sends this once its collection has settled, so
+     * a wait here only added to the time the tree took to follow (measured with `by` from main at
+     * `4b6d1214b`: 304 ms after a file's notification and 506 ms after the project's, of 1.19 s from a
+     * save to the tree). Still one request at a time for a file, and one for the project: a
+     * notification while it is out asks once more after it, however many come.
      */
     fun testItemsChanged(uri: String?) {
         val file = uri?.let(::fileAt)
-        if (file == null) testsRefresh.request() else testFileRefresh.request(file)
+        if (file == null) testsRefresh.request(Duration.ZERO) else testFileNotified.request(file)
     }
 
     /** Settings chose the other collection, or the project's trust changed: the whole tree is asked again. */
     fun testCollectionChanged() {
         testFileRefresh.cancelAll()
+        testFileNotified.cancelAll()
         testsRefresh.request()
     }
 
@@ -387,7 +405,7 @@ internal class ByProgramModel(private val project: Project, scope: CoroutineScop
      * none, or when there has been no answer yet. Never waits.
      */
     fun moduleName(file: VirtualFile): String? {
-        val known = modules ?: run { requestProjectRefresh(); return null }
+        val known = modules ?: run { askUnanswered(); return null }
         return known.byPath[file.path]
     }
 
@@ -395,7 +413,7 @@ internal class ByProgramModel(private val project: Project, scope: CoroutineScop
      * Every name `by run` runs a module of the project under, as of the last project-wide answer; null
      * when there has been none yet. Never waits.
      */
-    fun moduleNames(): Collection<String>? = modules?.byPath?.values ?: run { requestProjectRefresh(); null }
+    fun moduleNames(): Collection<String>? = modules?.byPath?.values ?: run { askUnanswered(); null }
 
     /**
      * The project's configured `run.main`, as of the last project-wide answer. [ByRunModules.Main.known]
@@ -403,12 +421,27 @@ internal class ByProgramModel(private val project: Project, scope: CoroutineScop
      */
     fun configuredMain(): ByRunModules.Main =
         modules?.let { ByRunModules.Main(known = true, module = it.main) }
-            ?: run { requestProjectRefresh(); ByRunModules.Main(known = false, module = null) }
+            ?: run { askUnanswered(); ByRunModules.Main(known = false, module = null) }
 
     /** Asks for the project-wide answers again, a moment from now. Safe from any thread. */
     fun requestProjectRefresh() {
         modulesRefresh.request()
         testsRefresh.request()
+    }
+
+    /**
+     * Asks for each project-wide answer there has been none of yet, unless it is being asked for
+     * already: for a reader finding none, which the request out will answer. Safe from any thread.
+     *
+     * Not [requestProjectRefresh]: a reader asking again while the request is out only asks for it
+     * once more after it, and the tree reads whenever either answer comes ([CHANGED]), so while the
+     * tests were not yet answered each answer about modules asked for both again: `by/runModules` was
+     * sent every 500 ms, 24 times in the 12 s `by` took over its first `by/testItems` (measured with `by`
+     * from main at `4b6d1214b`), and the tests' request was sent a second time after the first.
+     */
+    private fun askUnanswered() {
+        if (modules == null) modulesRefresh.requestIfIdle()
+        if (tests == null) testsRefresh.requestIfIdle()
     }
 
     /**
@@ -422,7 +455,7 @@ internal class ByProgramModel(private val project: Project, scope: CoroutineScop
     }
 
     private suspend fun refreshModules() {
-        val client = anyClient() ?: return
+        val client = testsClientForTests ?: anyClient() ?: return
         val runModules = client.awaitBy("by/runModules", ANSWER_TIMEOUT_MS) {
             (it as ByServerExtensions).runModules(ByRunModulesParams())
         }
@@ -441,7 +474,12 @@ internal class ByProgramModel(private val project: Project, scope: CoroutineScop
         val issued = testAnswers.issue()
         val reply = client.awaitBy("by/testItems", ANSWER_TIMEOUT_MS) {
             (it as ByServerExtensions).testItems(ByTestItemsParams(testCollection = collectionFor(client)))
-        }.value ?: return
+        }.value
+        if (reply == null) {
+            // Said, though nothing changed, so that a view waiting on the answer stops waiting.
+            if (!project.isDisposed) project.messageBus.syncPublisher(CHANGED).run()
+            return
+        }
         // Found with a refresh: `by` reads the disk, and a file it collected from can be one the VFS has
         // not heard of yet, made by a tool outside the IDE. Looked up only in the VFS, such a file was
         // left out of the tree until the next answer, which may never come (measured: a test module
@@ -573,6 +611,7 @@ internal class ByProgramModel(private val project: Project, scope: CoroutineScop
 
     override fun dispose() {
         testFileRefresh.cancelAll()
+        testFileNotified.cancelAll()
         asking.clear()
         entryPoints.clear()
         testFiles.clear()
@@ -628,6 +667,7 @@ internal class ByProgramModel(private val project: Project, scope: CoroutineScop
         modulesRefresh.cancel()
         testsRefresh.cancel()
         testFileRefresh.cancelAll()
+        testFileNotified.cancelAll()
     }
 
     /** Has the project read as trusted or not, rather than as the IDE says; null puts that back. */
@@ -659,7 +699,7 @@ internal class ByProgramModel(private val project: Project, scope: CoroutineScop
     companion object {
         fun getInstance(project: Project): ByProgramModel = project.service()
 
-        /** Published on the project bus after the project-wide answers have been refreshed. */
+        /** Published on the project bus after the project-wide answers have been refreshed, or asking for the tests came to nothing. */
         @Topic.ProjectLevel
         val CHANGED: Topic<Runnable> = Topic("basedpython program model changed", Runnable::class.java)
 

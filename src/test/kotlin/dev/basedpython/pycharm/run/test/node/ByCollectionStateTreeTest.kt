@@ -1,10 +1,14 @@
 package dev.basedpython.pycharm.run.test.node
 
+import com.intellij.openapi.actionSystem.impl.SimpleDataContext
 import com.intellij.openapi.fileEditor.FileDocumentManager
 import com.intellij.openapi.fileEditor.FileEditorManager
+import com.intellij.openapi.ide.CopyPasteManager
 import com.intellij.openapi.util.Disposer
 import com.intellij.testFramework.junit5.fixture.TestFixtures
 import com.intellij.ui.EditorNotificationPanel
+import com.intellij.ui.treeStructure.Tree
+import com.intellij.util.ui.tree.TreeUtil
 import dev.basedpython.pycharm.run.model.ByProgramModel
 import dev.basedpython.pycharm.run.model.ByReplies
 import dev.basedpython.pycharm.run.model.ByTestCollectionFacts
@@ -17,6 +21,15 @@ import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import java.awt.Container
+import dev.basedpython.pycharm.testFramework.withLocksForbidden
+import com.intellij.openapi.application.UI
+import com.intellij.testFramework.common.timeoutRunBlocking
+import kotlinx.coroutines.Dispatchers
+import java.awt.datatransfer.DataFlavor
+import java.awt.image.BufferedImage
+import javax.swing.JComponent
+import java.awt.event.MouseEvent
+import javax.swing.tree.DefaultMutableTreeNode
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeout
 import kotlin.time.Duration.Companion.milliseconds
@@ -94,6 +107,114 @@ class ByCollectionStateTreeTest {
         val editor = checkNotNull(FileEditorManager.getInstance(fixture.project).selectedTextEditor)
         assertEquals(broken, FileDocumentManager.getInstance().getFile(editor.document))
         assertEquals(3, editor.caretModel.logicalPosition.line)
+    }
+
+    /**
+     * An error row showed the first line of pytest's report, the useful line at its end out of sight
+     * with no tooltip (measured with `by` from main at `4b6d1214b`: *ImportError while importing test
+     * module '…'.*, and nothing else). The row shows the line `by` picks out of the report as its
+     * `summary`, which it agreed to send and no `by` sends yet, else the first line; the whole report
+     * goes with the node, for its tooltip and *Copy Error Report*.
+     */
+    @Test
+    fun `an error row shows by's summary of the report, else its first line, and keeps the whole report`() = onEdt {
+        val broken = fixture.addFileToProject("tests/test_summary.py", "import nope\n").virtualFile
+        val other = fixture.addFileToProject("tests/test_nosummary.py", "import nope\n").virtualFile
+        val report = "ImportError while importing test module 'tests/test_summary.py'.\nTraceback:\nE   ModuleNotFoundError: No module named 'nope'"
+        val usage = "ERROR: usage: pytest [options] [file_or_dir]\npytest: error: unrecognized arguments: --nope"
+        model.rememberTestCollection(
+            ByTestCollectionFacts(
+                fileErrors = mapOf(
+                    broken to listOf(ByTestFileError(report, summary = "ModuleNotFoundError: No module named 'nope'")),
+                    other to listOf(ByTestFileError(report)),
+                ),
+                errors = listOf(ByTestTopError(null, usage, "pytest: error: unrecognized arguments: --nope"), ByTestTopError(null, usage)),
+            ),
+        )
+
+        service.showStatic()
+
+        val errors = nodes((service.state as ByTestNodeService.State.Collected).tree).filter { it.kind == ByTestNodeKind.ERROR }
+        val firstLine = "ImportError while importing test module 'tests/test_summary.py'."
+        assertEquals(
+            listOf(
+                "tests/test_summary.py" to "ModuleNotFoundError: No module named 'nope'",
+                "tests/test_nosummary.py" to firstLine,
+                "pytest: error: unrecognized arguments: --nope" to null,
+                "ERROR: usage: pytest [options] [file_or_dir]" to null,
+            ),
+            errors.map { it.name to it.detail },
+        )
+        assertEquals(listOf(report, report, usage, usage), errors.map { it.report })
+    }
+
+    @Test
+    fun `an error row's tooltip is its whole report, and Copy copies it`() = onEdt {
+        val broken = fixture.addFileToProject("tests/test_tooltip.py", "import nope\n").virtualFile
+        val report = "ImportError while importing test module.\nTraceback:\nE   ModuleNotFoundError: No module named '<nope>' & more"
+        model.rememberTestCollection(ByTestCollectionFacts(fileErrors = mapOf(broken to listOf(ByTestFileError(report)))))
+        service.showStatic()
+
+        val panel = ByTestNodePanel(fixture.project)
+        try {
+            val tree = checkNotNull(find(panel, Tree::class.java))
+            tree.setSize(800, 600)
+            TreeUtil.expandAll(tree)
+            val rows = (0 until tree.rowCount).map { tree.getPathForRow(it) }
+            val errorRow = rows.indexOfFirst { ((it.lastPathComponent as DefaultMutableTreeNode).userObject as ByTestNode).kind == ByTestNodeKind.ERROR }
+            val testRow = rows.indexOfFirst { ((it.lastPathComponent as DefaultMutableTreeNode).userObject as ByTestNode).kind == ByTestNodeKind.FILE }
+            assertTrue(errorRow >= 0, "no error row among $rows")
+
+            assertEquals(ByErrorReports.tooltip(report), tooltipAt(tree, errorRow))
+            assertTrue("E   ModuleNotFoundError: No module named &#39;&lt;nope&gt;&#39; &amp; more" in tooltipAt(tree, errorRow).orEmpty(), tooltipAt(tree, errorRow))
+            if (testRow >= 0) assertEquals(null, tooltipAt(tree, testRow), "a row that is no error has no tooltip")
+
+            tree.setSelectionRow(errorRow)
+            val context = SimpleDataContext.getProjectContext(fixture.project)
+            checkNotNull(panel.copyProvider()) { "no Copy on an error row" }.performCopy(context)
+            assertEquals(report, CopyPasteManager.getInstance().getContents<String>(DataFlavor.stringFlavor))
+        } finally {
+            Disposer.dispose(panel)
+        }
+    }
+
+    /** The row and its tooltip are drawn while Swing paints, where the platform forbids a lock. */
+    @Test
+    fun `an error row and its tooltip are drawn taking no lock`() {
+        lateinit var panel: ByTestNodePanel
+        lateinit var tree: Tree
+        onEdt {
+            val broken = fixture.addFileToProject("tests/test_paint.py", "import nope\n").virtualFile
+            val report = (1..100).joinToString("\n") { "line $it of the report" }
+            model.rememberTestCollection(ByTestCollectionFacts(fileErrors = mapOf(broken to listOf(ByTestFileError(report, summary = "line 100")))))
+            service.showStatic()
+            panel = ByTestNodePanel(fixture.project)
+            tree = checkNotNull(find(panel, Tree::class.java))
+            tree.setSize(800, 600)
+            TreeUtil.expandAll(tree)
+        }
+        try {
+            // From `Dispatchers.UI`, the EDT without the write-intent lock, as a paint event runs.
+            val drawn = timeoutRunBlocking(context = Dispatchers.UI) {
+                withLocksForbidden {
+                    (0 until tree.rowCount).mapNotNull { row ->
+                        val node = tree.getPathForRow(row).lastPathComponent
+                        val cell = tree.cellRenderer.getTreeCellRendererComponent(tree, node, false, false, true, row, false) as JComponent
+                        cell.setSize(800, 40)
+                        cell.paint(BufferedImage(800, 40, BufferedImage.TYPE_INT_ARGB).graphics)
+                        cell.toolTipText
+                    }
+                }
+            }
+            assertTrue(drawn.any { "line 100 of the report" in it }, "no error row's tooltip among $drawn")
+        } finally {
+            onEdt { Disposer.dispose(panel) }
+        }
+    }
+
+    private fun tooltipAt(tree: Tree, row: Int): String? {
+        val bounds = tree.getRowBounds(row)
+        return tree.getToolTipText(MouseEvent(tree, MouseEvent.MOUSE_MOVED, 0, 0, bounds.x + 20, bounds.y + bounds.height / 2, 0, false))
     }
 
     @Test

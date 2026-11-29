@@ -41,6 +41,8 @@ internal enum class ByTestNodeKind {
  *   tests under it are the saved file's
  * @param line for a [ByTestNodeKind.ERROR], the 0-based line of [target]'s file the error was raised
  *   at, where it is known: what the node goes to
+ * @param report for a [ByTestNodeKind.ERROR], the whole of what pytest or `by` said, of which the row
+ *   shows one line: its tooltip, and what *Copy Error Report* copies
  */
 internal data class ByTestNode(
     val name: String,
@@ -51,6 +53,7 @@ internal data class ByTestNode(
     val source: ByTestSource = ByTestSource.TRANSPILED,
     val unsaved: Boolean = false,
     val line: Int? = null,
+    val report: String? = null,
 ) {
     /**
      * How many runnable tests are at or under this node.
@@ -91,13 +94,17 @@ internal object ByTestNodes {
         for (node in collection.nodes) insert(root, node, sourceName)
         val tests = root.freeze().children.map(::compress).map { markUnsaved(it, collection.unsavedFiles) }
         val errors = collection.errors.map {
+            // One line on the row: `by`'s summary of the report, else its first line, as pytest's
+            // reports start with what failed and end with why, which `by` is the one to pick out.
+            val line = it.summary ?: it.message.lineSequence().firstOrNull { line -> line.isNotBlank() }?.trim() ?: it.message
             ByTestNode(
-                name = it.target ?: it.message,
+                name = it.target ?: line,
                 kind = ByTestNodeKind.ERROR,
                 target = it.target,
-                detail = if (it.target == null) null else it.message,
+                detail = if (it.target == null) null else line,
                 source = it.source,
                 line = it.line,
+                report = it.message,
             )
         }
         return ByTestNode(rootName, ByTestNodeKind.ROOT, target = null, children = tests + errors)

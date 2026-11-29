@@ -11,12 +11,15 @@ import dev.basedpython.pycharm.run.test.ByPytest
  *   the run itself is to blame (a `by` diagnostic, a missing binary).
  * @param source how [target] is read, as a [ByCollectedNode]'s is
  * @param line the 0-based line of [target]'s file the error was raised at, where it is known
+ * @param summary the one line of [message] that says what went wrong, where `by` picked one: the row
+ *   shows it, and the first line of [message] without it
  */
 internal data class ByCollectionError(
     val target: String?,
     val message: String,
     val source: ByTestSource = ByTestSource.TRANSPILED,
     val line: Int? = null,
+    val summary: String? = null,
 )
 
 /**
