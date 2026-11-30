@@ -1,12 +1,14 @@
 ## [Unreleased]
 
+## [0.0.8]
+
 ### Added
 
 - A test's gutter icon shows how it last ran, red or green, as in Java and Kotlin; a test class, and a
   parametrized test, shows the worst of the tests under it. The result is found again after the lines
   above the test have changed, and whether the run was in place, staged or on a run target.
 - Each case of a parametrized test has a run icon on its row, which runs that case alone, and is a node
-  under its test in the *basedpython Tests* window, once `by` names the cases.
+  under its test in the *basedpython Tests* window.
 - The line a test failed on is marked, as in Java and Kotlin: the assert in the test, or its call
   that failed further down, with the failure's first line on it and all of it on hover, and fixes to
   run or debug the test again. The deepest line of the project's own code it failed in, an assert in
@@ -22,6 +24,10 @@
 
 ### Changed
 
+- Bundles `by` and `buff` from basedpython 0.0.4, where 0.0.7.2 bundled basedpython 0.0.3, and
+  still `bpd` from basedpython-debugger 0.0.1a5. basedpython 0.0.3 names neither the cases of a
+  parametrized test nor the tests a pytest-xdist worker runs, so those had no node in the tree, and
+  gives no summary of an error pytest raised collecting a file.
 - `buff` is part of `by` as far as the IDE shows: it runs whenever `by` does, from the `buff` beside
   the `by` that runs (or `uv run buff` where `by` is run by uv), and it has no section of its own on
   the basedpython settings pages and no row in the Language Services widget. Its features —
@@ -53,8 +59,8 @@
 - `by` is no longer asked for the project's modules twice a second while it is working out the tests
   for the first time.
 - A row of the *basedpython Tests* window for an error pytest gave has all of pytest's report as its
-  tooltip, and *Copy Error Report*, or Copy, copies it; the row shows one line of it, the one `by`
-  picks once it says which.
+  tooltip, and *Copy Error Report*, or Copy, copies it; the row shows the one-line summary `by` gives
+  of it, such as the exception that stopped the module importing.
 
 ## [0.0.7.2]
 
