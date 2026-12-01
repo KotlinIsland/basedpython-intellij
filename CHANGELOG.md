@@ -1,5 +1,14 @@
 ## [Unreleased]
 
+## [0.0.8.1]
+
+### Added
+
+- A right click on a scope end, the dimmed `╰ if x` line after a block, offers going to its header,
+  hiding scope ends, and their settings. *Settings | basedpython | Inlay Hints* has *Show scope ends*,
+  the same switch as *Other | basedpython | Scope ends* under *Settings | Editor | Inlay Hints*, until
+  now the only place to turn them off.
+
 ## [0.0.8]
 
 ### Added
