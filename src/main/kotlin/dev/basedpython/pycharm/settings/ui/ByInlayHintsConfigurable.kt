@@ -34,6 +34,7 @@ import com.intellij.ui.PopupHandler
 import com.intellij.ui.ScrollPaneFactory
 import com.intellij.ui.SearchTextField
 import com.intellij.ui.SimpleTextAttributes
+import com.intellij.ui.components.JBCheckBox
 import com.intellij.ui.components.JBLabel
 import com.intellij.ui.dsl.builder.AlignX
 import com.intellij.ui.dsl.builder.MAX_LINE_LENGTH_WORD_WRAP
@@ -60,7 +61,9 @@ import dev.basedpython.pycharm.lsp.inlay.ByInlayHintCatalog
 import dev.basedpython.pycharm.lsp.inlay.ByInlayHintPresentation
 import dev.basedpython.pycharm.lsp.inlay.ByInlayHints
 import dev.basedpython.pycharm.lsp.inlay.ByPushKey
+import dev.basedpython.pycharm.editor.scope.ByScopeEndHints
 import dev.basedpython.pycharm.settings.BasedPythonSettings
+import dev.basedpython.pycharm.util.BasedPythonBundle
 import java.awt.AlphaComposite
 import java.awt.BorderLayout
 import java.awt.Graphics
@@ -96,6 +99,9 @@ import javax.swing.tree.TreeSelectionModel
  *
  * **Changing modes**: the segmented switch for the selection — one kind, several, or a whole family
  * — the right-click menu, or Space to step a selection through always, while held, and never.
+ *
+ * **Scope ends** ([dev.basedpython.pycharm.editor.scope.ByScopeEndInlayProvider]) are drawn by the plugin, not `by`, so they are no kind
+ * of its catalog: their switch is a checkbox over the rest, there whether or not `by` has started.
  */
 internal class ByInlayHintsConfigurable(private val project: Project) : SearchableConfigurable {
 
@@ -104,6 +110,8 @@ internal class ByInlayHintsConfigurable(private val project: Project) : Searchab
     /** The modes as the page has them, applied on Apply; kinds the page has not touched are not here. */
     private val pending = HashMap<ByHintKind, ByHintMode>()
     private var pendingPushKey: ByPushKey = ByPushKey.CTRL_ALT
+    private var pendingScopeEnds: Boolean = true
+    private var scopeEndsBox: JBCheckBox? = null
 
     private var ui: Ui? = null
 
@@ -127,7 +135,20 @@ internal class ByInlayHintsConfigurable(private val project: Project) : Searchab
         val catalog = ByInlayCatalog.getInstance().catalog?.takeIf { it.sourceKinds.isNotEmpty() }
         val created = if (catalog == null) null else Ui(catalog)
         ui = created
-        return created?.root ?: noCatalog()
+        pendingScopeEnds = ByScopeEndHints.isEnabled()
+        val box = JBCheckBox(BasedPythonBundle.message("inlay.scope.ends.checkbox"), pendingScopeEnds).apply {
+            addActionListener { pendingScopeEnds = isSelected }
+        }
+        scopeEndsBox = box
+        val scopeEnds = panel {
+            row {
+                cell(box).comment(BasedPythonBundle.message("inlay.scope.ends.checkbox.comment"))
+            }
+        }
+        return JPanel(BorderLayout(0, JBUI.scale(8))).apply {
+            add(scopeEnds, BorderLayout.NORTH)
+            add(created?.root ?: noCatalog(), BorderLayout.CENTER)
+        }
     }
 
     /** Before any `by` has started in this IDE there is no list of kinds to show. */
@@ -144,12 +165,14 @@ internal class ByInlayHintsConfigurable(private val project: Project) : Searchab
     private fun mode(kind: ByHintKind): ByHintMode = pending[kind] ?: settings.inlayMode(kind)
 
     override fun isModified(): Boolean {
+        if (scopeEndsBox != null && pendingScopeEnds != ByScopeEndHints.isEnabled()) return true
         val catalog = ui?.catalog ?: return false
         return pendingPushKey != settings.inlayPushKey ||
             catalog.sourceKinds.any { mode(it.kind) != settings.inlayMode(it.kind) }
     }
 
     override fun apply() {
+        if (scopeEndsBox != null) ByScopeEndHints.setEnabled(pendingScopeEnds)
         val catalog = ui?.catalog ?: return
         ByHintModeChange.apply(project, catalog.sourceKinds.associate { it.kind to mode(it.kind) }, pendingPushKey)
         pending.clear()
@@ -159,12 +182,15 @@ internal class ByInlayHintsConfigurable(private val project: Project) : Searchab
     override fun reset() {
         pending.clear()
         pendingPushKey = settings.inlayPushKey
+        pendingScopeEnds = ByScopeEndHints.isEnabled()
+        scopeEndsBox?.isSelected = pendingScopeEnds
         ui?.refresh()
     }
 
     override fun disposeUIResources() {
         ui?.let { Disposer.dispose(it) }
         ui = null
+        scopeEndsBox = null
     }
 
     /** What a tree row stands for. */

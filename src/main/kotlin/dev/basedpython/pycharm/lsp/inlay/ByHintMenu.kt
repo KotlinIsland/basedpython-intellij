@@ -96,7 +96,7 @@ class ByHintMenu(
     private operator fun DefaultActionGroup.plusAssign(action: AnAction) = add(action)
 
     internal companion object {
-        private fun popUp(group: DefaultActionGroup, event: MouseEvent) {
+        fun popUp(group: DefaultActionGroup, event: MouseEvent) {
             val popup = ActionManager.getInstance().createActionPopupMenu(ActionPlaces.EDITOR_INLAY, group)
             popup.component.show(event.component, event.x, event.y)
         }
