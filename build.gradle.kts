@@ -27,7 +27,7 @@ plugins {
 //
 // `verifyPlugin` also checks the release and the newest 263 snapshot (see `ides { }`), and
 // `-PplatformVersion=263.+` — or any build — compiles and tests against it.
-val platformVersion: String = providers.gradleProperty("platformVersion").getOrElse("263.8311.30-EAP-CANDIDATE")
+val platformVersion: String = providers.gradleProperty("platformVersion").getOrElse("263.8311.100-EAP-CANDIDATE")
 
 // 2026.3, the release the plugin still runs on, which nothing here compiles against: only the verifier
 // says whether code compiled against `platformVersion` still links there. Moving it is a change to
@@ -158,7 +158,7 @@ dependencies {
   // Pinned to the build `platformVersion` names, and moved with it: PythonCore is published for each
   // public build, under that build's number. `-PpythonCoreVersion` names another, for a
   // `-PplatformVersion` with no PythonCore of its own (a snapshot such as 263.7307.60).
-  compileOnly("com.jetbrains.plugins:PythonCore:${providers.gradleProperty("pythonCoreVersion").getOrElse("263.8311.30")}")
+  compileOnly("com.jetbrains.plugins:PythonCore:${providers.gradleProperty("pythonCoreVersion").getOrElse("263.8311.100")}")
 }
 
 kotlin {
