@@ -10,6 +10,7 @@ import com.intellij.execution.testframework.actions.TestDiffRequestProcessor
 import com.intellij.execution.testframework.sm.runner.SMTestProxy
 import com.intellij.execution.testframework.stacktrace.DiffHyperlink
 import com.intellij.icons.AllIcons
+import com.intellij.ide.setToolTipText
 import com.intellij.openapi.Disposable
 import com.intellij.openapi.ListSelection
 import com.intellij.openapi.application.ModalityState
@@ -35,6 +36,7 @@ import com.intellij.openapi.editor.markup.HighlighterTargetArea
 import com.intellij.openapi.fileEditor.OpenFileDescriptor
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.util.Disposer
+import com.intellij.openapi.util.text.HtmlChunk
 import com.intellij.openapi.util.text.StringUtil
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.ui.JBColor
@@ -301,7 +303,9 @@ internal class ByTestCardView(
      */
     private fun Panel.session(session: ByTestSession, files: Map<String, VirtualFile>) {
         row(BasedPythonBundle.message("card.session.python")) {
-            label(ByTestSummaryModel.python(session)).applyToComponent { toolTipText = session.python.executable }
+            label(ByTestSummaryModel.python(session)).applyToComponent {
+                setToolTipText(HtmlChunk.text(session.python.executable))
+            }
         }
         row(BasedPythonBundle.message("card.session.pytest")) { label(session.pytest) }
         row(BasedPythonBundle.message("card.session.rootdir")) { path(session.rootdir, files) }
