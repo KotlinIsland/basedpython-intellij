@@ -40,6 +40,10 @@ internal class ByTestCardModel(
     val accepted: Boolean = false,
     /** The platform's diff of its failed `==`, as the results' own Show Difference opens it. */
     val diff: DiffHyperlink? = null,
+    /** Of an exception group, its members. */
+    val group: Members? = null,
+    /** What its teardown raised after its call or setup had failed. */
+    val teardown: Teardown? = null,
 ) {
 
     /** The lines of a file from its 0-based line [first], as its text was when the card was read. */
@@ -83,8 +87,39 @@ internal class ByTestCardModel(
         val locals: Map<String, String>,
     )
 
-    /** An exception chained to the one before it on the card: its [relation] to it, and its frames. */
-    data class Cause(val relation: ByTestReport.Relation?, val type: String, val message: String?, val frames: List<Frame>)
+    /** An exception chained to the one before it on the card: its [relation] to it, its frames, and of a group its members. */
+    data class Cause(
+        val relation: ByTestReport.Relation?,
+        val type: String,
+        val message: String?,
+        val frames: List<Frame>,
+        val group: Members? = null,
+    )
+
+    /**
+     * The members of an exception group as the card draws them, in python's order, and how many python
+     * left out after them, [omitted].
+     */
+    data class Members(val members: List<Member>, val omitted: Int) {
+        /** How many members the group has. */
+        val count: Int get() = members.size + omitted
+    }
+
+    /** A member of an exception group: its frames, the exceptions chained to it, and of a group its own members. */
+    data class Member(val type: String, val message: String?, val frames: List<Frame>, val causes: List<Cause>, val group: Members?) {
+        /** The lines of its message after its first, its notes among them. */
+        val more: List<String> get() = message?.lines()?.drop(1)?.dropWhile { it.isBlank() }.orEmpty()
+
+        /** Whether it holds anything beyond its line. */
+        val expandable: Boolean get() = frames.isNotEmpty() || causes.isNotEmpty() || group != null || more.isNotEmpty()
+    }
+
+    /**
+     * What the test's teardown raised after its call or setup had failed: its exception, pytest's lines of
+     * it, [explanation], as [ByTestCardModel.explanation] has a failure's, its frames and chained
+     * exceptions, and of a group its members.
+     */
+    data class Teardown(val raised: ByTestReport.Raised, val explanation: List<String>, val frames: List<Frame>, val causes: List<Cause>, val group: Members?)
 
     /** One section of what was captured of the test, shown when it is not empty. */
     sealed interface Captured {
@@ -105,13 +140,7 @@ internal class ByTestCardModel(
      * pytest's lines of the exception under the line that raised it, but the first where it says no more
      * than the exception's line the card shows above them.
      */
-    val explanation: List<String>
-        get() {
-            val lines = raised?.explanation.orEmpty()
-            val title = raised?.let { title(it.type, it.message) }
-            val said = lines.firstOrNull()?.trim().let { it == title || it == raised?.message?.lineSequence()?.firstOrNull() }
-            return (if (said) lines.drop(1) else lines).dropWhile { it.isBlank() }
-        }
+    val explanation: List<String> get() = raised?.let(::explanation).orEmpty()
 
     /** The card as text: what Copy as Text copies. */
     fun text(): String = buildString {
@@ -124,21 +153,19 @@ internal class ByTestCardModel(
             append('\n').append(title(raised.type, raised.message)).append('\n')
             explanation.forEach { append("    ").append(it).append('\n') }
         }
-        fun frames(frames: List<Frame>) = frames.forEach { frame ->
-            append("  ").append(frame.path).append(':').append(frame.line)
-            frame.function?.let { append(" in ").append(it) }
-            append('\n')
-            frame.source?.let { append("    ").append(it.trim()).append('\n') }
-            frame.args.forEach { (name, value) -> append("      ").append(name).append(" = ").append(value).append('\n') }
-            frame.locals.forEach { (name, value) -> append("      ").append(name).append(" = ").append(value).append('\n') }
-        }
         if (frames.isNotEmpty()) {
             append('\n')
-            frames(frames)
+            frames(frames, "")
         }
-        for (cause in causes) {
-            append('\n').append(relation(cause.relation, title(cause.type, cause.message))).append('\n')
-            frames(cause.frames)
+        group?.let { members(it, "") }
+        causes(causes, "")
+        teardown?.let { teardown ->
+            append('\n').append(BasedPythonBundle.message("card.teardown")).append('\n')
+            append(title(teardown.raised.type, teardown.raised.message)).append('\n')
+            teardown.explanation.forEach { append("    ").append(it).append('\n') }
+            frames(teardown.frames, "")
+            teardown.group?.let { members(it, "") }
+            causes(teardown.causes, "")
         }
         for (section in captured) {
             append('\n').append(section.title).append('\n')
@@ -150,6 +177,43 @@ internal class ByTestCardModel(
         }
     }
 
+    private fun StringBuilder.frames(frames: List<Frame>, indent: String) = frames.forEach { frame ->
+        append(indent).append("  ").append(frame.path).append(':').append(frame.line)
+        frame.function?.let { append(" in ").append(it) }
+        append('\n')
+        frame.source?.let { append(indent).append("    ").append(it.trim()).append('\n') }
+        frame.args.forEach { (name, value) -> append(indent).append("      ").append(name).append(" = ").append(value).append('\n') }
+        frame.locals.forEach { (name, value) -> append(indent).append("      ").append(name).append(" = ").append(value).append('\n') }
+    }
+
+    /** [causes], each after a blank line where it is the card's own, [indent] empty, and on the next line inside a member. */
+    private fun StringBuilder.causes(causes: List<Cause>, indent: String) {
+        for (cause in causes) {
+            if (indent.isEmpty()) append('\n')
+            append(indent).append(relation(cause.relation, title(cause.type, cause.message))).append('\n')
+            frames(cause.frames, indent)
+            cause.group?.let { members(it, indent) }
+        }
+    }
+
+    /**
+     * [group]'s members, each numbered, indented under the exception they are the members of, and what
+     * each holds indented under it.
+     */
+    private fun StringBuilder.members(group: Members, indent: String) {
+        val inner = "$indent    "
+        if (indent.isEmpty()) append('\n')
+        append(indent).append(BasedPythonBundle.message("card.group", group.count)).append('\n')
+        group.members.forEachIndexed { index, member ->
+            append(inner).append(BasedPythonBundle.message("card.member", index + 1, title(member.type, member.message))).append('\n')
+            member.more.forEach { append(inner).append("    ").append(it).append('\n') }
+            frames(member.frames, inner)
+            member.group?.let { members(it, "$inner  ") }
+            causes(member.causes, "$inner  ")
+        }
+        if (group.omitted > 0) append(inner).append(BasedPythonBundle.message("card.group.more", group.omitted)).append('\n')
+    }
+
     companion object {
 
         /** The lines of the code frame on each side of the failing one. */
@@ -157,6 +221,17 @@ internal class ByTestCardModel(
 
         /** What pytest's heading of a section starts with, `----- Captured log call -----`. */
         private const val HEADING = "-----"
+
+        /**
+         * pytest's lines of [raised] under the line that raised it, but the first where it says no more
+         * than the exception's line the card shows above them.
+         */
+        fun explanation(raised: ByTestReport.Raised): List<String> {
+            val lines = raised.explanation
+            val title = title(raised.type, raised.message)
+            val said = lines.firstOrNull()?.trim().let { it == title || it == raised.message?.lineSequence()?.firstOrNull() }
+            return (if (said) lines.drop(1) else lines).dropWhile { it.isBlank() }
+        }
 
         /** An exception's line: its type, and pytest's first line of its message. */
         fun title(type: String, message: String?): String = message?.lineSequence()?.firstOrNull()?.let { "$type: $it" } ?: type
@@ -195,8 +270,11 @@ internal class ByTestCardModel(
             val kind = kindOf(report, proxy)
             val line = { path: String, line: Int -> capture.runs?.line(path, line) ?: line }
             val frames = frames(report.frames, place, line)
-            val causes = report.causes.asReversed().map { Cause(it.relation, it.type, it.message, frames(it.frames, place, line)) }
-            val failing = frames.lastOrNull { it.deepest } ?: causes.firstOrNull()?.frames?.lastOrNull { it.deepest }
+            val causes = causes(report.causes, place, line)
+            val group = report.exception?.group?.let { members(it, place, line) }
+            val failing = frames.lastOrNull { it.deepest }
+                ?: causes.firstOrNull()?.frames?.lastOrNull { it.deepest }
+                ?: group?.members?.firstNotNullOfOrNull { member -> member.frames.lastOrNull { it.deepest } }
             val named = report.log.mapNotNull { it.file } + report.warnings.mapNotNull { it.file }
             val failedSubtests = if (kind.failed && report.frames.isEmpty() && report.exception == null) {
                 proxy.children.filter { it.isDefect && !it.isIgnored && ByTestKeys.isSubtest(it.locationUrl) }
@@ -220,8 +298,38 @@ internal class ByTestCardModel(
                 acceptable = accept?.target(capture) != null,
                 accepted = capture.accepted,
                 diff = proxy.diffViewerProviders.firstOrNull(),
+                group = group,
+                teardown = report.teardown?.let { teardown ->
+                    Teardown(
+                        raised = teardown.raised,
+                        explanation = explanation(teardown.raised),
+                        frames = frames(teardown.frames, place, line),
+                        causes = causes(teardown.causes, place, line),
+                        group = teardown.raised.group?.let { members(it, place, line) },
+                    )
+                },
             )
         }
+
+        /** [causes], the innermost first as `by` sends them, the nearest to the exception first, as the card shows them. */
+        @RequiresReadLock
+        private fun causes(causes: List<ByTestReport.Cause>, place: (String) -> VirtualFile?, line: (String, Int) -> Int): List<Cause> =
+            causes.asReversed().map { Cause(it.relation, it.type, it.message, frames(it.frames, place, line), it.group?.let { group -> members(group, place, line) }) }
+
+        @RequiresReadLock
+        private fun members(group: ByTestReport.Members, place: (String) -> VirtualFile?, line: (String, Int) -> Int): Members =
+            Members(
+                members = group.members.map { member ->
+                    Member(
+                        type = member.type,
+                        message = member.message,
+                        frames = frames(member.frames, place, line),
+                        causes = causes(member.causes, place, line),
+                        group = member.group?.let { members(it, place, line) },
+                    )
+                },
+                omitted = group.omitted,
+            )
 
         /** The lines around [frame]'s, [CONTEXT_LINES] on each side, as its file's text is now. */
         @RequiresReadLock

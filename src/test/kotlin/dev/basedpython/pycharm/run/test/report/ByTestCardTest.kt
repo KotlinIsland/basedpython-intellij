@@ -66,7 +66,7 @@ class ByTestCardTest {
         val square = card(tree, "test_square[3-10]")
         assertEquals(Kind.FAILED, square.kind)
         assertEquals(listOf("n=3", "sq=10"), square.chips)
-        assertEquals(ByTestReport.Comparison("==", "9", "10"), square.raised?.comparison)
+        assertEquals(ByTestReport.Comparison("==", "9", "10", ByTestReport.SourceRange("tests/test_report.py", 41, 41, 20, 22)), square.raised?.comparison)
         val failing = checkNotNull(square.failing)
         assertEquals(41, failing.line)
         assertEquals(run.testFile, failing.file)
@@ -148,12 +148,16 @@ class ByTestCardTest {
         val tree = run.run()
         val summary = ByTestSummaryModel.of(tree, run.reports)
         assertEquals(
-            mapOf(Kind.PASSED to 5, Kind.FAILED to 11, Kind.ERROR_SETUP to 1, Kind.ERROR_TEARDOWN to 1, Kind.SKIPPED to 1, Kind.XFAILED to 1, Kind.XPASSED to 1, Kind.XPASSED_STRICT to 1)
+            mapOf(Kind.PASSED to 6, Kind.FAILED to 17, Kind.ERROR_SETUP to 2, Kind.ERROR_TEARDOWN to 1, Kind.SKIPPED to 1, Kind.XFAILED to 1, Kind.XPASSED to 1, Kind.XPASSED_STRICT to 1)
                 .filterValues { it > 0 },
             summary.counts,
         )
-        assertEquals(mapOf(Kind.PASSED to 2, Kind.FAILED to 1), summary.subtests)
+        assertEquals(mapOf(Kind.PASSED to 3, Kind.FAILED to 1), summary.subtests)
         assertEquals(listOf("test_dict"), summary.failures.first { it.title.startsWith("AssertionError: assert {") }.tests.map { it.name })
+        // a group by its own line, whatever its members; a failure whose teardown failed too by its own
+        assertEquals(listOf("test_group_many"), summary.failures.single { it.title == "ExceptionGroup: outer (18 sub-exceptions)" }.tests.map { it.name })
+        assertEquals(listOf("test_call_and_teardown"), summary.failures.single { it.title == "ValueError: bad 40" }.tests.map { it.name })
+        assertEquals(listOf("test_setup_error", "test_setup_and_teardown"), summary.failures.single { it.title == "RuntimeError: db down" }.tests.map { it.name })
         assertEquals(listOf("test_output"), summary.warnings.single().tests.map { it.name })
         assertTrue(summary.header.any { it.startsWith("platform ") && "pytest-9.2.0" in it }, summary.header.toString())
         assertTrue(summary.slowest.isNotEmpty() && summary.slowest.size <= ByTestSummaryModel.SLOWEST)
@@ -173,7 +177,94 @@ class ByTestCardTest {
         panel.showOutput(false)
         PlatformTestUtil.waitWithEventsDispatching("the card should be drawn again", { panel.showsCard }, 10)
         select(tree) { panel.shownText?.startsWith("Test Results") == true }
-        assertTrue(panel.shownText!!.contains("11 failed"), panel.shownText)
+        assertTrue(panel.shownText!!.contains("17 failed"), panel.shownText)
+        // a group's members and a teardown's failure are drawn
+        select(tree.find("test_group_many")) { panel.shownText?.startsWith("Failed: test_group_many") == true }
+        assertTrue(panel.shownText!!.contains("Sub-exceptions (18)"), panel.shownText)
+        select(tree.find("test_call_and_group_teardown")) { panel.shownText?.startsWith("Failed: test_call_and_group_teardown") == true }
+        assertTrue(panel.shownText!!.contains("Teardown also failed"), panel.shownText)
+    }
+
+    @Test
+    fun `a group shows its frames and its members, each with its own, past a few folded`() = onEdt {
+        run.addProbe()
+        val tree = run.run()
+        val group = card(tree, "test_group")
+        // the line it was raised on, as any exception's
+        assertEquals(120, group.failing?.line)
+        assertEquals("    raise ExceptionGroup(\"many\", [ValueError(\"one\"), TypeError(\"two\")])", group.failing?.source)
+        assertEquals(listOf("ValueError: one", "TypeError: two"), checkNotNull(group.group).members.map { ByTestCardModel.title(it.type, it.message) })
+        // a member never raised has nothing to unfold
+        assertFalse(group.group!!.members[0].expandable)
+        val many = card(tree, "test_group_many")
+        val members = checkNotNull(many.group)
+        assertEquals(18, members.count)
+        assertEquals(168, many.failing?.line)
+        val inner = members.members[0]
+        assertEquals(listOf("inner_group"), inner.frames.map { it.function })
+        assertEquals(listOf("KeyError", "TypeError"), checkNotNull(inner.group).members.map { it.type })
+        val bad0 = members.members[1]
+        assertEquals(listOf("            helper(i)", "    raise ValueError(f\"bad {x}\")"), bad0.frames.map { it.source })
+        assertTrue(bad0.frames.last().raised && bad0.frames.last().deepest)
+        val text = many.text()
+        assertTrue(
+            text.contains(
+                "\nSub-exceptions (18)\n" +
+                    "    1. ExceptionGroup: inner (2 sub-exceptions)\n" +
+                    "      tests/test_report.py:140 in inner_group\n" +
+                    "        raise ExceptionGroup(\"inner\", [KeyError(\"k\"), TypeError(\"t\")])\n" +
+                    "      Sub-exceptions (2)\n" +
+                    "          1. KeyError: 'k'\n" +
+                    "          2. TypeError: t\n" +
+                    "    2. ValueError: bad 0\n" +
+                    "      tests/test_report.py:132 in gather\n",
+            ),
+            text,
+        )
+        assertTrue(text.contains("    15. ValueError: bad 13\n      tests/test_report.py:132 in gather\n        helper(i)\n      tests/test_report.py:12 in helper\n        raise ValueError(f\"bad {x}\")\n    and 3 more exceptions\n"), text)
+    }
+
+    @Test
+    fun `a group's causes and its members' are shown with them, and so is a group that is a cause`() = onEdt {
+        run.addProbe()
+        val tree = run.run()
+        val group = card(tree, "test_group_cause")
+        assertEquals(listOf("ValueError" to listOf(173, 12)), group.causes.map { it.type to it.frames.map { frame -> frame.line } })
+        val wrapped = checkNotNull(group.group).members[0]
+        assertEquals(listOf(ByTestReport.Relation.CAUSE to listOf(147, 12)), wrapped.causes.map { it.relation to it.frames.map { frame -> frame.line } })
+        assertTrue(group.text().contains("    1. RuntimeError: member wrapped\n      tests/test_report.py:150 in wrapped\n        raise RuntimeError(\"member wrapped\") from error\n      Caused by ValueError: bad 31\n        tests/test_report.py:147 in wrapped\n"), group.text())
+        val from = card(tree, "test_from_group")
+        assertEquals(182, from.failing?.line)
+        val cause = from.causes.single()
+        assertEquals(listOf("ValueError: v", "KeyError: 'k'"), checkNotNull(cause.group).members.map { ByTestCardModel.title(it.type, it.message) })
+        assertTrue(from.text().contains("Caused by ExceptionGroup: first (2 sub-exceptions)\n  tests/test_report.py:180 in test_from_group\n"), from.text())
+        // too deep for python to write its members: as any exception
+        val deep = card(tree, "test_group_deep")
+        assertNull(deep.group)
+        assertEquals(186, deep.failing?.line)
+    }
+
+    @Test
+    fun `a teardown that failed after the call or setup is shown after it`() = onEdt {
+        run.addProbe()
+        val tree = run.run()
+        val call = card(tree, "test_call_and_teardown")
+        assertEquals(Kind.FAILED, call.kind)
+        assertEquals("ValueError", call.raised?.type)
+        val teardown = checkNotNull(call.teardown)
+        assertEquals("OSError: cleanup failed", ByTestCardModel.title(teardown.raised.type, teardown.raised.message))
+        assertEquals(listOf("cleanup" to "    raise OSError(\"cleanup failed\")"), teardown.frames.map { it.function to it.source })
+        assertTrue(call.text().contains("\nTeardown also failed\nOSError: cleanup failed\n  tests/test_report.py:23 in cleanup\n"), call.text())
+        val setup = card(tree, "test_setup_and_teardown")
+        assertEquals(Kind.ERROR_SETUP, setup.kind)
+        assertEquals("OSError", setup.teardown?.raised?.type)
+        val group = checkNotNull(card(tree, "test_call_and_group_teardown").teardown)
+        assertEquals(listOf("OSError: disk", "OSError: net"), checkNotNull(group.group).members.map { ByTestCardModel.title(it.type, it.message) })
+        assertTrue(
+            card(tree, "test_call_and_group_teardown").text().contains("\nTeardown also failed\nExceptionGroup: cleanup failed (2 sub-exceptions)\n  tests/test_report.py:164 in group_cleanup\n"),
+        )
+        // a teardown that decided the test is its failure
+        assertNull(card(tree, "test_teardown_error").teardown)
     }
 
     @Test

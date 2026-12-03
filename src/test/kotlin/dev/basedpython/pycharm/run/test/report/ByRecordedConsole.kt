@@ -63,7 +63,7 @@ internal class ByRecordedConsole(
      */
     fun run(
         output: (String) -> String = recording::output,
-        last: String = "test_live",
+        last: String = "test_sub_log",
         edit: (String) -> String = { it },
         console: (SMTRunnerConsoleView) -> SMTRunnerConsoleView = { it },
     ): SMTestProxy.SMRootTestProxy {

@@ -19,12 +19,17 @@ class ByTestReportTest {
             .associate { it.attributes.getValue("nodeId").substringAfter("::") to checkNotNull(ByTestReport.parse(it.attributes.getValue("data"))) }
     }
 
+    private companion object {
+        val GATHER = ByTestReport.Frame("tests/test_report.py", 132, "gather", library = false, test = false, args = emptyMap(), locals = emptyMap())
+        val HELPER = ByTestReport.Frame("tests/test_report.py", 12, "helper", library = false, test = false, args = emptyMap(), locals = emptyMap())
+    }
+
     @Test
     fun `every finished test and subtest is reported`() {
-        // 22 tests, and the 3 subtests of one
-        assertEquals(25, reports.size)
+        // 30 tests, the 3 subtests of one and the subtest of another
+        assertEquals(34, reports.size)
         assertEquals(
-            mapOf(Outcome.FAILED to 12, Outcome.PASSED to 7, Outcome.ERROR to 2, Outcome.XPASSED to 2, Outcome.XFAILED to 1, Outcome.SKIPPED to 1),
+            mapOf(Outcome.FAILED to 18, Outcome.PASSED to 9, Outcome.ERROR to 3, Outcome.XPASSED to 2, Outcome.XFAILED to 1, Outcome.SKIPPED to 1),
             reports.values.groupingBy { it.outcome }.eachCount(),
         )
     }
@@ -36,7 +41,11 @@ class ByTestReportTest {
         assertEquals("call", square.phase)
         assertEquals(listOf(ByTestReport.Param(listOf("n", "sq"), "3-10", fixture = false)), square.params)
         assertEquals(mapOf("n" to "3", "sq" to "10"), square.paramReprs)
-        assertEquals(ByTestReport.Raised("AssertionError", "assert (3 * 3) == 10", listOf("assert (3 * 3) == 10"), ByTestReport.Comparison("==", "9", "10")), square.exception)
+        val range = ByTestReport.SourceRange("tests/test_report.py", 41, 41, 20, 22)
+        assertEquals(
+            ByTestReport.Raised("AssertionError", "assert (3 * 3) == 10", listOf("assert (3 * 3) == 10"), ByTestReport.Comparison("==", "9", "10", range)),
+            square.exception,
+        )
         val frame = square.frames.single()
         assertEquals(ByTestReport.Frame("tests/test_report.py", 41, "test_square", library = false, test = true, args = mapOf("n" to "3", "sq" to "10"), locals = emptyMap()), frame)
         // a passing case has no values
@@ -92,6 +101,69 @@ class ByTestReportTest {
         assertEquals(Outcome.ERROR to "setup", reports.getValue("test_setup_error").let { it.outcome to it.phase })
         assertEquals(Outcome.ERROR to "teardown", reports.getValue("test_teardown_error").let { it.outcome to it.phase })
         assertEquals(Outcome.SKIPPED to "setup", reports.getValue("test_skip").let { it.outcome to it.phase })
+    }
+
+    @Test
+    fun `a group has its own frames and its members, each with theirs, its causes and its own members`() {
+        val group = reports.getValue("test_group")
+        assertEquals(listOf(120), group.frames.map { it.line })
+        val members = checkNotNull(group.exception?.group)
+        assertEquals(listOf("ValueError" to "one", "TypeError" to "two"), members.members.map { it.type to it.message })
+        assertEquals(0, members.omitted)
+        assertNull(members.members[0].group)
+        val many = reports.getValue("test_group_many")
+        assertEquals(listOf(168), many.frames.map { it.line })
+        val outer = checkNotNull(many.exception?.group)
+        // python writes 15 of the 18 members, and says how many more
+        assertEquals(15 to 3, outer.members.size to outer.omitted)
+        val inner = outer.members[0]
+        assertEquals("ExceptionGroup" to "inner (2 sub-exceptions)", inner.type to inner.message)
+        assertEquals(listOf(140), inner.frames.map { it.line })
+        assertEquals(listOf("KeyError" to "'k'", "TypeError" to "t"), checkNotNull(inner.group).members.map { it.type to it.message })
+        assertEquals(ByTestReport.Member("ValueError", "bad 13", listOf(GATHER, HELPER), emptyList(), null), outer.members.last())
+    }
+
+    @Test
+    fun `a group's causes are its own, and a member's its own`() {
+        val group = reports.getValue("test_group_cause")
+        assertEquals(listOf(Triple("ValueError", "bad 30", Relation.CAUSE)), group.causes.map { Triple(it.type, it.message, it.relation) })
+        assertEquals(listOf(173, 12), group.causes.single().frames.map { it.line })
+        val wrapped = checkNotNull(group.exception?.group).members[0]
+        assertEquals("RuntimeError" to "member wrapped", wrapped.type to wrapped.message)
+        assertEquals(listOf(150), wrapped.frames.map { it.line })
+        assertEquals(listOf(Triple("ValueError", "bad 31", Relation.CAUSE)), wrapped.causes.map { Triple(it.type, it.message, it.relation) })
+        assertEquals(listOf(147, 12), wrapped.causes.single().frames.map { it.line })
+        // a group raised from: the cause is the group, with its members
+        val from = reports.getValue("test_from_group").causes.single()
+        assertEquals("ExceptionGroup" to listOf(180), from.type to from.frames.map { it.line })
+        assertEquals(listOf("ValueError", "KeyError"), checkNotNull(from.group).members.map { it.type })
+    }
+
+    @Test
+    fun `a group nested deeper than python writes has its frames and no members`() {
+        val deep = reports.getValue("test_group_deep")
+        assertEquals("ExceptionGroup", deep.exception?.type)
+        assertEquals(listOf(186), deep.frames.map { it.line })
+        assertNull(deep.exception?.group)
+    }
+
+    @Test
+    fun `a teardown that failed after the call or setup is the report's teardown`() {
+        val call = reports.getValue("test_call_and_teardown")
+        assertEquals(Outcome.FAILED to "call", call.outcome to call.phase)
+        assertEquals("ValueError" to listOf(190, 12), call.exception?.type to call.frames.map { it.line })
+        val teardown = checkNotNull(call.teardown)
+        assertEquals(ByTestReport.Raised("OSError", "cleanup failed", listOf("OSError: cleanup failed"), null), teardown.raised)
+        assertEquals(listOf(23), teardown.frames.map { it.line })
+        val setup = reports.getValue("test_setup_and_teardown")
+        assertEquals(Outcome.ERROR to "setup", setup.outcome to setup.phase)
+        assertEquals("RuntimeError", setup.exception?.type)
+        assertEquals("OSError", setup.teardown?.raised?.type)
+        val group = checkNotNull(reports.getValue("test_call_and_group_teardown").teardown)
+        assertEquals(listOf("OSError" to "disk", "OSError" to "net"), checkNotNull(group.raised.group).members.map { it.type to it.message })
+        assertEquals(listOf(164), group.frames.map { it.line })
+        // a teardown that decided the test is its exception, not a teardown of it
+        assertNull(reports.getValue("test_teardown_error").teardown)
     }
 
     @Test

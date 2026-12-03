@@ -19,7 +19,9 @@ import com.intellij.openapi.diagnostic.logger
  * @property paramReprs each parameter's value, of a test that failed or errored only
  * @property exception what the deciding phase raised, of a test that failed, errored or failed as expected
  * @property causes the exceptions chained to [exception], the innermost first
- * @property frames the frames of [exception] pytest's report shows, the deepest last
+ * @property frames the frames of [exception] pytest's report shows, the deepest last, of a group too
+ * @property teardown of a test whose call or setup failed and whose teardown then failed too: what the
+ *   teardown raised, which is not the test's failure, as the earlier phase's is
  * @property log each record pytest's logging captured of the test; a subtest's records are its output only
  * @property warnings each warning the test raised
  */
@@ -34,6 +36,7 @@ internal data class ByTestReport(
     val frames: List<Frame>,
     val log: List<LogRecord>,
     val warnings: List<Warning>,
+    val teardown: Teardown? = null,
 ) {
 
     enum class Outcome(val wire: String) {
@@ -56,8 +59,36 @@ internal data class ByTestReport(
     /**
      * An exception: its [type] as python names it, pytest's line of it after the type, [message], and the
      * lines pytest wrote under the line that raised it, [explanation], without their `E`.
+     *
+     * @property group of an exception group, its members as python's text of it writes them, null for
+     *   any other exception and for a group `by` could not tell the members of
      */
-    data class Raised(val type: String, val message: String?, val explanation: List<String>, val comparison: Comparison?)
+    data class Raised(
+        val type: String,
+        val message: String?,
+        val explanation: List<String>,
+        val comparison: Comparison?,
+        val group: Members? = null,
+    )
+
+    /**
+     * The members of an exception group python's text of it writes, [members], in its order, and how many
+     * it left out after them, [omitted], as it writes `and 2 more exceptions`.
+     */
+    data class Members(val members: List<Member>, val omitted: Int)
+
+    /**
+     * A member of an exception group: its [type], python's line of it after the type, [message], with its
+     * notes, the [frames] python's text writes of it, the exceptions chained to it, [causes], the
+     * innermost first, and, of a group, its own members, [group].
+     */
+    data class Member(val type: String, val message: String?, val frames: List<Frame>, val causes: List<Cause>, val group: Members?)
+
+    /**
+     * What a test's teardown raised after its call or setup had failed: its exception, [raised], its
+     * [frames] and the exceptions chained to it, [causes], each as a test's failure's are.
+     */
+    data class Teardown(val raised: Raised, val frames: List<Frame>, val causes: List<Cause>)
 
     /**
      * The two sides of a failed `==`, each one item a line where pytest wrote its full diff: two strings
@@ -75,8 +106,8 @@ internal data class ByTestReport(
      */
     data class SourceRange(val file: String, val line: Int, val endLine: Int, val start: Int, val end: Int)
 
-    /** An exception chained to the next one outward, by [relation]. */
-    data class Cause(val type: String, val message: String?, val relation: Relation?, val frames: List<Frame>)
+    /** An exception chained to the next one outward, by [relation]; of a group, its members, [group]. */
+    data class Cause(val type: String, val message: String?, val relation: Relation?, val frames: List<Frame>, val group: Members? = null)
 
     enum class Relation {
         /** The next exception's `__cause__`, raised `from` it. */
@@ -132,29 +163,8 @@ internal data class ByTestReport(
                 durationMs = json.get("durationMs")?.takeUnless { it.isJsonNull }?.asLong,
                 params = json.arrayOrNull("params")?.map { it.asJsonObject.param() },
                 paramReprs = json.objectOrNull("paramReprs").strings(),
-                exception = json.objectOrNull("exception")?.let { raised ->
-                    Raised(
-                        type = raised.string("type"),
-                        message = raised.stringOrNull("message"),
-                        explanation = raised.arrayOrNull("explanation")?.map { it.asString }.orEmpty(),
-                        comparison = raised.objectOrNull("comparison")?.let {
-                            Comparison(it.string("op"), it.string("left"), it.string("right"), it.objectOrNull("rightRange")?.sourceRange())
-                        },
-                    )
-                },
-                causes = json.arrayOrNull("causes")?.map { element ->
-                    val cause = element.asJsonObject
-                    Cause(
-                        type = cause.string("type"),
-                        message = cause.stringOrNull("message"),
-                        relation = when (cause.stringOrNull("relation")) {
-                            "cause" -> Relation.CAUSE
-                            "context" -> Relation.CONTEXT
-                            else -> null
-                        },
-                        frames = cause.frames(),
-                    )
-                }.orEmpty(),
+                exception = json.objectOrNull("exception")?.raised(),
+                causes = json.causes(),
                 frames = json.frames(),
                 log = sections?.arrayOrNull("log")?.map { element ->
                     val record = element.asJsonObject
@@ -170,6 +180,43 @@ internal data class ByTestReport(
                     val warning = element.asJsonObject
                     Warning(warning.string("category"), warning.string("message"), warning.stringOrNull("file"), warning.intOrNull("line"))
                 }.orEmpty(),
+                teardown = json.objectOrNull("teardown")?.let { Teardown(it.raised(), it.frames(), it.causes()) },
+            )
+        }
+
+        private fun JsonObject.raised() = Raised(
+            type = string("type"),
+            message = stringOrNull("message"),
+            explanation = arrayOrNull("explanation")?.map { it.asString }.orEmpty(),
+            comparison = objectOrNull("comparison")?.let {
+                Comparison(it.string("op"), it.string("left"), it.string("right"), it.objectOrNull("rightRange")?.sourceRange())
+            },
+            group = members(),
+        )
+
+        private fun JsonObject.causes(): List<Cause> = arrayOrNull("causes")?.map { element ->
+            val cause = element.asJsonObject
+            Cause(
+                type = cause.string("type"),
+                message = cause.stringOrNull("message"),
+                relation = when (cause.stringOrNull("relation")) {
+                    "cause" -> Relation.CAUSE
+                    "context" -> Relation.CONTEXT
+                    else -> null
+                },
+                frames = cause.frames(),
+                group = cause.members(),
+            )
+        }.orEmpty()
+
+        /** The members of the group this is, where `by` sent them. */
+        private fun JsonObject.members(): Members? = arrayOrNull("members")?.let { members ->
+            Members(
+                members = members.map { element ->
+                    val member = element.asJsonObject
+                    Member(member.string("type"), member.stringOrNull("message"), member.frames(), member.causes(), member.members())
+                },
+                omitted = intOrNull("omittedMembers") ?: 0,
             )
         }
 

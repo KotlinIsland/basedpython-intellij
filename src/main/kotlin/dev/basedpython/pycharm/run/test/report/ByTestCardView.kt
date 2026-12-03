@@ -42,7 +42,9 @@ import com.intellij.ui.RoundedLineBorder
 import com.intellij.ui.components.JBLabel
 import com.intellij.ui.components.JBTextArea
 import com.intellij.ui.dsl.builder.AlignX
+import com.intellij.ui.dsl.builder.BottomGap
 import com.intellij.ui.dsl.builder.Panel
+import com.intellij.ui.dsl.builder.TopGap
 import com.intellij.ui.dsl.builder.panel
 import com.intellij.util.concurrency.annotations.RequiresEdt
 import com.intellij.util.ui.JBFont
@@ -52,6 +54,7 @@ import com.intellij.util.ui.UIUtil
 import dev.basedpython.pycharm.run.test.report.ByTestCardModel.Captured
 import dev.basedpython.pycharm.run.test.report.ByTestCardModel.Frame
 import dev.basedpython.pycharm.run.test.report.ByTestCardModel.Kind
+import dev.basedpython.pycharm.run.test.report.ByTestCardModel.Members
 import dev.basedpython.pycharm.util.BasedPythonBundle
 import java.awt.BorderLayout
 import java.awt.Color
@@ -127,6 +130,9 @@ internal class ByTestCardView(
                 }
             }
         }
+        model.group?.let { exceptions ->
+            group(BasedPythonBundle.message("card.group", exceptions.count)) { members(exceptions) }
+        }
         if (model.failedSubtests.isNotEmpty()) {
             group(BasedPythonBundle.message("card.failedSubtests")) {
                 for (subtest in model.failedSubtests) {
@@ -141,14 +147,21 @@ internal class ByTestCardView(
         if (model.frames.isNotEmpty() || model.causes.isNotEmpty()) {
             group(BasedPythonBundle.message("card.where")) {
                 frames(model.frames)
-                for (cause in model.causes) {
-                    row {
-                        label(ByTestCardModel.relation(cause.relation, ByTestCardModel.title(cause.type, cause.message))).applyToComponent {
-                            font = JBFont.label().asBold()
-                        }
-                    }.topGap(com.intellij.ui.dsl.builder.TopGap.SMALL)
-                    frames(cause.frames)
+                causes(model.causes)
+            }
+        }
+        model.teardown?.let { teardown ->
+            group(BasedPythonBundle.message("card.teardown")) {
+                row {
+                    label(ByTestCardModel.title(teardown.raised.type, teardown.raised.message)).applyToComponent {
+                        font = JBFont.label().asBold()
+                        foreground = NamedColorUtil.getErrorForeground()
+                    }
                 }
+                if (teardown.explanation.any { it.isNotBlank() }) row { cell(textArea(teardown.explanation.joinToString("\n").trimEnd())).align(AlignX.FILL) }
+                frames(teardown.frames)
+                teardown.group?.let { subExceptions(it) }
+                causes(teardown.causes)
             }
         }
         if (model.captured.isNotEmpty()) {
@@ -246,6 +259,54 @@ internal class ByTestCardView(
             collapsibleGroup(BasedPythonBundle.message("card.summary.session", first)) {
                 row { cell(textArea(model.header.joinToString("\n"))).align(AlignX.FILL) }
             }
+        }
+    }
+
+    /** Each of [causes] under its relation to the exception before it, with its frames, and of a group its members. */
+    private fun Panel.causes(causes: List<ByTestCardModel.Cause>) {
+        for (cause in causes) {
+            row {
+                label(ByTestCardModel.relation(cause.relation, ByTestCardModel.title(cause.type, cause.message))).applyToComponent {
+                    font = JBFont.label().asBold()
+                }
+            }.topGap(TopGap.SMALL)
+            frames(cause.frames)
+            cause.group?.let { subExceptions(it) }
+        }
+    }
+
+    /** [group]'s members under a heading of their own, below the frames of the group they are of. */
+    private fun Panel.subExceptions(group: Members) {
+        row { label(BasedPythonBundle.message("card.group", group.count)).applyToComponent { foreground = UIUtil.getContextHelpForeground() } }
+        indent { members(group) }
+    }
+
+    /**
+     * Each member of [group], numbered, its frames, chained exceptions and own members folded under its
+     * line, the first [EXPANDED_MEMBERS] unfolded, so a group of many is a list of lines; and how many
+     * more python left out.
+     */
+    private fun Panel.members(group: Members) {
+        group.members.forEachIndexed { index, member ->
+            val title = BasedPythonBundle.message("card.member", index + 1, ByTestCardModel.title(member.type, member.message))
+            if (!member.expandable) {
+                row { label(title) }
+                return@forEachIndexed
+            }
+            collapsibleGroup(title) {
+                if (member.more.isNotEmpty()) row { cell(textArea(member.more.joinToString("\n"))).align(AlignX.FILL) }
+                frames(member.frames)
+                member.group?.let { members(it) }
+                causes(member.causes)
+            }.apply {
+                expanded = index < EXPANDED_MEMBERS
+                // a line each, as close as the rows around them
+                topGap(TopGap.NONE)
+                bottomGap(BottomGap.NONE)
+            }
+        }
+        if (group.omitted > 0) {
+            row { label(BasedPythonBundle.message("card.group.more", group.omitted)).applyToComponent { foreground = UIUtil.getContextHelpForeground() } }
         }
     }
 
@@ -452,6 +513,9 @@ internal class ByTestCardView(
         private const val CHIP_ARC = 10
         private const val CHIP_PADDING = 5
         private const val LINKED_TESTS = 8
+
+        /** How many members of a group are drawn unfolded: the rest are a line each. */
+        private const val EXPANDED_MEMBERS = 3
 
         fun iconOf(kind: Kind): Icon = when (kind) {
             Kind.PASSED -> AllIcons.RunConfigurations.TestPassed

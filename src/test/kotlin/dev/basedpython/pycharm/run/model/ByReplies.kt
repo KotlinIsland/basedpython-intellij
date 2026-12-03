@@ -96,9 +96,13 @@ internal object ByReplies {
      * multi-line strings and of a parametrized `n * n == sq`, an exception raised in a helper, one in the
      * standard library, one raised `from` another and one while another was handled, an `ExceptionGroup`,
      * output, logging and a warning, a setup and a teardown error, an xfail, an xpass and a strict one, a
-     * skip, pytest's `subtests`, a parametrized fixture and a parametrize with `ids=` — run as
+     * skip, pytest's `subtests`, a parametrized fixture and a parametrize with `ids=`, and, from `by`
+     * eb5c0c1b8, exception groups with their members (one of 18 members, one of them a group, of which
+     * python writes 15; one raised from a cause, with a member raised from one; one that is a cause; one
+     * nested deeper than python writes), a failed call and a failed setup each followed by a failed
+     * teardown, one of a group, and a test that logs before, in and after a subtest — run as
      * [pytestTeamcity]'s is, recorded in `by-replies/pytest-report.json`, the interpreter's own directory
-     * written `/python`; and as its run `liveLog`, two of its tests again with `-o log_cli=true`.
+     * written `/python`; and as its run `liveLog`, three of its tests again with `-o log_cli=true`.
      */
     fun pytestReport(): TeamcityRun = teamcityRun("pytest-report.json")
 

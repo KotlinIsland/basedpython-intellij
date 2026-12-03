@@ -46,7 +46,7 @@ class ByReportedRunTest {
         val tree = run.run()
         val file = tree.children.single()
         val tests = tree.allTests.filterIsInstance<SMTestProxy>().filter { it !== tree && it !== file }
-        assertEquals(25, tests.size)
+        assertEquals(34, tests.size)
         for (test in tests) assertNotNull(run.reports.of(test)?.report, test.name)
         assertEquals(ByTestReport.Outcome.FAILED, run.reports.of(tree.find("[item] (i=1)"))?.report?.outcome)
         assertFalse(tree.printed().contains("byTestReport"), tree.printed())
@@ -77,11 +77,36 @@ class ByReportedRunTest {
     @Test
     fun `the live log is a section of a record a message`() = onEdt {
         run.addProbe()
-        val tree = run.run(output = { run.recording.output("liveLog", it) }, last = "test_sub")
+        val tree = run.run(output = { run.recording.output("liveLog", it) })
         val live = checkNotNull(run.reports.of(tree.find("test_live")))
         assertEquals("", live.stderr)
         assertEquals(listOf(Section.LIVE_LOG, Section.LIVE_LOG), live.sections.map { it.key })
         assertEquals("WARNING  app:test_report.py:125 live two\n", live.sections[1].text)
+    }
+
+    /**
+     * A record the test logs after a subtest is still of its call, where `by` before eb5c0c1b8 sent it
+     * under pytest's `live log logreport`, of no phase; a subtest's records are the test's live log, and
+     * the subtest's own captured log too.
+     */
+    @Test
+    fun `the live log after a subtest is still the test's call`() = onEdt {
+        run.addProbe()
+        val tree = run.run(output = { run.recording.output("liveLog", it) })
+        val test = checkNotNull(run.reports.of(tree.find("test_sub_log")))
+        assertEquals(
+            listOf(
+                Triple(Section.LIVE_LOG, "call", "----- live log call -----\nWARNING  app:test_report.py:202 before\n"),
+                Triple(Section.LIVE_LOG, "call", "WARNING  app:test_report.py:204 inside\n"),
+                Triple(Section.LIVE_LOG, "call", "WARNING  app:test_report.py:205 after\n"),
+            ),
+            test.sections.map { Triple(it.key, it.phase, it.text) },
+        )
+        assertEquals(listOf("before", "inside", "after"), test.report?.log?.map { it.message })
+        val subtest = checkNotNull(run.reports.of(tree.find("[one]")))
+        assertEquals(listOf(Section.LOG to "----- Captured log call -----\nWARNING  app:test_report.py:204 inside\n"), subtest.sections.map { it.key to it.text })
+        assertEquals(emptyList<ByTestReport.LogRecord>(), subtest.report?.log)
+        assertFalse(tree.printed().contains("logreport"), tree.printed())
     }
 
     @Test
@@ -108,13 +133,21 @@ class ByReportedRunTest {
         assertEquals(107, record("test_sub").failedLine)
         assertEquals("[item] (i=1): assert 1 != 1", record("test_sub").errorMessage)
         assertEquals(111, record("test_db[postgres]").failedLine)
+        // a group, at the line it was raised on
+        assertEquals(120, record("test_group").failedLine)
+        assertEquals(168, record("test_group_many").failedLine)
+        // a failed call whose teardown failed too: the call's
+        assertEquals(190, record("test_call_and_teardown").failedLine)
+        assertEquals("ValueError: bad 40", record("test_call_and_teardown").errorMessage)
+        assertEquals("tests/test_report.py:12", top("test_call_and_teardown"))
+        assertEquals("tests/test_report.py:17", top("test_setup_and_teardown"))
     }
 
     /** pytest's text of each failure is not read: without it, each test is kept as it is with it. */
     @Test
     fun `no traceback is read where the report has the frames`() = onEdt {
         run.addProbe()
-        run.run(edit = { it.replace(DETAILS, "") })
+        run.run(edit = ::withoutDetails)
         val record = checkNotNull(TestStateStorage.getInstance(project).getState(ByTestKeys.of(project, run.testFile, "test_helper")))
         assertEquals(45, record.failedLine)
         assertEquals("tests/test_report.py:12", record.topStacktraceLine?.substringAfterLast("/src/"))
@@ -132,7 +165,18 @@ class ByReportedRunTest {
     }
 
     private companion object {
-        /** A `testFailed`'s `details`, pytest's text of the failure. */
-        val DETAILS = Regex(""" details='(?:[^'|]|\|.)*'""")
+        /** What starts a `testFailed`'s `details`, pytest's text of the failure. */
+        const val DETAILS = " details='"
+
+        /**
+         * [line] without its [DETAILS], read to the quote that ends them, past each `|` escape: not by a
+         * regex, whose repeated group overflows the stack on a group's text.
+         */
+        fun withoutDetails(line: String): String {
+            val start = line.indexOf(DETAILS).takeIf { it >= 0 } ?: return line
+            var at = start + DETAILS.length
+            while (line[at] != '\'') at += if (line[at] == '|') 2 else 1
+            return line.removeRange(start, at + 1)
+        }
     }
 }
