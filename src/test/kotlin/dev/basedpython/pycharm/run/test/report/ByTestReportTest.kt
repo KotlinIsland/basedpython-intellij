@@ -41,12 +41,78 @@ class ByTestReportTest {
 
     @Test
     fun `every finished test and subtest is reported`() {
-        // 34 tests, the 3 subtests of one and the subtest of another
-        assertEquals(38, reports.size)
+        // 40 tests, the 3 subtests of one, the subtest of another and the 4 of a third
+        assertEquals(48, reports.size)
         assertEquals(
-            mapOf(Outcome.FAILED to 22, Outcome.PASSED to 9, Outcome.ERROR to 3, Outcome.XPASSED to 2, Outcome.XFAILED to 1, Outcome.SKIPPED to 1),
+            mapOf(Outcome.FAILED to 24, Outcome.PASSED to 12, Outcome.ERROR to 3, Outcome.XPASSED to 2, Outcome.XFAILED to 3, Outcome.SKIPPED to 4),
             reports.values.groupingBy { it.outcome }.eachCount(),
         )
+    }
+
+    /**
+     * The reason pytest holds of a skip, an xfail and an xpass, strict or not, without pytest's `Skipped: `
+     * and `[NOTRUN] `, and where a skip came from: the line that called `pytest.skip()`, and a mark's or a
+     * fixture's at the test's first line, its first decorator, as pytest puts it.
+     */
+    @Test
+    fun `a skip, an xfail and an xpass have their reason, and a skip where it came from`() {
+        fun place(line: Int) = ByTestReport.Place("tests/test_report.py", line)
+        val expected = mapOf(
+            "test_skip" to ("not here" to place(97)),
+            "test_skip_call" to ("not today" to place(235)),
+            "test_skipif" to ("python 3 has it" to place(238)),
+            "test_skip_fixture" to ("no database here" to place(248)),
+            "test_xfail" to ("known bug" to null),
+            "test_xfail_not_run" to ("hangs" to null),
+            "test_xfail_call" to ("not ready" to null),
+            "test_xpass" to ("flaky" to null),
+            "test_strict" to ("fixed" to null),
+        )
+        assertEquals(expected, expected.keys.associateWith { reports.getValue(it).let { report -> report.reason to report.skippedAt } })
+        // xfail(run=False) says it was not run in its exception's message alone
+        assertEquals("_pytest.outcomes.XFailed" to "[NOTRUN] hangs", reports.getValue("test_xfail_not_run").exception?.let { it.type to it.message })
+        // nor have a pass or a failure any
+        for (test in listOf("test_output", "test_dict")) assertEquals(null to null, reports.getValue(test).let { it.reason to it.skippedAt }, test)
+    }
+
+    /** What each subtest was given, as its heading writes it, as `by` read it: its keywords left out where they read more than one way. */
+    @Test
+    fun `a subtest has what it was given`() {
+        assertEquals(ByTestReport.Subtest("item", mapOf("i" to "1")), reports.getValue("test_sub[sub]2").subtest)
+        assertEquals(ByTestReport.Subtest("one", emptyMap()), reports.getValue("test_sub_log[sub]1").subtest)
+        assertEquals(
+            listOf(
+                ByTestReport.Subtest("alone", emptyMap()),
+                ByTestReport.Subtest(null, mapOf("i" to "1", "word" to "'a'")),
+                ByTestReport.Subtest("both", mapOf("n" to "3")),
+                // (a='x, b=1', b=2) reads as a='x too
+                ByTestReport.Subtest(null, null),
+            ),
+            (1..4).map { reports.getValue("test_sub_kinds[sub]$it").subtest },
+        )
+        assertEquals(listOf("i", "word"), reports.getValue("test_sub_kinds[sub]2").subtest?.params?.keys?.toList())
+        // a test is none
+        assertNull(reports.getValue("test_sub_kinds").subtest)
+    }
+
+    /** The session as `by` sent it, under pytest-xdist by the pytest that started the workers, with each plugin pytest's header names. */
+    @Test
+    fun `the session is read as by sent it`() {
+        fun session(output: String) = output.lineSequence().mapNotNull { ServiceMessage.parse(it) }
+            .single { it.messageName == ByTestSession.MESSAGE }.let { checkNotNull(ByTestSession.parse(it.attributes.getValue("data"))) }
+        val recording = ByReplies.pytestReport()
+        val xdist = session(recording.output("xdist", "/p"))
+        assertEquals(
+            listOf("by-pytest 0", "pytest-xdist 3.8.0", "pytest-timeout 2.4.0", "pytest-mock 3.17.0", "pytest-rerunfailures 16.7"),
+            xdist.plugins.map { "${it.name} ${it.version}" },
+        )
+        assertEquals(listOf("pytest-xdist", "pytest-timeout", "pytest-mock", "pytest-rerunfailures"), xdist.shownPlugins.map { it.name })
+        assertTrue(xdist.xdist)
+        assertEquals(listOf("-v", "-n", "2", "tests/test_report.py::test_skip_call", "tests/test_report.py::test_sub_kinds"), xdist.args)
+        val plain = session(recording.output("/p"))
+        assertFalse(plain.xdist)
+        assertEquals("/p/pyproject.toml" to "/p", plain.configfile to plain.rootdir)
+        assertNull(ByTestSession.parse("""{"python": {}}"""))
     }
 
     @Test

@@ -138,6 +138,17 @@ internal class ByFramePlaces(
         return file?.takeIf { it.extension.equals(path.substringAfterLast('/').substringAfterLast('.', ""), ignoreCase = true) }
     }
 
+    /**
+     * The directory the absolute [path] a run wrote names, as the project spells it, on disk or as a content
+     * root or under one ([ByTestKeys.directoryAt]); null for a relative one, or where there is none.
+     */
+    fun directory(path: String): VirtualFile? {
+        val reported = path.replace('\\', '/')
+        if (!ByTestKeys.isAbsolute(reported)) return null
+        val here = if (fromTarget == null) reported else fromTarget(path)?.invariantSeparatorsPathString ?: return null
+        return ByTestKeys.directoryAt(project, ByProjectSpelling.of(project, here))?.takeIf { it.isValid }
+    }
+
     /** The file at the absolute [path], as the project spells it, on disk or under a content root ([ByTestKeys.fileAt]). */
     private fun at(path: String): VirtualFile? = ByTestKeys.fileAt(project, ByProjectSpelling.of(project, path))
 

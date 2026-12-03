@@ -102,9 +102,14 @@ internal object ByReplies {
      * nested deeper than python writes), a failed call and a failed setup each followed by a failed
      * teardown, one of a group, and a test that logs before, in and after a subtest, and, from `by`
      * 0d7749c5a, explanations pytest cuts: of a long `==`, of a long `not in`, of `a == b or c == d`,
-     * which keeps pytest's own lines, and of a teardown's `==` after the call failed — run as
-     * [pytestTeamcity]'s is, recorded in `by-replies/pytest-report.json`, the interpreter's own directory
-     * written `/python`; and as its run `liveLog`, three of its tests again with `-o log_cli=true`.
+     * which keeps pytest's own lines, and of a teardown's `==` after the call failed, and, from `by`
+     * af91774d5, the session (`bySession`), the `reason` and `skippedAt` of a skip in the test, of `skipif`
+     * and of a skip in a fixture, of an `xfail(run=False)` and of `pytest.xfail()`, and what subtests were
+     * given (`subtest`): a message alone, keywords alone, both, and keywords that read more than one way —
+     * run as [pytestTeamcity]'s is, recorded in `by-replies/pytest-report.json`, the interpreter's own
+     * directory written `/python`; as its run `liveLog`, three of its tests again with `-o log_cli=true`;
+     * and as its run `xdist`, two of its tests again with `-n 2`, pytest-xdist 3.8.0, pytest-timeout 2.4.0,
+     * pytest-mock 3.17.0 and pytest-rerunfailures 16.7 installed.
      */
     fun pytestReport(): TeamcityRun = teamcityRun("pytest-report.json")
 

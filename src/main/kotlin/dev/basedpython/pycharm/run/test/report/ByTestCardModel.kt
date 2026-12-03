@@ -17,10 +17,13 @@ import dev.basedpython.pycharm.util.BasedPythonBundle
 internal class ByTestCardModel(
     val name: String,
     val kind: Kind,
-    /** The test's parameters, one chip each: `n=3`, or the piece's id where `by` sent no value. */
+    /**
+     * The test's parameters, one chip each: `n=3`, or the piece's id where `by` sent no value; of a subtest,
+     * its message and each keyword it was given, `item`, `i=1`.
+     */
     val chips: List<String>,
     val durationMs: Long?,
-    /** Why it was skipped, failed as expected, or passed where `xfail` expected it to fail, as `by` said it. */
+    /** Why it was skipped, failed as expected, or passed where `xfail` expected it to fail: the reason `by` sent. */
     val said: String?,
     val raised: ByTestReport.Raised?,
     /** The line the code frame shows: the deepest frame in the project's own code. */
@@ -48,6 +51,8 @@ internal class ByTestCardModel(
     val group: Members? = null,
     /** What its teardown raised after its call or setup had failed. */
     val teardown: Teardown? = null,
+    /** Of a skipped test, where pytest says the skip came from, as a frame. */
+    val skippedAt: Frame? = null,
 ) {
 
     /** The lines of a file from its 0-based line [first], as its text was when the card was read. */
@@ -159,6 +164,10 @@ internal class ByTestCardModel(
         durationMs?.let { append(" · ").append(BasedPythonBundle.message("card.duration", it)) }
         append('\n')
         said?.let { append(it).append('\n') }
+        skippedAt?.let { at ->
+            append('\n').append(BasedPythonBundle.message("card.skippedAt")).append('\n')
+            frames(listOf(at), "")
+        }
         raised?.let { raised ->
             append('\n').append(title(raised.type, raised.message)).append('\n')
             explanation.forEach { append("    ").append(it).append('\n') }
@@ -324,7 +333,7 @@ internal class ByTestCardModel(
                 kind = kind,
                 chips = chips(report),
                 durationMs = report.durationMs ?: proxy.duration,
-                said = said(kind, capture, proxy),
+                said = said(kind, report),
                 raised = report.exception,
                 failing = failing,
                 frames = frames,
@@ -347,6 +356,10 @@ internal class ByTestCardModel(
                         causes = causes(teardown.causes, place, line),
                         group = teardown.raised.group?.let { members(it, place, line) },
                     )
+                },
+                skippedAt = report.skippedAt?.let { at ->
+                    frames(listOf(ByTestReport.Frame(at.file, at.line, null, library = false, test = false, args = emptyMap(), locals = emptyMap())), place, line)
+                        .single().copy(deepest = false, raised = false)
                 },
             )
         }
@@ -403,15 +416,24 @@ internal class ByTestCardModel(
             }
         }
 
-        private fun chips(report: ByTestReport): List<String> = report.params.orEmpty().flatMap { param ->
-            val values = param.names.map { name -> report.paramReprs[name]?.let { "$name=$it" } }
-            if (values.all { it != null }) values.filterNotNull() else listOf(param.id)
+        /**
+         * A chip for each parameter of [report]'s test; of a subtest, first its message and each keyword it
+         * was given as its heading writes it, as `by` read them off it, then its test's: its message alone
+         * where `by` could not read the keywords one way, which is not guessed at here.
+         */
+        private fun chips(report: ByTestReport): List<String> {
+            val given = report.subtest?.let { subtest -> listOfNotNull(subtest.msg) + subtest.params.orEmpty().map { (name, text) -> "$name=$text" } }
+            return given.orEmpty() + report.params.orEmpty().flatMap { param ->
+                val values = param.names.map { name -> report.paramReprs[name]?.let { "$name=$it" } }
+                if (values.all { it != null }) values.filterNotNull() else listOf(param.id)
+            }
         }
 
-        private fun said(kind: Kind, capture: ByTestCapture, proxy: SMTestProxy): String? = when (kind) {
-            Kind.XPASSED -> capture.said?.let { BasedPythonBundle.message("card.xpassed.reason", it) } ?: BasedPythonBundle.message("card.xpassed")
-            Kind.XPASSED_STRICT -> proxy.errorMessage
-            Kind.XFAILED, Kind.SKIPPED -> capture.said
+        /** What the card says of a skip, an xfail or an xpass: the reason `by` sent, which pytest holds of it. */
+        private fun said(kind: Kind, report: ByTestReport): String? = when (kind) {
+            Kind.XPASSED, Kind.XPASSED_STRICT ->
+                report.reason?.let { BasedPythonBundle.message("card.xpassed.reason", it) } ?: BasedPythonBundle.message("card.xpassed")
+            Kind.XFAILED, Kind.SKIPPED -> report.reason
             else -> null
         }
 

@@ -361,6 +361,8 @@ class ByTestConfiguration(project: Project, factory: ConfigurationFactory, name:
 
             override fun file(path: String): VirtualFile? = places.file(path, fromProject = true)
 
+            override fun directory(path: String): VirtualFile? = places.directory(path)
+
             override fun getTestStackTraceParser(url: String, proxy: SMTestProxy, project: Project): TestStackTraceParser =
                 stackTraces.parser(url, proxy, project)
 

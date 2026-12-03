@@ -86,12 +86,18 @@ internal object ByTestKeys {
     fun file(project: Project, key: Key): VirtualFile? = fileAt(project, key.path)
 
     /** The file at [keyPath], a path as [pathOf] writes it, or null when there is none there; see [file]. */
-    fun fileAt(project: Project, keyPath: String): VirtualFile? {
+    fun fileAt(project: Project, keyPath: String): VirtualFile? = at(project, keyPath, directory = false)
+
+    /** The directory at [keyPath], a path as [pathOf] writes it, or null when there is none there; see [fileAt]. */
+    fun directoryAt(project: Project, keyPath: String): VirtualFile? = at(project, keyPath, directory = true)
+
+    private fun at(project: Project, keyPath: String, directory: Boolean): VirtualFile? {
         val path = if (isAbsolute(keyPath)) keyPath else project.basePath?.let { "$it/$keyPath" } ?: return null
-        LocalFileSystem.getInstance().findFileByPath(path)?.takeIf { !it.isDirectory }?.let { return it }
+        LocalFileSystem.getInstance().findFileByPath(path)?.takeIf { it.isDirectory == directory }?.let { return it }
         for (root in ProjectRootManager.getInstance(project).contentRoots) {
+            if (directory && root.path.trimEnd('/') == path.trimEnd('/')) return root
             val relative = path.removePrefix(root.path.trimEnd('/') + "/").takeIf { it != path } ?: continue
-            root.findFileByRelativePath(relative)?.takeIf { !it.isDirectory }?.let { return it }
+            root.findFileByRelativePath(relative)?.takeIf { it.isDirectory == directory }?.let { return it }
         }
         return null
     }

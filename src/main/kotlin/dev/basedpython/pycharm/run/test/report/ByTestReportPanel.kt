@@ -52,6 +52,8 @@ import javax.swing.SwingConstants
  * location, as the results tree's menu has them, and Jump to Source, then Copy as Text and the switch to
  * the console. A card is drawn again as the test it is of, or a test in the suite it sums up, finishes.
  *
+ * @param place the file of the project a path of `by`'s report names
+ * @param directory the directory of the project an absolute path of `by`'s report names, as the session's rootdir
  * @param console the console's part of the results, its text and its toolbar, which this takes the place of
  * @param select selects a test in the results tree
  */
@@ -60,6 +62,7 @@ internal class ByTestReportPanel(
     private val properties: TestConsoleProperties,
     private val reports: ByTestRunReports,
     private val place: (String) -> VirtualFile?,
+    private val directory: (String) -> VirtualFile?,
     console: JComponent,
     private val select: (SMTestProxy) -> Unit,
 ) : JPanel(BorderLayout()), UiDataProvider, Disposable {
@@ -147,7 +150,7 @@ internal class ByTestReportPanel(
         ReadAction.nonBlocking<Any?> {
             when {
                 capture != null -> ByTestCardModel.of(proxy, capture, ByAcceptActual.getInstance(project), place)
-                proxy.isSuite || proxy.parent == null -> ByTestSummaryModel.of(proxy, reports, place)
+                proxy.isSuite || proxy.parent == null -> ByTestSummaryModel.of(proxy, reports, place, directory)
                 else -> null
             }
         }

@@ -84,9 +84,16 @@ internal class ByTestRunReports(private val place: ((String) -> VirtualFile?)? =
     /** Whether any test of the run has a report: whether `by`'s reporter speaks for it, and the card can be drawn. */
     val reported: Boolean get() = byNodeId.values.any { it.report != null }
 
+    /** The session, as `by`'s `bySession` told of it, which the root's summary shows; null until it does, and where it never does. */
+    @Volatile
+    var session: ByTestSession? = null
+
     private val headerText = StringBuffer()
 
-    /** What pytest wrote before its first test: its header, which names the interpreter, pytest, its plugins and the rootdir. */
+    /**
+     * What pytest wrote before its first test: its header, which names the interpreter, pytest, its plugins
+     * and the rootdir; what the root's summary shows of a session `by` sent no [session] of.
+     */
     val header: String get() = headerText.toString()
 
     fun header(text: String) {
@@ -113,6 +120,7 @@ internal class ByTestRunReports(private val place: ((String) -> VirtualFile?)? =
         byNodeId.values.forEach { it.expected?.dispose() }
         byNodeId.clear()
         byProxy.clear()
+        session = null
         headerText.setLength(0)
     }
 }
@@ -147,13 +155,6 @@ internal class ByTestCapture(val runs: ByTestRunReports? = null) {
     /** pytest's report of the failure, as the test's `testFailed` gave it as `details`. */
     @Volatile
     var details: String? = null
-
-    /**
-     * What the test's `testIgnored` said of it, why it was skipped or failed as expected, or its
-     * `testFinished`, why `xfail` expected it to fail where it passed.
-     */
-    @Volatile
-    var said: String? = null
 
     private val out = StringBuffer()
     private val err = StringBuffer()

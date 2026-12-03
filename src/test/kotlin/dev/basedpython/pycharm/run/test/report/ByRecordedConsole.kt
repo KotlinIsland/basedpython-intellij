@@ -27,7 +27,9 @@ import java.awt.Component
 import java.io.IOException
 import java.nio.charset.Charset
 import java.nio.file.Files
+import com.intellij.ui.components.ActionLink
 import javax.swing.JEditorPane
+import javax.swing.JLabel
 import javax.swing.text.JTextComponent
 
 /**
@@ -145,7 +147,7 @@ internal class ByRecordedConsole(
         const val TEST_FILE = "tests/test_report.py"
 
         /** The last test of the report's probe, whose result the platform keeps last. */
-        const val LAST_TEST = "test_call_and_cut_teardown"
+        const val LAST_TEST = "test_sub_kinds"
 
         /** How many polls a selection is given to be drawn before it is made again. */
         private const val RESELECT_EVERY = 50
@@ -159,6 +161,21 @@ internal class ByRecordedConsole(
                 .filter { text -> generateSequence<Component>(text) { it.parent }.takeWhile { it !== this }.all { it.isVisible } }
                 .map { text -> text.document.getText(0, text.document.length).let { if (text is JEditorPane) it.trim() else it } }
                 .toList()
+
+        /** Each component of the card drawn now of [type] that shows, but not of the console it hides. */
+        private fun <T : Component> ByTestReportPanel.drawn(type: Class<T>): List<T> =
+            UIUtil.uiTraverser(this).traverse().filter(type)
+                .filter { component -> generateSequence<Component>(component) { it.parent }.takeWhile { it !== this }.all { it.isVisible } }
+                .toList()
+
+        /** The text of each label of the card drawn now: a chip's, a title's, a value's. */
+        fun ByTestReportPanel.drawnLabels(): List<String> = drawn(JLabel::class.java).mapNotNull { it.text }
+
+        /** The label of the card drawn now that says [text]. */
+        fun ByTestReportPanel.drawnLabel(text: String): JLabel = drawn(JLabel::class.java).single { it.text == text }
+
+        /** The text of each link of the card drawn now. */
+        fun ByTestReportPanel.drawnLinks(): List<String> = drawn(ActionLink::class.java).map { it.text }
 
         fun SMTestProxy.find(name: String): SMTestProxy = allTests.filterIsInstance<SMTestProxy>().single { it.name == name }
 

@@ -24,6 +24,11 @@ import com.intellij.openapi.diagnostic.logger
  *   teardown raised, which is not the test's failure, as the earlier phase's is
  * @property log each record pytest's logging captured of the test; a subtest's records are its output only
  * @property warnings each warning the test raised
+ * @property reason of a test skipped, failing as expected, or passing where `xfail` expected it to fail: the
+ *   reason pytest holds of it, without what pytest writes before what it was given (`Skipped: `, `reason: `,
+ *   `[NOTRUN] `), and a plugin's own as it wrote it; null where pytest holds none
+ * @property skippedAt of a skipped test: where pytest says the skip came from
+ * @property subtest of a subtest: what it was given, as its heading writes it
  */
 internal data class ByTestReport(
     val outcome: Outcome?,
@@ -37,6 +42,9 @@ internal data class ByTestReport(
     val log: List<LogRecord>,
     val warnings: List<Warning>,
     val teardown: Teardown? = null,
+    val reason: String? = null,
+    val skippedAt: Place? = null,
+    val subtest: Subtest? = null,
 ) {
 
     enum class Outcome(val wire: String) {
@@ -160,6 +168,17 @@ internal data class ByTestReport(
         val locals: Map<String, String>,
     )
 
+    /** A line of a file: [file], named as a frame's is, the `.by` of a `.by` test, and its 1-based [line]. */
+    data class Place(val file: String, val line: Int)
+
+    /**
+     * What a subtest was given, as its heading writes it: [msg], its message, null where it was given
+     * none, and [params], the text the heading writes of each keyword it was given, by name, in the
+     * heading's order; null where the heading writes them so that they read more than one way, which
+     * `by` leaves out rather than guess.
+     */
+    data class Subtest(val msg: String?, val params: Map<String, String>?)
+
     data class LogRecord(val level: String, val logger: String?, val message: String, val file: String?, val line: Int?)
 
     data class Warning(val category: String, val message: String, val file: String?, val line: Int?)
@@ -210,6 +229,9 @@ internal data class ByTestReport(
                     Warning(warning.string("category"), warning.string("message"), warning.stringOrNull("file"), warning.intOrNull("line"))
                 }.orEmpty(),
                 teardown = json.objectOrNull("teardown")?.let { Teardown(it.raised(), it.frames(), it.causes()) },
+                reason = json.stringOrNull("reason"),
+                skippedAt = json.objectOrNull("skippedAt")?.let { Place(it.string("file"), it.get("line").asInt) },
+                subtest = json.objectOrNull("subtest")?.let { Subtest(it.stringOrNull("msg"), it.objectOrNull("params")?.strings()) },
             )
         }
 

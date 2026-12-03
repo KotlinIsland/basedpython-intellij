@@ -46,13 +46,41 @@ class ByReportedRunTest {
         val tree = run.run()
         val file = tree.children.single()
         val tests = tree.allTests.filterIsInstance<SMTestProxy>().filter { it !== tree && it !== file }
-        assertEquals(38, tests.size)
+        assertEquals(48, tests.size)
         for (test in tests) assertNotNull(run.reports.of(test)?.report, test.name)
         assertEquals(ByTestReport.Outcome.FAILED, run.reports.of(tree.find("[item] (i=1)"))?.report?.outcome)
         assertFalse(tree.printed().contains("byTestReport"), tree.printed())
         // a suite is told of by its tests alone
         assertNull(run.reports.of(file))
         assertTrue(run.reports.reported)
+    }
+
+    /**
+     * The session `by` tells of in `bySession`, right after `enteredTheMatrix`, is kept with the run's reports,
+     * and never printed: the platform, which knows no such message, printed it as the run's output and
+     * warned of an unexpected service message.
+     */
+    @Test
+    fun `the session is kept, and never printed`() = onEdt {
+        run.addProbe()
+        val tree = run.run()
+        val root = run.testFile.path.removeSuffix("/${ByRecordedConsole.TEST_FILE}")
+        assertEquals(
+            ByTestSession(
+                python = ByTestSession.Python("3.15.2", "CPython", "$root/.venv/bin/python3"),
+                pytest = "9.2.0",
+                plugins = listOf(ByTestSession.Plugin("by-pytest", "0")),
+                rootdir = root,
+                configfile = "$root/pyproject.toml",
+                args = listOf("-v"),
+                xdist = false,
+            ),
+            run.reports.session,
+        )
+        val printed = tree.printed()
+        assertFalse(printed.contains("bySession"), printed)
+        // pytest's own header is the run's output, as it always was
+        assertTrue(printed.contains("test session starts"), printed)
     }
 
     @Test

@@ -6,6 +6,9 @@ import com.intellij.openapi.editor.EditorFactory
 import com.intellij.openapi.util.Disposer
 import com.intellij.testFramework.PlatformTestUtil
 import com.intellij.testFramework.junit5.fixture.TestFixtures
+import dev.basedpython.pycharm.run.test.report.ByRecordedConsole.Companion.drawnLabel
+import dev.basedpython.pycharm.run.test.report.ByRecordedConsole.Companion.drawnLabels
+import dev.basedpython.pycharm.run.test.report.ByRecordedConsole.Companion.drawnLinks
 import dev.basedpython.pycharm.run.test.report.ByRecordedConsole.Companion.drawnTexts
 import dev.basedpython.pycharm.run.test.report.ByRecordedConsole.Companion.find
 import dev.basedpython.pycharm.run.test.report.ByTestCardModel.Captured
@@ -102,18 +105,103 @@ class ByTestCardTest {
         assertEquals(emptyList<Captured>(), card(tree, "test_square[2-4]").captured)
     }
 
+    /**
+     * A skip, an xfail and an xpass say the reason `by` sent, where they said testIgnored's text, `Skipped:
+     * not here` and `expected failure: known bug`, and a strict xpass pytest's failure, `XPASS(strict) fixed`.
+     */
     @Test
     fun `each other outcome says what it is`() = onEdt {
         run.addProbe()
         val tree = run.run()
         assertEquals(Kind.XPASSED to "Expected to fail (flaky), passed", card(tree, "test_xpass").let { it.kind to it.said })
-        assertEquals(Kind.XPASSED_STRICT to "XPASS(strict) fixed", card(tree, "test_strict").let { it.kind to it.said })
-        assertEquals(Kind.XFAILED to "expected failure: known bug", card(tree, "test_xfail").let { it.kind to it.said })
-        assertEquals(Kind.SKIPPED to "Skipped: not here", card(tree, "test_skip").let { it.kind to it.said })
+        assertEquals(Kind.XPASSED_STRICT to "Expected to fail (fixed), passed", card(tree, "test_strict").let { it.kind to it.said })
+        assertEquals(Kind.XFAILED to "known bug", card(tree, "test_xfail").let { it.kind to it.said })
+        assertEquals(Kind.SKIPPED to "not here", card(tree, "test_skip").let { it.kind to it.said })
         assertEquals(Kind.ERROR_SETUP, card(tree, "test_setup_error").kind)
         val teardown = card(tree, "test_teardown_error")
         assertEquals(Kind.ERROR_TEARDOWN, teardown.kind)
         assertEquals("ran\n", (teardown.captured.single() as Captured.Text).text)
+    }
+
+    /**
+     * A skipped card says why, and links where pytest says the skip came from, as a frame: the line that
+     * called `pytest.skip()`, and the test's first line, its first decorator, for a mark's skip and a
+     * fixture's, as pytest puts it. An xfail says why too, and xfail(run=False) that it was not run, in
+     * the exception `by` sent, as it sent it.
+     */
+    @Test
+    fun `a skip says why and links where it came from, an xfail says why`() = onEdt {
+        run.addProbe()
+        val tree = run.run()
+        val skips = listOf("test_skip", "test_skip_call", "test_skipif", "test_skip_fixture").associateWith { card(tree, it) }
+        assertEquals(
+            mapOf(
+                "test_skip" to Triple("not here", 97, "@pytest.mark.skip(reason=\"not here\")"),
+                "test_skip_call" to Triple("not today", 235, "    pytest.skip(\"not today\")"),
+                "test_skipif" to Triple("python 3 has it", 238, "@pytest.mark.skipif(sys.version_info > (3,), reason=\"python 3 has it\")"),
+                "test_skip_fixture" to Triple("no database here", 248, "def test_skip_fixture(no_db):"),
+            ),
+            skips.mapValues { (_, card) -> Triple(card.said, card.skippedAt?.line, card.skippedAt?.source) },
+        )
+        for ((name, card) in skips) {
+            assertEquals(Kind.SKIPPED, card.kind, name)
+            assertEquals(run.testFile, card.skippedAt?.file, name)
+            assertNull(card.raised, name)
+        }
+        assertEquals("Skipped: test_skip_call · 0 ms\nnot today\n\nSkipped at\n  tests/test_report.py:235\n    pytest.skip(\"not today\")\n", skips.getValue("test_skip_call").text())
+        val notRun = card(tree, "test_xfail_not_run")
+        assertEquals(Kind.XFAILED to "hangs", notRun.kind to notRun.said)
+        assertEquals("_pytest.outcomes.XFailed: [NOTRUN] hangs", notRun.raised?.let { ByTestCardModel.title(it.type, it.message) })
+        assertNull(notRun.skippedAt)
+        val call = card(tree, "test_xfail_call")
+        assertEquals("not ready" to 258, call.said to call.failing?.line)
+        // drawn: the reason, and the place a link to its line
+        val panel = checkNotNull((run.console as ByTestConsoleView).reportPanel)
+        select(tree.find("test_skip_call")) { panel.shownText?.startsWith("Skipped: test_skip_call") == true }
+        assertTrue(panel.drawnTexts().contains("not today"), panel.drawnTexts().toString())
+        assertTrue(panel.drawnLinks().contains("test_report.py"), panel.drawnLinks().toString())
+        assertTrue(panel.drawnLabels().contains("tests/test_report.py:235"), panel.drawnLabels().toString())
+    }
+
+    /** A subtest's card has a chip of its message and one of each keyword it was given, as `by` read them off its heading; its name is the heading. */
+    @Test
+    fun `a subtest's chips are its message and its keywords`() = onEdt {
+        run.addProbe()
+        val tree = run.run()
+        assertEquals(listOf("item", "i=1"), card(tree, "[item] (i=1)").chips)
+        assertEquals(listOf("one"), card(tree, "[one]").chips)
+        assertEquals(listOf("alone"), card(tree, "[alone]").chips)
+        assertEquals(listOf("i=1", "word='a'"), card(tree, "(i=1, word='a')").chips)
+        assertEquals(listOf("both", "n=3"), card(tree, "[both] (n=3)").chips)
+        // keywords that read more than one way are none, and the name is the heading pytest wrote
+        assertEquals(emptyList<String>(), card(tree, "(a='x, b=1', b=2)").chips)
+        // the results tree names each by its heading, under its test
+        assertEquals(
+            listOf("[alone]", "(i=1, word='a')", "[both] (n=3)", "(a='x, b=1', b=2)"),
+            tree.find("test_sub_kinds").children.map { it.name },
+        )
+        val panel = checkNotNull((run.console as ByTestConsoleView).reportPanel)
+        select(tree.find("(i=1, word='a')")) { panel.shownText?.startsWith("Failed: (i=1, word='a')") == true }
+        assertTrue(panel.shownText!!.startsWith("Failed: (i=1, word='a') (i=1, word='a')"), panel.shownText)
+        assertTrue(panel.drawnLabels().containsAll(listOf("i=1", "word='a'")), panel.drawnLabels().toString())
+    }
+
+    /**
+     * Under pytest-xdist pytest 9.1 and later write a worker's text of a value as a str, `'1'` of `i=1`, as
+     * `by` documents and sends it; the session names each plugin, folded past a few, and that workers ran the tests.
+     */
+    @Test
+    fun `under xdist the session says so and folds its plugins`() = onEdt {
+        run.addProbe()
+        val tree = run.run(output = { run.recording.output("xdist", it) }, last = "test_sub_kinds")
+        assertEquals(listOf("i='1'", "word=\"'a'\""), card(tree, "(i='1', word=\"'a'\")").chips)
+        val panel = checkNotNull((run.console as ByTestConsoleView).reportPanel)
+        select(tree) { panel.shownText?.startsWith("Test Results") == true }
+        val text = panel.shownText!!
+        assertTrue(text.contains("Plugins: pytest-xdist 3.8.0, pytest-timeout 2.4.0, pytest-mock 3.17.0, pytest-rerunfailures 16.7\nWorkers: pytest-xdist runs the tests in workers\nArguments: -v -n 2 tests/test_report.py::test_skip_call tests/test_report.py::test_sub_kinds\n"), text)
+        assertFalse(text.contains("by-pytest"), text)
+        assertTrue(panel.drawnLabels().contains("Plugins (4): pytest-xdist, pytest-timeout, pytest-mock, pytest-rerunfailures"), panel.drawnLabels().toString())
+        assertTrue(panel.drawnLabels().contains("pytest-xdist runs the tests in workers"), panel.drawnLabels().toString())
     }
 
     @Test
@@ -132,26 +220,80 @@ class ByTestCardTest {
     }
 
     @Test
-    fun `the run's summary counts each outcome, groups its failures and warnings, and folds pytest's header`() = onEdt {
+    fun `the run's summary counts each outcome, groups its failures, skips and warnings, and shows the session`() = onEdt {
         run.addProbe()
         val tree = run.run()
         val summary = ByTestSummaryModel.of(tree, run.reports)
         assertEquals(
-            mapOf(Kind.PASSED to 6, Kind.FAILED to 21, Kind.ERROR_SETUP to 2, Kind.ERROR_TEARDOWN to 1, Kind.SKIPPED to 1, Kind.XFAILED to 1, Kind.XPASSED to 1, Kind.XPASSED_STRICT to 1)
+            mapOf(Kind.PASSED to 6, Kind.FAILED to 22, Kind.ERROR_SETUP to 2, Kind.ERROR_TEARDOWN to 1, Kind.SKIPPED to 4, Kind.XFAILED to 3, Kind.XPASSED to 1, Kind.XPASSED_STRICT to 1)
                 .filterValues { it > 0 },
             summary.counts,
         )
-        assertEquals(mapOf(Kind.PASSED to 3, Kind.FAILED to 1), summary.subtests)
+        assertEquals(mapOf(Kind.PASSED to 6, Kind.FAILED to 2), summary.subtests)
+        // each skip by the reason by sent
+        assertEquals(
+            listOf("not here" to listOf("test_skip"), "not today" to listOf("test_skip_call"), "python 3 has it" to listOf("test_skipif"), "no database here" to listOf("test_skip_fixture")),
+            summary.skips.map { skip -> skip.reason to skip.tests.map { it.name } },
+        )
+        // the session as by told of it, in place of pytest's header
+        assertEquals(run.reports.session, summary.session)
+        assertEquals(emptyList<String>(), summary.header)
         assertEquals(listOf("test_dict"), summary.failures.first { it.title.startsWith("AssertionError: assert {") }.tests.map { it.name })
         // a group by its own line, whatever its members; a failure whose teardown failed too by its own
         assertEquals(listOf("test_group_many"), summary.failures.single { it.title == "ExceptionGroup: outer (18 sub-exceptions)" }.tests.map { it.name })
         assertEquals(listOf("test_call_and_teardown"), summary.failures.single { it.title == "ValueError: bad 40" }.tests.map { it.name })
         assertEquals(listOf("test_setup_error", "test_setup_and_teardown"), summary.failures.single { it.title == "RuntimeError: db down" }.tests.map { it.name })
         assertEquals(listOf("test_output"), summary.warnings.single().tests.map { it.name })
-        assertTrue(summary.header.any { it.startsWith("platform ") && "pytest-9.2.0" in it }, summary.header.toString())
         assertTrue(summary.slowest.isNotEmpty() && summary.slowest.size <= ByTestSummaryModel.SLOWEST)
-        // a suite has no header of the run's
+        // a suite has no session of the run's
+        assertNull(ByTestSummaryModel.of(tree.children.single(), run.reports).session)
+    }
+
+    /**
+     * The root's summary draws the session as data: the python, its executable a tooltip, pytest, the
+     * rootdir and the configuration file as links to the directory and the file, and the arguments; no
+     * plugin but `by`'s own, which it leaves out, and no workers.
+     */
+    @Test
+    fun `the summary draws the session`() = onEdt {
+        // the probe's pyproject.toml too, which the configfile names
+        val run = ByRecordedConsole(fixture, sources = { true })
+        run.addProbe()
+        val tree = try {
+            run.run()
+        } finally {
+            run.forget()
+        }
+        val root = run.testFile.path.removeSuffix("/${ByRecordedConsole.TEST_FILE}")
+        val panel = checkNotNull((run.console as ByTestConsoleView).reportPanel)
+        run.select(tree) { panel.shownText?.startsWith("Test Results") == true }
+        val text = panel.shownText!!
+        assertTrue(
+            text.endsWith("\nSession\nPython: CPython 3.15.2 ($root/.venv/bin/python3)\npytest: 9.2.0\nRootdir: $root\nConfig file: $root/pyproject.toml\nArguments: -v\n"),
+            text,
+        )
+        assertTrue(text.contains("\n1 skipped: not today\n  test_skip_call\n"), text)
+        assertFalse(text.contains("test session starts") || text.contains("by-pytest") || text.contains("Workers"), text)
+        assertTrue(panel.drawnLinks().containsAll(listOf(root, "$root/pyproject.toml")), panel.drawnLinks().toString())
+        assertEquals("$root/.venv/bin/python3", panel.drawnLabel("CPython 3.15.2").toolTipText)
+        val summary = readAction { ByTestSummaryModel.of(tree, run.reports, (run.console.properties as ByReportedRun)::file, (run.console.properties as ByReportedRun)::directory) }
+        assertEquals(mapOf(root to true, "$root/pyproject.toml" to false), summary.files.filterKeys { !it.endsWith(".py") }.mapValues { it.value.isDirectory })
+    }
+
+    /** A run `by` told nothing of the session in keeps pytest's header, folded under its first line, as it was before `bySession`. */
+    @Test
+    fun `a run with no session keeps pytest's header`() = onEdt {
+        run.addProbe()
+        val tree = run.run(edit = { if (it.startsWith("##teamcity[bySession ")) "" else it })
+        assertNull(run.reports.session)
+        val summary = ByTestSummaryModel.of(tree, run.reports)
+        assertNull(summary.session)
+        assertTrue(summary.header.any { it.startsWith("platform ") && "pytest-9.2.0" in it }, summary.header.toString())
         assertEquals(emptyList<String>(), ByTestSummaryModel.of(tree.children.single(), run.reports).header)
+        val panel = checkNotNull((run.console as ByTestConsoleView).reportPanel)
+        select(tree) { panel.shownText?.startsWith("Test Results") == true }
+        assertTrue(panel.drawnLabels().contains("Session: platform darwin -- Python 3.15.2, pytest-9.2.0, pluggy-1.7.0"), panel.drawnLabels().toString())
+        assertFalse(panel.shownText!!.contains("\nPython: "), panel.shownText)
     }
 
     @Test
@@ -166,7 +308,7 @@ class ByTestCardTest {
         panel.showOutput(false)
         PlatformTestUtil.waitWithEventsDispatching("the card should be drawn again", { panel.showsCard }, 10)
         select(tree) { panel.shownText?.startsWith("Test Results") == true }
-        assertTrue(panel.shownText!!.contains("21 failed"), panel.shownText)
+        assertTrue(panel.shownText!!.contains("22 failed"), panel.shownText)
         // a group's members and a teardown's failure are drawn
         select(tree.find("test_group_many")) { panel.shownText?.startsWith("Failed: test_group_many") == true }
         assertTrue(panel.shownText!!.contains("Sub-exceptions (18)"), panel.shownText)

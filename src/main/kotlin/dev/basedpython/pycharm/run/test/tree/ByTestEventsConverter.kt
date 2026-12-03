@@ -14,6 +14,7 @@ import java.nio.file.Path
 import dev.basedpython.pycharm.run.model.ByProgramModel
 import dev.basedpython.pycharm.run.test.report.ByTestReport
 import dev.basedpython.pycharm.run.test.report.ByTestRunReports
+import dev.basedpython.pycharm.run.test.report.ByTestSession
 import dev.basedpython.pycharm.util.BasedPythonBundle
 
 /**
@@ -46,9 +47,9 @@ import dev.basedpython.pycharm.util.BasedPythonBundle
  * the reason `xfail` gave.
  *
  * What the reporter says beyond the standard messages is kept in [reports], and only there: each test's
- * `byTestReport`, which the platform would print, unconsumed, and its output taken apart, `by`'s report
- * sections from what the test wrote to its standard error, while every output message still reaches
- * the console as it came.
+ * `byTestReport` and the run's `bySession`, which the platform would print, unconsumed, and warn of, and
+ * each test's output taken apart, `by`'s report sections from what the test wrote to its standard error,
+ * while every output message still reaches the console as it came.
  *
  * All recognized lines are consumed; unrecognized text still flows to the console
  * via the base implementation so nothing is lost.
@@ -136,6 +137,12 @@ class ByTestEventsConverter internal constructor(
             reports?.reported(nodeId, ByTestReport.parse(data))
             return
         }
+        if (message.messageName == ByTestSession.MESSAGE) {
+            // the summary's alone: the platform knows no such message, and would print it and log a warning
+            val data = message.attributes[DATA] ?: return
+            reports?.session = ByTestSession.parse(data)
+            return
+        }
         val keyed = keys.keyed(ids.identified(message))
         record(keyed)
         xpassed(keyed)?.let { super.processServiceMessage(it, visitor) }
@@ -150,8 +157,6 @@ class ByTestEventsConverter internal constructor(
         val nodeId = attributes[NODE_ID] ?: return
         when (message.messageName) {
             ServiceMessageTypes.TEST_STARTED -> if (attributes[SUBTEST] == "true") reports.recorder(nodeId).subtest = true
-            ServiceMessageTypes.TEST_IGNORED -> attributes[MESSAGE]?.let { reports.recorder(nodeId).said = it }
-            ServiceMessageTypes.TEST_FINISHED -> if (attributes[OUTCOME] == XPASSED) attributes[MESSAGE]?.let { reports.recorder(nodeId).said = it }
             ServiceMessageTypes.TEST_STD_OUT -> attributes[OUT]?.let { reports.recorder(nodeId).stdout(it) }
             ServiceMessageTypes.TEST_STD_ERR -> {
                 val text = attributes[OUT] ?: return

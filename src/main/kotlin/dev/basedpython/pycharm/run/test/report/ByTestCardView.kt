@@ -96,6 +96,8 @@ internal class ByTestCardView(
             model.durationMs?.let { label(BasedPythonBundle.message("card.duration", it)).applyToComponent { foreground = UIUtil.getContextHelpForeground() } }
         }
         model.said?.let { said -> row { cell(textArea(said, monospaced = false)).align(AlignX.FILL) } }
+        // where pytest says the skip came from, a link as a frame is
+        model.skippedAt?.let { at -> group(BasedPythonBundle.message("card.skippedAt")) { frame(at) } }
         model.raised?.let { raised ->
             group(BasedPythonBundle.message("card.whatFailed")) {
                 row {
@@ -239,6 +241,27 @@ internal class ByTestCardView(
                 }
             }
         }
+        if (model.skips.isNotEmpty()) {
+            group(BasedPythonBundle.message("card.summary.skipped")) {
+                for (skip in model.skips) {
+                    // a skip of one test is a row of its own, as a failure of one is
+                    skip.tests.singleOrNull()?.let { test ->
+                        row {
+                            link(test.name) { select(test) }
+                            label(skip.title).applyToComponent { foreground = UIUtil.getContextHelpForeground() }
+                        }
+                        continue
+                    }
+                    row { label(BasedPythonBundle.message("card.summary.skipGroup", skip.tests.size, skip.title)) }
+                    indent {
+                        row {
+                            for (test in skip.tests.take(LINKED_TESTS)) link(test.name) { select(test) }
+                            if (skip.tests.size > LINKED_TESTS) label(BasedPythonBundle.message("card.summary.more", skip.tests.size - LINKED_TESTS))
+                        }
+                    }
+                }
+            }
+        }
         if (model.slowest.isNotEmpty()) {
             group(BasedPythonBundle.message("card.summary.slowest")) {
                 for ((test, duration) in model.slowest) {
@@ -260,6 +283,7 @@ internal class ByTestCardView(
                 }
             }
         }
+        model.session?.let { session -> group(BasedPythonBundle.message("card.session")) { session(session, model.files) } }
         if (model.header.isNotEmpty()) {
             // pytest's line naming the platform, python, pytest and pluggy, without the interpreter's path after them
             val first = model.header.firstOrNull { !it.startsWith("=") }?.substringBefore(" -- /")?.trim() ?: model.header.first()
@@ -267,6 +291,50 @@ internal class ByTestCardView(
                 row { cell(textArea(model.header.joinToString("\n"))).align(AlignX.FILL) }
             }
         }
+    }
+
+    /**
+     * What `by` told of the session, as data: the python, its executable a tooltip, pytest, the rootdir and
+     * the configuration file, each a link where the project holds it, [files], the plugins but `by`'s own,
+     * folded where there are more than [ByTestSummaryModel.PLUGINS_SHOWN], whether pytest-xdist runs the
+     * tests in workers, and the arguments.
+     */
+    private fun Panel.session(session: ByTestSession, files: Map<String, VirtualFile>) {
+        row(BasedPythonBundle.message("card.session.python")) {
+            label(ByTestSummaryModel.python(session)).applyToComponent { toolTipText = session.python.executable }
+        }
+        row(BasedPythonBundle.message("card.session.pytest")) { label(session.pytest) }
+        row(BasedPythonBundle.message("card.session.rootdir")) { path(session.rootdir, files) }
+        row(BasedPythonBundle.message("card.session.configfile")) {
+            val configfile = session.configfile
+            if (configfile != null) {
+                path(configfile, files)
+            } else {
+                label(BasedPythonBundle.message("card.session.none")).applyToComponent { foreground = UIUtil.getContextHelpForeground() }
+            }
+        }
+        val plugins = session.shownPlugins
+        if (plugins.size > ByTestSummaryModel.PLUGINS_SHOWN) {
+            collapsibleGroup(BasedPythonBundle.message("card.session.plugins.folded", plugins.size, plugins.joinToString(", ") { it.name })) {
+                for (plugin in plugins) row { label(ByTestSummaryModel.plugin(plugin)) }
+            }.apply {
+                topGap(TopGap.NONE)
+                bottomGap(BottomGap.NONE)
+            }
+        } else if (plugins.isNotEmpty()) {
+            row(BasedPythonBundle.message("card.session.plugins")) { label(plugins.joinToString(", ", transform = ByTestSummaryModel::plugin)) }
+        }
+        if (session.xdist) row(BasedPythonBundle.message("card.session.xdist")) { label(BasedPythonBundle.message("card.session.xdist.workers")) }
+        if (session.args.isNotEmpty()) {
+            row(BasedPythonBundle.message("card.session.args")) { label(ByTestSummaryModel.args(session)).applyToComponent { font = monospace() } }
+        }
+    }
+
+    /** [path], a link to the file or directory it is where the project holds it, [files]. */
+    private fun com.intellij.ui.dsl.builder.Row.path(path: String, files: Map<String, VirtualFile>) {
+        val found = files[path]
+        // a directory is selected in the project's view, as the platform navigates to one
+        if (found != null) link(path) { OpenFileDescriptor(project, found).navigate(true) } else label(path)
     }
 
     /** Each of [causes] under its relation to the exception before it, with its frames, and of a group its members. */

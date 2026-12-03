@@ -40,7 +40,7 @@ internal class ByTestConsoleView(properties: TestConsoleProperties, splitterProp
             return
         }
         val viewer = resultsViewer
-        val panel = ByTestReportPanel(properties.project, properties, run.reports, run::file, part) { viewer.selectAndNotify(it) }
+        val panel = ByTestReportPanel(properties.project, properties, run.reports, run::file, run::directory, part) { viewer.selectAndNotify(it) }
         Disposer.register(this, panel)
         around.remove(part)
         around.add(panel, constraint)
