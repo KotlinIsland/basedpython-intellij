@@ -19,9 +19,10 @@
 #
 # Releasing: set `basedpythonVersion` and `basedpythonDebuggerVersion` in gradle.properties to the
 # basedpython and basedpython-debugger releases to bundle, then
-# create a GitHub release whose tag is `v<version>` — publishing it runs this workflow, which builds
-# the six bundles, attaches them to the release, publishes them to Marketplace, and rolls the
-# changelog's Unreleased section over to that version. The tag is the plugin version: `v1.2.3`
+# create a GitHub release whose tag is `v<version>` — publishing it runs this workflow, which debugs
+# a program with that by and bpd (the toolchain job; nothing is built when they do not work
+# together), builds the six bundles, attaches them to the release, publishes them to Marketplace,
+# and rolls the changelog's Unreleased section over to that version. The tag is the plugin version: `v1.2.3`
 # builds plugin 1.2.3. The toolchain is versioned on its own (basedpython 0.0.1b1 went into plugin
 # 0.0.2), so it is read from the tag's gradle.properties, where it is reviewed with the release,
 # rather than derived from the tag. A manual dispatch builds artifacts only, unless `publish` is
@@ -68,34 +69,19 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  bundle:
-    name: ${{ matrix.platform }}
+  versions:
+    name: The versions
     runs-on: ubuntu-latest
     permissions:
-      # Write only for the "attach to the release" step, which a manual run never reaches.
-      contents: write
-    strategy:
-      fail-fast: false
-      matrix:
-        # Slugs from ByBinaryDownloadPlan.Platform — the asset names, the marker file and the
-        # runtime platform check all agree on these.
-        platform: [mac-arm64, mac-x64, linux-x64, linux-arm64, windows-x64, windows-arm64]
-
+      contents: read
+    outputs:
+      basedpython: ${{ steps.said.outputs.basedpython }}
+      debugger: ${{ steps.said.outputs.debugger }}
+      plugin-arg: ${{ steps.said.outputs.plugin-arg }}
     steps:
       - uses: actions/checkout@v7
         with:
-          # A release event's default checkout is the tag's commit already, but naming it means a
-          # release cut from an older commit builds that commit rather than whatever main is now.
           ref: ${{ github.event.release.tag_name || github.ref }}
-
-      # JDK 25: the build sets no toolchain, so it compiles against whatever JVM Gradle runs on,
-      # and the plugin currently ships Java 25 bytecode to match the 2026.2 platform's runtime.
-      - uses: actions/setup-java@v6
-        with:
-          distribution: temurin
-          java-version: 25
-
-      - uses: gradle/actions/setup-gradle@v6
 
       # The tag is the source of truth for the plugin version of a release, gradle.properties only
       # for a dispatch that names no version. Marketplace keys updates by version string and rejects
@@ -103,7 +89,7 @@ jobs:
       # unpublishable a second time — hence resolving it here rather than relying on the checked-in
       # default. The toolchain version is always gradle.properties' unless a dispatch overrides it.
       - name: Resolve the versions
-        id: version
+        id: said
         env:
           TAG: ${{ github.event.release.tag_name }}
           INPUT_BASEDPYTHON: ${{ inputs.basedpython-version }}
@@ -138,10 +124,82 @@ jobs:
           fi
           echo "bundling basedpython $basedpython and basedpython-debugger $debugger as plugin version ${plugin:-<gradle.properties>}"
 
+  # Debug a program with the by and bpd about to be bundled, before any of the six bundles is built
+  # or published: each passing its own tests says nothing about the pair, and plugin 0.0.8 shipped
+  # by 0.0.4 beside a bpd 0.0.1a5 that refuses every launch of it. The same check build.yml runs on
+  # every push, here against the versions this run resolved, which a dispatch can override.
+  toolchain:
+    name: Debug with the toolchain to bundle
+    needs: versions
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.release.tag_name || github.ref }}
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 25
+
+      - uses: gradle/actions/setup-gradle@v6
+
+      # The debuggee's interpreter: one bpd ships an agent for
+      - uses: actions/setup-python@v7
+        id: python
+        with:
+          python-version: '3.14'
+
+      - name: Debug a program with by ${{ needs.versions.outputs.basedpython }} and bpd ${{ needs.versions.outputs.debugger }}
+        env:
+          PYTHON: ${{ steps.python.outputs.python-path }}
+          BASEDPYTHON: ${{ needs.versions.outputs.basedpython }}
+          DEBUGGER: ${{ needs.versions.outputs.debugger }}
+        run: .github/scripts/test-bundled-toolchain.sh "$PYTHON" "$BASEDPYTHON" "$DEBUGGER"
+
+      - name: Collect test results
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: toolchain-tests-result
+          path: build/reports/tests
+
+  bundle:
+    name: ${{ matrix.platform }}
+    needs: [ versions, toolchain ]
+    runs-on: ubuntu-latest
+    permissions:
+      # Write only for the "attach to the release" step, which a manual run never reaches.
+      contents: write
+    strategy:
+      fail-fast: false
+      matrix:
+        # Slugs from ByBinaryDownloadPlan.Platform — the asset names, the marker file and the
+        # runtime platform check all agree on these.
+        platform: [mac-arm64, mac-x64, linux-x64, linux-arm64, windows-x64, windows-arm64]
+
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # A release event's default checkout is the tag's commit already, but naming it means a
+          # release cut from an older commit builds that commit rather than whatever main is now.
+          ref: ${{ github.event.release.tag_name || github.ref }}
+
+      # JDK 25: the build sets no toolchain, so it compiles against whatever JVM Gradle runs on,
+      # and the plugin currently ships Java 25 bytecode to match the 2026.2 platform's runtime.
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 25
+
+      - uses: gradle/actions/setup-gradle@v6
+
       - name: Download by/buff/bpd for ${{ matrix.platform }}
         env:
-          BASEDPYTHON: ${{ steps.version.outputs.basedpython }}
-          DEBUGGER: ${{ steps.version.outputs.debugger }}
+          BASEDPYTHON: ${{ needs.versions.outputs.basedpython }}
+          DEBUGGER: ${{ needs.versions.outputs.debugger }}
           PLATFORM: ${{ matrix.platform }}
         run: |
           set -euo pipefail
@@ -152,7 +210,7 @@ jobs:
       - name: Build the bundled distribution
         run: >
           ./gradlew buildPlugin
-          ${{ steps.version.outputs.plugin-arg }}
+          ${{ needs.versions.outputs.plugin-arg }}
           -PbundledBinariesDir=build/bundled-binaries
           -PbundledPlatform=${{ matrix.platform }}
 
@@ -235,7 +293,7 @@ jobs:
           PRIVATE_KEY_PASSWORD: ${{ secrets.PRIVATE_KEY_PASSWORD }}
         run: >
           ./gradlew publishPlugin
-          ${{ steps.version.outputs.plugin-arg }}
+          ${{ needs.versions.outputs.plugin-arg }}
           -PbundledBinariesDir=build/bundled-binaries
           -PbundledPlatform=${{ matrix.platform }}
 

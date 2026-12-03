@@ -35,6 +35,12 @@ import java.util.concurrent.TimeUnit
  * **Skipped unless both binaries are named.** `BASEDPYTHON_BY_UNDER_TEST` and
  * `BASEDPYTHON_BPD_UNDER_TEST`, deliberately not `PATH` — see [ByRunDrivesTheWrapperTest] for why
  * a `by` on `PATH` breaks eight unrelated tests in this suite.
+ *
+ * **CI runs it against the `by` and `bpd` a release bundles** (`.github/scripts/test-bundled-toolchain.sh`,
+ * on every push and before a release publishes), with `BASEDPYTHON_LIVE_SESSION_REQUIRED` set so
+ * that binaries it cannot find fail it rather than skip it. Skipped everywhere, it let plugin 0.0.8
+ * ship by 0.0.4 beside bpd 0.0.1a5, which refuses every launch: 0.0.4 writes `IN_PLACE = True` into
+ * `_by_project.py`, which a5 cannot read.
  */
 @DisabledOnOs(OS.WINDOWS, disabledReason = "the wrapper is a shell script; Windows is refused by name")
 class ByBpdLiveSessionTest {
@@ -45,6 +51,9 @@ class ByBpdLiveSessionTest {
 
         /** The interpreter `bpd` debugs. Its own minimum is 3.13. */
         const val PYTHON = "BASEDPYTHON_PYTHON_UNDER_TEST"
+
+        /** `true` where the binaries are meant to be there, so that a missing one fails rather than skips. */
+        const val REQUIRED = "BASEDPYTHON_LIVE_SESSION_REQUIRED"
 
         /** What the child imports and runs: a module, as a view is to `runserver`'s child. */
         val WORK = """
@@ -184,8 +193,7 @@ class ByBpdLiveSessionTest {
                 val stopped = dap.until("stopped")
                 assertEquals("breakpoint", stopped.body?.get("reason")?.asString, "$stopped")
                 val thread = stopped.body!!.get("threadId").asInt
-                val top = dap.request("stackTrace", mapOf("threadId" to thread))
-                    .getAsJsonObject("body").getAsJsonArray("stackFrames")[0].asJsonObject
+                val top = dap.topFrame(thread)
                 assertEquals(file.toString(), top.getAsJsonObject("source").get("path").asString, "the stop is in the `.by`: $top")
                 assertEquals(line, top.get("line").asInt, "and on the line the breakpoint was set on: $top")
                 dap.request("continue", mapOf("threadId" to thread))
@@ -261,8 +269,7 @@ class ByBpdLiveSessionTest {
                 val hit = childDap.until("stopped")
                 assertEquals("breakpoint", hit.body?.get("reason")?.asString, "$hit")
                 val thread = hit.body!!.get("threadId").asInt
-                val top = childDap.request("stackTrace", mapOf("threadId" to thread))
-                    .getAsJsonObject("body").getAsJsonArray("stackFrames")[0].asJsonObject
+                val top = childDap.topFrame(thread)
                 assertEquals(work.toString(), top.getAsJsonObject("source").get("path").asString, "$top")
                 assertEquals(3, top.get("line").asInt, "$top")
                 childDap.request("continue", mapOf("threadId" to thread))
@@ -319,8 +326,7 @@ class ByBpdLiveSessionTest {
                 val hit = childDap.until("stopped")
                 assertEquals("breakpoint", hit.body?.get("reason")?.asString, "$hit")
                 val thread = hit.body!!.get("threadId").asInt
-                val top = childDap.request("stackTrace", mapOf("threadId" to thread))
-                    .getAsJsonObject("body").getAsJsonArray("stackFrames")[0].asJsonObject
+                val top = childDap.topFrame(thread)
                 assertEquals(work.toString(), top.getAsJsonObject("source").get("path").asString, "$top")
                 assertEquals(3, top.get("line").asInt, "$top")
                 childDap.request("continue", mapOf("threadId" to thread))
@@ -413,7 +419,9 @@ class ByBpdLiveSessionTest {
             )
             val refused = assertInstanceOf(dev.basedpython.pycharm.debug.hotswap.ByReload.InPlace.Refused::class.java, plan) { "$plan" }
             assertTrue(refused.reasons.single().startsWith("calc.by: "), "$refused")
-            assertTrue(refused.reasons.single().contains("invalid-return-type"), "the checker's sentence is under it: $refused")
+            // the diagnostic at the line edited, whatever `by` names its rule this release (0.0.3
+            // said `invalid-return-type`, 0.0.4 `invalid-explicit-return`)
+            assertTrue(refused.reasons.single().contains("calc.by:2:12: error["), "the checker's sentence is under it: $refused")
             dap.request("continue", mapOf("threadId" to thread))
             dap.until("terminated")
         }
@@ -447,8 +455,7 @@ class ByBpdLiveSessionTest {
             val stopped = dap.until("stopped")
             assertEquals("breakpoint", stopped.body?.get("reason")?.asString, "$stopped")
             val thread = stopped.body!!.get("threadId").asInt
-            val top = dap.request("stackTrace", mapOf("threadId" to thread))
-                .getAsJsonObject("body").getAsJsonArray("stackFrames")[0].asJsonObject
+            val top = dap.topFrame(thread)
             assertEquals(file.toString(), top.getAsJsonObject("source").get("path").asString, "the stop is in ${file.fileName}: $top")
             assertEquals(line, top.get("line").asInt, "and on the line the breakpoint was set on: $top")
             dap.request("continue", mapOf("threadId" to thread))
@@ -578,6 +585,12 @@ class ByBpdLiveSessionTest {
     ) {
         val by = binary(BY)
         val bpd = binary(BPD)
+        if (System.getenv(REQUIRED) == "true") {
+            assertTrue(
+                by != null && bpd != null,
+                "$REQUIRED is set, so $BY and $BPD must name executables: ${System.getenv(BY)}, ${System.getenv(BPD)}",
+            )
+        }
         assumeTrue(by != null && bpd != null, "set $BY and $BPD to run the whole chain")
 
         val wrapper = dir.resolve("bpd-python")
@@ -643,6 +656,14 @@ class ByBpdLiveSessionTest {
             val mine = seq++
             send(connection.output, mine, command, arguments)
             return next { it.type == "response" && it.json.get("request_seq")?.asInt == mine }.json
+        }
+
+        /** The top frame of [thread]'s stack, failing with bpd's whole answer when it gives none. */
+        fun topFrame(thread: Int): JsonObject {
+            val reply = request("stackTrace", mapOf("threadId" to thread))
+            val frames = reply.getAsJsonObject("body")?.getAsJsonArray("stackFrames")
+            assertTrue(frames != null && frames.size() > 0, "bpd answered `stackTrace` with no frames: $reply")
+            return frames!![0].asJsonObject
         }
 
         /** The next event named [event] not already taken, waiting for it if it has not come. */

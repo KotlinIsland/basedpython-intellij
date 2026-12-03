@@ -547,6 +547,16 @@ tasks {
       jvmTemp.deleteRecursively()
       jvmTemp.mkdirs()
     }
+    // What ByBpdLiveSessionTest runs against, read from the environment: inputs, so that naming
+    // another `by` or `bpd` runs the tests again rather than finding them up to date from a run
+    // against the last pair, the very mismatch the test is there to catch. The binaries'
+    // contents are not tracked, only their paths
+    listOf(
+      "BASEDPYTHON_BY_UNDER_TEST",
+      "BASEDPYTHON_BPD_UNDER_TEST",
+      "BASEDPYTHON_PYTHON_UNDER_TEST",
+      "BASEDPYTHON_LIVE_SESSION_REQUIRED",
+    ).forEach { inputs.property(it, providers.environmentVariable(it).orElse("")) }
     // `-Pbasedpython.regenerateUnreachableColors` makes ByUnreachableColorsTest write the unreachable
     // colours shipped for each bundled scheme afresh from the schemes, instead of checking them.
     if (providers.gradleProperty("basedpython.regenerateUnreachableColors").isPresent) {
