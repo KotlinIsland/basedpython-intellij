@@ -7,9 +7,11 @@ import com.intellij.openapi.util.Key
 import com.intellij.openapi.vfs.LocalFileSystem
 import com.intellij.openapi.vfs.VfsUtilCore
 import jetbrains.buildServer.messages.serviceMessages.ServiceMessage
+import jetbrains.buildServer.messages.serviceMessages.ServiceMessageTypes
 import jetbrains.buildServer.messages.serviceMessages.ServiceMessageVisitor
 import java.nio.file.Path
 import dev.basedpython.pycharm.run.model.ByProgramModel
+import dev.basedpython.pycharm.util.BasedPythonBundle
 
 /**
  * Bridges `by run pytest` output into the SMTRunner test tree.
@@ -35,6 +37,9 @@ import dev.basedpython.pycharm.run.model.ByProgramModel
  * Every test and suite is named by its key ([ByTestKeys], [ByTestKeyedMessages]): the project's file
  * and the test's `by/testItems` id, whichever run it was, which is what the platform keeps its last
  * result by and the editor looks it up by.
+ *
+ * A subtest is a test in its test, located by its test's key but with none of its own
+ * ([ByTestKeys.subtestOf]); an xpass, which the tree would show as a pass, says so in its output.
  *
  * All recognized lines are consumed; unrecognized text still flows to the console
  * via the base implementation so nothing is lost.
@@ -102,7 +107,22 @@ class ByTestEventsConverter(
     }
 
     override fun processServiceMessage(message: ServiceMessage, visitor: ServiceMessageVisitor) {
-        super.processServiceMessage(keys.keyed(ids.identified(message)), visitor)
+        val keyed = keys.keyed(ids.identified(message))
+        xpassed(keyed)?.let { super.processServiceMessage(it, visitor) }
+        super.processServiceMessage(keyed, visitor)
+    }
+
+    /**
+     * What says a test passed where `xfail` expected it to fail, in its output, before [finished] says it
+     * finished, `outcome='xpassed'`: its row is a pass, and nothing else tells it from one. An xfail's
+     * row is a skip's, and its output says `expected failure:`, the message `by` gives it.
+     */
+    private fun xpassed(finished: ServiceMessage): ServiceMessage? {
+        if (finished.messageName != ServiceMessageTypes.TEST_FINISHED || finished.attributes[OUTCOME] != XPASSED) return null
+        val name = finished.attributes[NAME] ?: return null
+        val builder = ServiceMessageBuilder.testStdOut(name).addAttribute(OUT, BasedPythonBundle.message("testOutcome.xpassed") + "\n")
+        finished.attributes[NODE_ID]?.let { builder.addAttribute(NODE_ID, it) }
+        return ServiceMessage.parse(builder.toString())
     }
 
     /** Translate one [ByTestEvent] to a [ServiceMessageBuilder] and feed it back. */
@@ -143,6 +163,14 @@ class ByTestEventsConverter(
 
         /** The message a TeamCity reporter starts with, before its first test. */
         const val ENTERED_THE_MATRIX = "##teamcity[enteredTheMatrix"
+
+        const val NAME = "name"
+        const val NODE_ID = "nodeId"
+        const val OUT = "out"
+        const val OUTCOME = "outcome"
+
+        /** The `outcome` of a test that passed where `xfail` expected it to fail. */
+        const val XPASSED = "xpassed"
 
         /**
          * pytest's header line naming the directory its node ids are from: `rootdir: /p`, and before

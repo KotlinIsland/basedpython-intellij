@@ -22,12 +22,24 @@ import com.intellij.openapi.vfs.VirtualFile
  * rootdir, which need not be the project's directory, a run that stages the project names the staged
  * python, and a run target names its own paths, while this names the file the project holds, in place,
  * staged or on a target alike.
+ *
+ * A subtest — of pytest's `subtests`, or unittest's `subTest` — has no key: it is run by running its
+ * test, `by/testItems` knows nothing of it, and `by` names it by its place among its test's subtests,
+ * which the next run may give another. Its location URL is its test's key under [SUBTEST_PROTOCOL]
+ * ([subtestOf]), which opens its test as the key does, while nothing that keeps or looks up a result by
+ * a key — the platform's last result, the gutter, the failed line, test history — takes it for its
+ * test's or for a test of its own.
  */
 internal object ByTestKeys {
 
     const val PROTOCOL: String = "by_test_item"
 
+    /** The protocol of a subtest's location URL, its test's key under it; see the class comment. */
+    const val SUBTEST_PROTOCOL: String = "by_subtest"
+
     private const val PREFIX = "$PROTOCOL://"
+
+    private const val SUBTEST_PREFIX = "$SUBTEST_PROTOCOL://"
 
     /** What separates a node id's file from the names after it. */
     private const val NAMES = "::"
@@ -50,6 +62,9 @@ internal object ByTestKeys {
      * otherwise. A failure's frames are written so too ([dev.basedpython.pycharm.run.test.failure.ByFailedLine]).
      */
     fun pathOf(project: Project, file: VirtualFile): String = filePart(project, file.path.replace('\\', '/'))
+
+    /** The location URL of a subtest of the test whose key is [testKey], a location URL as [of] writes it. */
+    fun subtestOf(testKey: String): String = SUBTEST_PREFIX + testKey.removePrefix(PREFIX)
 
     /** A location URL taken apart, or null when it is not a key. */
     fun parseUrl(url: String): Key? = url.takeIf { it.startsWith(PREFIX) }?.let { parse(it.substring(PREFIX.length)) }

@@ -48,7 +48,10 @@ internal object ByTracebackText : ByTestFailureSource {
  *  - `native`, and unittest's: `File "path", line N, in function`.
  *
  * Of an exception raised while another was handled only the last traceback counts, the one the test
- * failed with; and nothing after the traceback, such as a captured output section, is read.
+ * failed with; and nothing after the traceback, such as a captured output section, is read, nor the
+ * report of another phase after it: `by` sends a test whose call failed and whose teardown then failed
+ * too as the call's failure, with the teardown's report after it under `_____ ERROR at teardown of
+ * test_x _____`, and the test failed where its call did.
  */
 internal object ByTracebacks {
 
@@ -71,6 +74,9 @@ internal object ByTracebacks {
     /** `----- Captured stdout call -----`, which pytest puts after a traceback. */
     private val SECTION = Regex("""^-{3,} .*Captured.* -{3,}$""")
 
+    /** `_____ ERROR at teardown of test_x _____`: pytest's heading of a report, which starts another one. */
+    private val HEADING = Regex("""^_{3,} \S.* _{3,}$""")
+
     /** The marker of the lines pytest writes the exception on. */
     private const val ERROR_LINE = "E "
 
@@ -80,14 +86,13 @@ internal object ByTracebacks {
         var function: String? = null
         // a short entry's line is no source of a long one's function
         var inShortEntry = false
-        for (line in text.lineSequence()) {
+        for (line in report(text)) {
             when {
                 line.trim() in CHAINED -> {
                     frames.clear()
                     function = null
                     inShortEntry = false
                 }
-                SECTION.matches(line) -> break
                 SEPARATOR.matches(line) -> {
                     function = null
                     inShortEntry = false
@@ -117,7 +122,11 @@ internal object ByTracebacks {
 
     /** The first line pytest wrote the exception on, `E       AssertionError: …`, for a failure with no message. */
     fun errorLine(text: String): String? =
-        text.lineSequence().firstOrNull { it.startsWith(ERROR_LINE) }?.removePrefix(ERROR_LINE)?.trim()?.takeIf { it.isNotEmpty() }
+        report(text).firstOrNull { it.startsWith(ERROR_LINE) }?.removePrefix(ERROR_LINE)?.trim()?.takeIf { it.isNotEmpty() }
+
+    /** The lines of [text] that are the failure's own report: up to a section, or another report, after it. */
+    private fun report(text: String): Sequence<String> =
+        text.lineSequence().takeWhile { !SECTION.matches(it) && !HEADING.matches(it) }
 
     /**
      * Whether what a line starts with can be a frame's path: not the line an exception or the

@@ -81,5 +81,32 @@ internal object ByReplies {
     /** The version of `by` the probes were recorded with. */
     val errorProbesBy: String get() = errorProbes["by"].asString
 
+    /**
+     * A pytest run of a project with a test of each outcome pytest has — a setup error, a teardown error
+     * after a passing call and after a failing one, an xfail, an xpass and a strict one, a skip, a test
+     * that logs and warns — and with subtests of pytest's `subtests` and of unittest's `subTest`, run by
+     * a real `by` as `BY_TEST_REPORTER=teamcity by run --in-place pytest -v`, recorded in
+     * `by-replies/pytest-teamcity.json`: the files by their paths from the project's root, and what the
+     * run wrote to its standard output, the project's root written `/probe` and nothing else changed.
+     */
+    class TeamcityRun(val by: String, val files: Map<String, String>, private val output: String) {
+        /** What the run wrote, as if the project's root were [root]. */
+        fun output(root: String): String = output.replace(PROBE_DIRECTORY, root)
+    }
+
+    fun pytestTeamcity(): TeamcityRun {
+        val stream = checkNotNull(ByReplies::class.java.getResourceAsStream("/by-replies/pytest-teamcity.json")) {
+            "by-replies/pytest-teamcity.json missing from the test classpath"
+        }
+        val recorded = stream.reader().use { Gson().fromJson(it, JsonObject::class.java) }
+        return TeamcityRun(
+            by = recorded["by"].asString,
+            files = recorded.getAsJsonObject("files").entrySet().associate { (path, text) -> path to text.asString },
+            output = recorded["output"].asString,
+        )
+    }
+
+    private const val PROBE_DIRECTORY = "/probe"
+
     private const val PROBE_ROOT = "file:///probe/"
 }

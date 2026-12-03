@@ -26,6 +26,9 @@ import kotlin.io.path.invariantSeparatorsPathString
  * A test whose node id was only in its location is given it as its `metainfo`, which is where a rerun
  * of failed tests and the node view read it ([dev.basedpython.pycharm.run.test.ByRerunTargets]).
  *
+ * A subtest, `subtest='true'` in its test, `parentNodeId`, with its test's location and no `metainfo`,
+ * is given its test's key as a subtest's location ([ByTestKeys.subtestOf]), and no key of its own.
+ *
  * Fed every message of the run, after [ByNodeIds] has given it a `nodeId` and `parentNodeId`.
  *
  * @param staged whether the run's node ids name a tree `by run` staged; see [ByTestSources.sourceFile]
@@ -42,6 +45,9 @@ internal class ByTestKeyedMessages(
 
     private val suites = HashMap<String, Keyed>()
 
+    /** Each test's key by its `nodeId`, and each subtest's its test's: what a subtest is named from. */
+    private val tests = HashMap<String, String>()
+
     /** Each path the run wrote, as this machine's file, spelled as the project spells it; null when it is none. */
     private val spelled = HashMap<String, String?>()
 
@@ -57,17 +63,25 @@ internal class ByTestKeyedMessages(
         val kind = message.messageName
         if (kind != ServiceMessageTypes.TEST_SUITE_STARTED && kind != ServiceMessageTypes.TEST_STARTED) return message
         val attributes = message.attributes
+        val nodeId = attributes[NODE_ID]
+        if (kind == ServiceMessageTypes.TEST_STARTED && attributes[SUBTEST] == "true") {
+            // its test's key, as a subtest's location; one whose test has none keeps the location it has
+            val test = attributes[PARENT_NODE_ID]?.let(tests::get) ?: return message
+            if (nodeId != null) tests[nodeId] = test
+            return message.with(mapOf(LOCATION_HINT to ByTestKeys.subtestOf(test)))
+        }
         val hint = attributes[LOCATION_HINT] ?: return message
         val name = attributes[NAME] ?: return message
         val (path, hintNodeId) = where(hint) ?: return message
         val metainfo = attributes[METAINFO]?.takeIf { it.isNotBlank() }
-        val nodeId = attributes[NODE_ID]
         val id = (metainfo ?: hintNodeId ?: nodeId)?.let(ByTestKeys::idOf)
             ?: attributes[PARENT_NODE_ID]?.let(suites::get)?.takeIf { it.path == path }?.let { parent ->
                 parent.id?.let { "$it$NAMES$name" } ?: name
             }
         if (kind == ServiceMessageTypes.TEST_SUITE_STARTED && nodeId != null) suites[nodeId] = Keyed(path, id)
-        val changes = linkedMapOf(LOCATION_HINT to ByTestKeys.ofPath(project, path, id))
+        val key = ByTestKeys.ofPath(project, path, id)
+        if (kind == ServiceMessageTypes.TEST_STARTED && nodeId != null) tests[nodeId] = key
+        val changes = linkedMapOf(LOCATION_HINT to key)
         if (kind == ServiceMessageTypes.TEST_STARTED && metainfo == null && hintNodeId != null) changes[METAINFO] = hintNodeId
         return message.with(changes)
     }
@@ -102,6 +116,7 @@ internal class ByTestKeyedMessages(
         const val PARENT_NODE_ID = "parentNodeId"
         const val LOCATION_HINT = "locationHint"
         const val METAINFO = "metainfo"
+        const val SUBTEST = "subtest"
         const val NAMES = "::"
         const val FILE_PREFIX = "file://"
         const val NODE_ID_PREFIX = ByTestLocator.PROTOCOL + "://"

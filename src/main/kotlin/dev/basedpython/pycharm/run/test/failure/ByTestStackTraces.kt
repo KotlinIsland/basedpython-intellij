@@ -34,7 +34,7 @@ internal class ByTestStackTraces(
 
     @RequiresReadLock
     fun parser(url: String, proxy: SMTestProxy, project: Project): TestStackTraceParser {
-        val failure = if (proxy.isDefect) source.failure(proxy) else null
+        val failure = if (proxy.isDefect) failureOf(proxy) else null
         val key = ByTestKeys.parseUrl(url)
         val failed = when {
             failure == null -> ByFailedLine.unplaced(proxy.errorMessage)
@@ -45,6 +45,22 @@ internal class ByTestStackTraces(
             ByTestFailedLines.getInstance(project).ran(url, key.path.takeIf { failure != null }, failed.topPath)
         }
         return ByTestStackTraceParser(failed)
+    }
+
+    /**
+     * [proxy]'s failure: its own, or, for a test that failed for its subtests and says nothing of where
+     * (`contains 1 failed subtest`), its first failed subtest's, named by it, since a subtest has no
+     * record of its own and is where the test failed: the line its test is marked on.
+     */
+    private fun failureOf(proxy: SMTestProxy): ByTestFailure? {
+        val own = source.failure(proxy)
+        if (proxy.isSuite || own?.frames?.isNotEmpty() == true) return own
+        for (subtest in proxy.children) {
+            if (!subtest.isDefect || subtest.isIgnored) continue
+            val failure = source.failure(subtest)?.takeIf { it.frames.isNotEmpty() } ?: continue
+            return ByTestFailure(failure.message?.let { "${subtest.name}: $it" } ?: own?.message, failure.frames)
+        }
+        return own
     }
 
     /**

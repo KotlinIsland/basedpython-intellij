@@ -18,7 +18,8 @@ import java.nio.file.Path
  * they came from.
  *
  * A `by_test_item://` key names the project's file and the test's `by/testItems` id, and is resolved
- * from them alone, whatever run it came from: one in the test history is resolved the same.
+ * from them alone, whatever run it came from: one in the test history is resolved the same. A subtest's
+ * `by_subtest://` location is its test's key, and opens its test.
  *
  * A `by_test://` URL carries the node id pytest reported. Which file that names, and where the test is
  * declared in it, is `by`'s answer — see [ByTestSources.locate]. A `file://` URL is the reporter's own
@@ -51,8 +52,9 @@ class ByTestLocator(
     ): List<Location<*>> {
         if (protocol == FILE_PROTOCOL) return FileUrlProvider.INSTANCE.getLocation(protocol, path, project, scope)
         val place = when (protocol) {
-            // the project's file itself, whichever run it was, and the test `by/testItems` gives the id
-            ByTestKeys.PROTOCOL -> {
+            // the project's file itself, whichever run it was, and the test `by/testItems` gives the id;
+            // a subtest's test, as its location is its test's key
+            ByTestKeys.PROTOCOL, ByTestKeys.SUBTEST_PROTOCOL -> {
                 val key = ByTestKeys.parse(path)
                 ByTestKeys.file(project, key)?.let { ByTestSources.place(project, it, key.id) }
             }

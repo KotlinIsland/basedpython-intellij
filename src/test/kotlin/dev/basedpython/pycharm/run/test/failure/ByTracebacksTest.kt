@@ -1,6 +1,8 @@
 package dev.basedpython.pycharm.run.test.failure
 
+import dev.basedpython.pycharm.run.model.ByReplies
 import jetbrains.buildServer.messages.serviceMessages.ServiceMessage
+import jetbrains.buildServer.messages.serviceMessages.ServiceMessageTypes
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -126,5 +128,23 @@ class ByTracebacksTest {
         val details = "tests/test_x.by:4: in test_x\n    f()\n----------------------------- Captured stdout call -----------------------------\nlog.py:9: in noise\n"
         assertEquals(listOf(ByTestFrame("tests/test_x.by", 4, "test_x")), ByTracebacks.frames(details))
         assertNull(ByTracebacks.errorLine(details))
+    }
+
+    /**
+     * A test whose call failed and whose teardown then raised too is one failure, the call's, with the
+     * teardown's report after it under pytest's heading of it, as a real `by` sent it
+     * ([ByReplies.pytestTeamcity]); its frames, and the line it failed with, are its call's.
+     */
+    @Test
+    fun `the teardown's report after a failed call's is not read`() {
+        val failed = ByReplies.pytestTeamcity().output("/p").lineSequence()
+            .mapNotNull { ServiceMessage.parse(it) }
+            .single { it.messageName == ServiceMessageTypes.TEST_FAILED && it.attributes["name"] == "test_both" }
+        val details = failed.attributes.getValue("details")
+        assertTrue(details.contains("\n_____ ERROR at teardown of test_both _____\n"), details)
+        assertEquals(listOf(ByTestFrame("tests/test_outcomes.py", 28, "test_both")), ByTracebacks.frames(details))
+        assertEquals("assert 1 == 2", ByTracebacks.errorLine(details))
+        // nor when the call wrote no exception line
+        assertNull(ByTracebacks.errorLine(details.lineSequence().filterNot { it.startsWith("E       assert") }.joinToString("\n")))
     }
 }

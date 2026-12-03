@@ -11,7 +11,9 @@ import dev.basedpython.pycharm.run.test.tree.ByTestKeys
  * the run combo box, a rerun, the run-until-it-fails loop ([ByRunUntilFailure]) or the test tree.
  *
  * A test is recorded by its location URL, its key ([ByTestKeys]), which pytest's and Django's runs
- * both give it; a run of another framework's configuration, or a node with no such key, is not. A test
+ * both give it; a run of another framework's configuration, or a node with no such key, is not, nor a
+ * subtest, whose location is its test's key as a subtest's ([ByTestKeys.subtestOf]): its test is the
+ * test, with a result of its own, which failed when one of them did. A test
  * stopped mid-run is never finished, and so not recorded: it neither passed nor failed. A skipped one
  * is recorded as skipped, which the history counts as neither.
  *
@@ -51,7 +53,8 @@ internal class ByTestHistoryListener(private val project: Project) : SMTRunnerEv
         val runId = history.runIdOf(root)
         if (runId != null) {
             for (test in root.allTests) {
-                if (test === root || !test.isLeaf || !test.isFinal || test.wasTerminated()) continue
+                // a test with subtests is no leaf, and a subtest has no key
+                if (test.isSuite || !test.isFinal || test.wasTerminated()) continue
                 val key = keyOf(test) ?: continue
                 test.duration?.let { history.settle(key, runId, it) }
             }

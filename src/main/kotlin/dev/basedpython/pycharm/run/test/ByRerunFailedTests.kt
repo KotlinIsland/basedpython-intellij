@@ -7,6 +7,7 @@ import com.intellij.execution.DefaultExecutionResult
 import com.intellij.execution.Executor
 import com.intellij.execution.configurations.RunProfileState
 import com.intellij.execution.runners.ExecutionEnvironment
+import com.intellij.execution.testframework.AbstractTestProxy
 import com.intellij.execution.testframework.TestConsoleProperties
 import com.intellij.execution.testframework.actions.AbstractRerunFailedTestsAction
 import com.intellij.execution.testframework.autotest.ToggleAutoTestAction
@@ -37,10 +38,7 @@ internal class ByRerunFailedTestsAction(console: ComponentContainer, properties:
 
     override fun getRunProfile(environment: ExecutionEnvironment): MyRunProfile? {
         val configuration = myConsoleProperties.configuration as? ByTestConfiguration ?: return null
-        // the tests alone: a failed file or class is failed for one of them, and naming it reruns all of it
-        val failed = ByRerunTargets.nodeIds(
-            getFailedTests(configuration.project).filter { it.isLeaf }.map { ByRerunTargets.nodeId(it.locationUrl, (it as? SMTestProxy)?.metainfo) },
-        )
+        val failed = ByRerunTargets.ofFailed(getFailedTests(configuration.project))
         if (failed.isEmpty()) return null
         val rerun = configuration.clone() as ByTestConfiguration
         rerun.options.paths = ParametersListUtil.join(failed)
@@ -72,6 +70,22 @@ object ByRerunTargets {
 
     /** [nodeIds] once each, in order, leaving out the tests that have none. */
     fun nodeIds(nodeIds: List<String?>): List<String> = nodeIds.filterNotNull().distinct()
+
+    /**
+     * The node ids the [failed] nodes of a results tree are rerun on: each failed test's, once. Not a
+     * suite's: a failed file or class is failed for one of its tests, and naming it reruns all of it. A
+     * subtest, a test in a test, is run by running its test, which has the node id: a test some
+     * subtests of which failed is rerun once, whether it is named or they are.
+     */
+    fun ofFailed(failed: List<AbstractTestProxy>): List<String> = nodeIds(
+        failed.filter { !it.isSuiteNode() }.map { proxy ->
+            val test = generateSequence(proxy) { it.parent?.takeUnless { parent -> parent.isSuiteNode() } }.last()
+            nodeId(test.locationUrl, (test as? SMTestProxy)?.metainfo)
+        },
+    )
+
+    /** Whether [this] is a suite, a file or a class, rather than a test; the root is one. */
+    private fun AbstractTestProxy.isSuiteNode(): Boolean = (this as? SMTestProxy)?.isSuite ?: !isLeaf
 }
 
 /**
