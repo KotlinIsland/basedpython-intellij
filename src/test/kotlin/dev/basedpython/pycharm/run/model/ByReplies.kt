@@ -89,20 +89,41 @@ internal object ByReplies {
      * `by-replies/pytest-teamcity.json`: the files by their paths from the project's root, and what the
      * run wrote to its standard output, the project's root written `/probe` and nothing else changed.
      */
-    class TeamcityRun(val by: String, val files: Map<String, String>, private val output: String) {
+    fun pytestTeamcity(): TeamcityRun = teamcityRun("pytest-teamcity.json")
+
+    /**
+     * A pytest run of a project with what `by`'s `byTestReport` tells of — a failed `==` of dicts, of
+     * multi-line strings and of a parametrized `n * n == sq`, an exception raised in a helper, one in the
+     * standard library, one raised `from` another and one while another was handled, an `ExceptionGroup`,
+     * output, logging and a warning, a setup and a teardown error, an xfail, an xpass and a strict one, a
+     * skip, pytest's `subtests`, a parametrized fixture and a parametrize with `ids=` — run as
+     * [pytestTeamcity]'s is, recorded in `by-replies/pytest-report.json`, the interpreter's own directory
+     * written `/python`; and as its run `liveLog`, two of its tests again with `-o log_cli=true`.
+     */
+    fun pytestReport(): TeamcityRun = teamcityRun("pytest-report.json")
+
+    /**
+     * A run recorded as [pytestTeamcity] describes, with [runs] of some of its tests again, each by its
+     * name, with more arguments.
+     */
+    class TeamcityRun(val by: String, val files: Map<String, String>, private val output: String, private val runs: Map<String, String>) {
         /** What the run wrote, as if the project's root were [root]. */
         fun output(root: String): String = output.replace(PROBE_DIRECTORY, root)
+
+        /** What the run [name] wrote, as if the project's root were [root]. */
+        fun output(name: String, root: String): String = runs.getValue(name).replace(PROBE_DIRECTORY, root)
     }
 
-    fun pytestTeamcity(): TeamcityRun {
-        val stream = checkNotNull(ByReplies::class.java.getResourceAsStream("/by-replies/pytest-teamcity.json")) {
-            "by-replies/pytest-teamcity.json missing from the test classpath"
+    private fun teamcityRun(name: String): TeamcityRun {
+        val stream = checkNotNull(ByReplies::class.java.getResourceAsStream("/by-replies/$name")) {
+            "by-replies/$name missing from the test classpath"
         }
         val recorded = stream.reader().use { Gson().fromJson(it, JsonObject::class.java) }
         return TeamcityRun(
             by = recorded["by"].asString,
             files = recorded.getAsJsonObject("files").entrySet().associate { (path, text) -> path to text.asString },
             output = recorded["output"].asString,
+            runs = recorded.getAsJsonObject("runs")?.entrySet()?.associate { (run, it) -> run to it.asJsonObject["output"].asString }.orEmpty(),
         )
     }
 

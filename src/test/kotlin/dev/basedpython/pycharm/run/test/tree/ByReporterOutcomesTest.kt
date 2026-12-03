@@ -164,9 +164,9 @@ class ByReporterOutcomesTest {
         assertEquals("expected failure: known bug", xfail.printed().trim())
         val xpass = tree.find("test_xpass")
         assertTrue(xpass.isPassed)
-        assertEquals("XPASS: passed, though xfail expected it to fail", xpass.printed().trim())
+        assertEquals("XPASS: passed, though xfail expected it to fail: flaky", xpass.printed().trim())
         // a pass is said to be nothing else
-        assertEquals("", tree.find("test_sub_pass (i=0)").printed())
+        assertEquals("", tree.find("test_sub_pass").children[0].printed())
         val strict = tree.find("test_strict")
         assertEquals(TestStateInfo.Magnitude.FAILED_INDEX, strict.magnitudeInfo)
         assertEquals("XPASS(strict) fixed", strict.errorMessage)
@@ -189,12 +189,12 @@ class ByReporterOutcomesTest {
     fun `each subtest is a test in its test, which has a result of its own`() = onEdt {
         val tree = run(addProbe())
         val test = tree.find("test_sub")
-        assertEquals(listOf("test_sub [item] (i=0)", "test_sub [item] (i=1)", "test_sub [item] (i=2)"), test.children.map { it.name })
+        assertEquals(listOf("[item] (i=0)", "[item] (i=1)", "[item] (i=2)"), test.children.map { it.name })
         assertEquals(listOf(true, false, true), test.children.map { it.isPassed })
         assertEquals("contains 1 failed subtest", test.errorMessage)
         assertTrue(tree.find("test_sub_pass").isPassed)
         val unit = tree.find("test_unit_sub")
-        assertEquals(listOf("TestUnit.test_unit_sub (i=0)", "TestUnit.test_unit_sub (i=1)"), unit.children.map { it.name })
+        assertEquals(listOf("(i=0)", "(i=1)"), unit.children.map { it.name })
         assertEquals("AssertionError: 1 != 0", unit.children[1].errorMessage)
         assertEquals(TestStateInfo.Magnitude.FAILED_INDEX, unit.magnitudeInfo)
     }
@@ -221,7 +221,7 @@ class ByReporterOutcomesTest {
             // where `by/testItems` says its test is declared
             val text = recording.files.getValue(SUBTESTS)
             assertEquals(text.indexOf("test_sub("), offset(test.children[1]))
-            assertEquals(text.indexOf("test_unit_sub("), offset(tree.find("TestUnit.test_unit_sub (i=1)")))
+            assertEquals(text.indexOf("test_unit_sub("), offset(tree.find("test_unit_sub").children[1]))
         }
     }
 
@@ -246,10 +246,10 @@ class ByReporterOutcomesTest {
         // where its subtest failed, which is where the test did
         assertEquals(8, failed.failedLine)
         assertEquals("test_sub", failed.failedMethod)
-        assertEquals("test_sub [item] (i=1): assert 1 != 1", failed.errorMessage)
+        assertEquals("[item] (i=1): assert 1 != 1", failed.errorMessage)
         val unit = checkNotNull(storage.getState(ByTestKeys.of(project, file, "TestUnit::test_unit_sub")))
         assertEquals(21, unit.failedLine)
-        assertEquals("TestUnit.test_unit_sub (i=1): AssertionError: 1 != 0", unit.errorMessage)
+        assertEquals("(i=1): AssertionError: 1 != 0", unit.errorMessage)
         assertEquals(TestStateInfo.Magnitude.PASSED_INDEX.value, storage.getState(ByTestKeys.of(project, file, "test_sub_pass"))?.magnitude)
     }
 
@@ -265,7 +265,7 @@ class ByReporterOutcomesTest {
             val document = fixture.editor.document
             val marks = fixture.doHighlighting().filter { it.inspectionToolId == "BasedPythonTestFailedLine" }
                 .associate { document.getLineNumber(it.startOffset) + 1 to it.description }
-            assertEquals(mapOf(8 to "test_sub [item] (i=1): assert 1 != 1", 21 to "TestUnit.test_unit_sub (i=1): AssertionError: 1 != 0"), marks)
+            assertEquals(mapOf(8 to "[item] (i=1): assert 1 != 1", 21 to "(i=1): AssertionError: 1 != 0"), marks)
         }
     }
 

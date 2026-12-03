@@ -42,7 +42,12 @@ import com.intellij.execution.testframework.sm.runner.SMTestProxy
 import com.intellij.execution.testframework.sm.runner.ui.TestStackTraceParser
 import com.intellij.pom.Navigatable
 import dev.basedpython.pycharm.run.test.failure.ByFramePlaces
+import dev.basedpython.pycharm.run.test.failure.ByReportedFailures
+import dev.basedpython.pycharm.run.test.failure.ByTestFailureSource
 import dev.basedpython.pycharm.run.test.failure.ByTestStackTraces
+import dev.basedpython.pycharm.run.test.failure.ByTracebackText
+import dev.basedpython.pycharm.run.test.report.ByReportedRun
+import dev.basedpython.pycharm.run.test.report.ByTestRunReports
 import com.intellij.execution.ui.ConsoleView
 import com.intellij.openapi.options.SettingsEditor
 import com.intellij.openapi.project.Project
@@ -330,6 +335,10 @@ class ByTestConfiguration(project: Project, factory: ConfigurationFactory, name:
      * translates the paths a run on a run target reports, null for a run on this machine, and
      * [projectPaths] says the node ids the run reports name the project's own files, as those of
      * plain pytest and of `by run --in-place` do.
+     *
+     * What `by`'s reporter says of each test beyond the standard messages is kept for the run in its
+     * [ByReportedRun.reports], until the console disposes these properties, and a failure's frames are
+     * read from it ([ByReportedFailures]).
      */
     internal fun testConsoleProperties(
         config: ByTestConfiguration,
@@ -337,12 +346,15 @@ class ByTestConfiguration(project: Project, factory: ConfigurationFactory, name:
         fromTarget: ((String) -> Path?)?,
         projectPaths: Boolean,
     ): SMTRunnerConsoleProperties =
-        object : SMTRunnerConsoleProperties(config, FRAMEWORK_NAME, executor), SMCustomMessagesParsing, SMStacktraceParser {
+        object : SMTRunnerConsoleProperties(config, FRAMEWORK_NAME, executor), SMCustomMessagesParsing, SMStacktraceParser, ByReportedRun {
             init {
                 isIdBasedTestTree = true
             }
 
-            private val stackTraces = stackTraces(fromTarget, projectPaths, config.options.workingDir.ifBlank { project.basePath.orEmpty() })
+            override val reports = ByTestRunReports()
+
+            private val stackTraces =
+                stackTraces(fromTarget, projectPaths, config.options.workingDir.ifBlank { project.basePath.orEmpty() }, ByReportedFailures(reports))
 
             override fun getTestStackTraceParser(url: String, proxy: SMTestProxy, project: Project): TestStackTraceParser =
                 stackTraces.parser(url, proxy, project)
@@ -354,7 +366,7 @@ class ByTestConfiguration(project: Project, factory: ConfigurationFactory, name:
                 testFrameworkName: String,
                 consoleProperties: TestConsoleProperties,
             ): OutputToGeneralTestEventsConverter =
-                ByTestEventsConverter(testFrameworkName, consoleProperties, staged(projectPaths), fromTarget)
+                ByTestEventsConverter(testFrameworkName, consoleProperties, staged(projectPaths), fromTarget, reports)
 
             override fun getTestLocator(): SMTestLocator {
                 val locator = ByTestLocator(projectPaths)
@@ -363,6 +375,11 @@ class ByTestConfiguration(project: Project, factory: ConfigurationFactory, name:
 
             override fun createRerunFailedTestsAction(consoleView: ConsoleView): AbstractRerunFailedTestsAction =
                 ByRerunFailedTestsAction(consoleView, this)
+
+            override fun dispose() {
+                reports.clear()
+                super.dispose()
+            }
         }
 
     /**
@@ -374,12 +391,17 @@ class ByTestConfiguration(project: Project, factory: ConfigurationFactory, name:
 
     /**
      * What a run tells the platform of each failed test it stores ([ByTestStackTraces]): its frames, in
-     * the project's files, read from the traceback the run wrote. Pytest writes a path from the
-     * directory it ran in, [workingDir] for a run of the project's own files; a staged run's tree is
-     * found as its tests are.
+     * the project's files, read by [source], from `by`'s report of the test or the traceback the run
+     * wrote. Pytest writes a path from the directory it ran in, [workingDir] for a run of the project's
+     * own files; a staged run's tree is found as its tests are.
      */
-    private fun stackTraces(fromTarget: ((String) -> Path?)?, projectPaths: Boolean, workingDir: String): ByTestStackTraces =
-        ByTestStackTraces(ByFramePlaces(project, workingDir.takeIf { projectPaths && it.isNotBlank() }, staged(projectPaths), fromTarget))
+    private fun stackTraces(
+        fromTarget: ((String) -> Path?)?,
+        projectPaths: Boolean,
+        workingDir: String,
+        source: ByTestFailureSource = ByTracebackText,
+    ): ByTestStackTraces =
+        ByTestStackTraces(ByFramePlaces(project, workingDir.takeIf { projectPaths && it.isNotBlank() }, staged(projectPaths), fromTarget), source)
 
     private companion object {
         const val FRAMEWORK_NAME = "pytest (by)"

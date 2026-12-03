@@ -6,8 +6,11 @@ import com.intellij.execution.testframework.sm.runner.SMTestProxy
  * One frame of a failed test's traceback: the file as the run wrote it — relative to the directory
  * pytest ran in, or absolute — its 1-based [line], and the [function] it is in, when the traceback
  * says.
+ *
+ * @property fromProject whether a relative [path] is from the project's directory, as `by`'s report
+ *   writes it, rather than from the directory pytest ran in, as its traceback does
  */
-internal data class ByTestFrame(val path: String, val line: Int, val function: String?)
+internal data class ByTestFrame(val path: String, val line: Int, val function: String?, val fromProject: Boolean = false)
 
 /** What a test's failure says: its [message], and its [frames], the outermost first. */
 internal data class ByTestFailure(val message: String?, val frames: List<ByTestFrame>)
@@ -16,10 +19,9 @@ internal data class ByTestFailure(val message: String?, val frames: List<ByTestF
  * Where a finished test's failure is read from: the one seam between how a run reports a failure and
  * what is kept of it ([ByFailedLine]) and marked in the editor ([ByTestFailedLineInspection]).
  *
- * Today that is the traceback text pytest writes, and unittest's under Django's runner
- * ([ByTracebackText]). A `by` that sends a failure's frames as data, in a `byTestReport` service
- * message, is read by another source, which takes this one's place in the console properties and
- * changes nothing after it.
+ * A test `by`'s reporter sent a `byTestReport` of has its frames read from that, as data
+ * ([ByReportedFailures]); any other, as of plain pytest or of Django's runner, from the traceback text
+ * the runner writes, pytest's or unittest's ([ByTracebackText]).
  */
 internal fun interface ByTestFailureSource {
     /** [proxy]'s failure, or null when it did not fail or says nothing of how. */

@@ -2,6 +2,7 @@ package dev.basedpython.pycharm.run.test.tree
 
 import com.intellij.execution.testframework.TestConsoleProperties
 import com.intellij.execution.testframework.sm.ServiceMessageBuilder
+import com.intellij.execution.testframework.sm.runner.GeneralTestEventsProcessor
 import com.intellij.execution.testframework.sm.runner.OutputToGeneralTestEventsConverter
 import com.intellij.openapi.util.Key
 import com.intellij.openapi.vfs.LocalFileSystem
@@ -11,6 +12,8 @@ import jetbrains.buildServer.messages.serviceMessages.ServiceMessageTypes
 import jetbrains.buildServer.messages.serviceMessages.ServiceMessageVisitor
 import java.nio.file.Path
 import dev.basedpython.pycharm.run.model.ByProgramModel
+import dev.basedpython.pycharm.run.test.report.ByTestReport
+import dev.basedpython.pycharm.run.test.report.ByTestRunReports
 import dev.basedpython.pycharm.util.BasedPythonBundle
 
 /**
@@ -39,7 +42,13 @@ import dev.basedpython.pycharm.util.BasedPythonBundle
  * result by and the editor looks it up by.
  *
  * A subtest is a test in its test, located by its test's key but with none of its own
- * ([ByTestKeys.subtestOf]); an xpass, which the tree would show as a pass, says so in its output.
+ * ([ByTestKeys.subtestOf]); an xpass, which the tree would show as a pass, says so in its output, with
+ * the reason `xfail` gave.
+ *
+ * What the reporter says beyond the standard messages is kept in [reports], and only there: each test's
+ * `byTestReport`, which the platform would print, unconsumed, and its output taken apart, `by`'s report
+ * sections from what the test wrote to its standard error, while every output message still reaches
+ * the console as it came.
  *
  * All recognized lines are consumed; unrecognized text still flows to the console
  * via the base implementation so nothing is lost.
@@ -47,12 +56,15 @@ import dev.basedpython.pycharm.util.BasedPythonBundle
  * @param staged whether the run's node ids name a tree `by run` staged: false for a run in place or of
  *   plain pytest, null when that cannot be told; see [ByTestSources.sourceFile]
  * @param fromTarget the file of the project a run target's path is, for a run on one
+ * @param reports where what the reporter says of each test beyond the standard messages is kept, null
+ *   to keep none
  */
-class ByTestEventsConverter(
+class ByTestEventsConverter internal constructor(
     testFrameworkName: String,
     consoleProperties: TestConsoleProperties,
     staged: Boolean? = null,
     fromTarget: ((String) -> Path?)? = null,
+    private val reports: ByTestRunReports? = null,
 ) : OutputToGeneralTestEventsConverter(testFrameworkName, consoleProperties) {
 
     /**
@@ -106,21 +118,53 @@ class ByTestEventsConverter(
         super.flushBufferOnProcessTermination(exitCode)
     }
 
+    override fun setProcessor(processor: GeneralTestEventsProcessor?) {
+        super.setProcessor(processor)
+        if (processor != null) reports?.watch(processor)
+    }
+
     override fun processServiceMessage(message: ServiceMessage, visitor: ServiceMessageVisitor) {
+        if (message.messageName == ByTestReport.MESSAGE) {
+            // the card's alone: the platform knows no such message, and would print it
+            val nodeId = message.attributes[NODE_ID] ?: return
+            val data = message.attributes[DATA] ?: return
+            reports?.recorder(nodeId)?.report = ByTestReport.parse(data)
+            return
+        }
         val keyed = keys.keyed(ids.identified(message))
+        record(keyed)
         xpassed(keyed)?.let { super.processServiceMessage(it, visitor) }
         super.processServiceMessage(keyed, visitor)
     }
 
+    /** Keeps what [message] says of its test's output and failure in [reports], for the card. */
+    private fun record(message: ServiceMessage) {
+        val reports = reports ?: return
+        val attributes = message.attributes
+        val nodeId = attributes[NODE_ID] ?: return
+        when (message.messageName) {
+            ServiceMessageTypes.TEST_STD_OUT -> attributes[OUT]?.let { reports.recorder(nodeId).stdout(it) }
+            ServiceMessageTypes.TEST_STD_ERR -> {
+                val text = attributes[OUT] ?: return
+                val section = attributes[BY_SECTION]
+                if (section == null) reports.recorder(nodeId).stderr(text) else reports.recorder(nodeId).section(section, attributes[PHASE], text)
+            }
+            ServiceMessageTypes.TEST_FAILED -> attributes[DETAILS]?.let { reports.recorder(nodeId).details = it }
+        }
+    }
+
     /**
      * What says a test passed where `xfail` expected it to fail, in its output, before [finished] says it
-     * finished, `outcome='xpassed'`: its row is a pass, and nothing else tells it from one. An xfail's
-     * row is a skip's, and its output says `expected failure:`, the message `by` gives it.
+     * finished, `outcome='xpassed'`, with the reason `xfail` gave, its `message`: its row is a pass, and
+     * nothing else tells it from one. An xfail's row is a skip's, and its output says `expected failure:`
+     * and the reason, the message `by` gives it.
      */
     private fun xpassed(finished: ServiceMessage): ServiceMessage? {
         if (finished.messageName != ServiceMessageTypes.TEST_FINISHED || finished.attributes[OUTCOME] != XPASSED) return null
         val name = finished.attributes[NAME] ?: return null
-        val builder = ServiceMessageBuilder.testStdOut(name).addAttribute(OUT, BasedPythonBundle.message("testOutcome.xpassed") + "\n")
+        val reason = finished.attributes[MESSAGE]?.takeIf { it.isNotBlank() }
+        val said = reason?.let { BasedPythonBundle.message("testOutcome.xpassed.reason", it) } ?: BasedPythonBundle.message("testOutcome.xpassed")
+        val builder = ServiceMessageBuilder.testStdOut(name).addAttribute(OUT, said + "\n")
         finished.attributes[NODE_ID]?.let { builder.addAttribute(NODE_ID, it) }
         return ServiceMessage.parse(builder.toString())
     }
@@ -168,6 +212,15 @@ class ByTestEventsConverter(
         const val NODE_ID = "nodeId"
         const val OUT = "out"
         const val OUTCOME = "outcome"
+        const val MESSAGE = "message"
+        const val DETAILS = "details"
+        const val DATA = "data"
+
+        /** What marks a `testStdErr` as a section of pytest's report `by` sends, and which: `log`, `warnings`, `live log`. */
+        const val BY_SECTION = "bySection"
+
+        /** The phase a section is of: `setup`, `call` or `teardown`. */
+        const val PHASE = "phase"
 
         /** The `outcome` of a test that passed where `xfail` expected it to fail. */
         const val XPASSED = "xpassed"

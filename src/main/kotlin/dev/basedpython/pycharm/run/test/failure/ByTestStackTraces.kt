@@ -65,13 +65,15 @@ internal class ByTestStackTraces(
 
     /**
      * Where the results tree opens a failed test when it is set to open the failed line: the deepest
-     * frame of [stacktrace] in the test's own file. The platform passes the text alone, so this reads
-     * it whatever [source] is.
+     * frame of the test's failure in its own file. The platform passes the text of the failure alone:
+     * the frames are the report's of the test that failed with it, where `by` sent one, and otherwise
+     * read from the text.
      */
     fun navigatable(project: Project, location: Location<*>, stacktrace: String): Navigatable? {
         val file = location.virtualFile ?: return null
+        val frames = (source as? ByReportedFailures)?.frames(stacktrace) ?: ByTracebacks.frames(stacktrace)
         val frame = ReadAction.computeBlocking<ByTestFrame?, RuntimeException> {
-            ByTracebacks.frames(stacktrace).lastOrNull { places.file(it.path) == file }
+            frames.lastOrNull { places.file(it) == file }
         } ?: return null
         return OpenFileDescriptor(project, file, frame.line - 1, 0)
     }
@@ -85,7 +87,7 @@ private class ByTestStackTraceParser(failed: ByFailedLine) :
  * Places the frames a run wrote in the project.
  *
  * A frame names its file as pytest does: relative to the directory it ran in, [workingDir] for a run
- * of the project's own files, or absolute — which a run on a run target writes as its own path, made
+ * of the project's own files — or, in `by`'s report, relative to the project's directory — or absolute — which a run on a run target writes as its own path, made
  * this machine's by [fromTarget], and `by` as the path the system gives it, spelled here as the project
  * spells its directory ([ByProjectSpelling]). A relative path not found there is a node id's file, which
  * [ByTestSources.sourceFile] finds as the run's tests are found, in the tree a `by run` stages when
@@ -101,27 +103,37 @@ internal class ByFramePlaces(
     private val fromTarget: ((String) -> Path?)?,
 ) {
 
-    /** Each path a run wrote, as the file it is; a run writes the same few again and again. */
-    private val files = ConcurrentHashMap<String, Found>()
+    /** Each path a run wrote, as the file it is, and whether it was from the project; a run writes the same few again and again. */
+    private val files = ConcurrentHashMap<Pair<String, Boolean>, Found>()
 
     private class Found(val file: VirtualFile?)
 
     @RequiresReadLock
     fun place(frame: ByTestFrame): ByPlacedFrame? {
-        val file = file(frame.path) ?: return null
+        val file = file(frame) ?: return null
         return ByPlacedFrame(file, ByTestKeys.pathOf(project, file), isOwn(file))
     }
 
-    /** The file of the project's [path] names, or null when it names none. */
-    fun file(path: String): VirtualFile? = files.computeIfAbsent(path) { Found(find(it)) }.file?.takeIf { it.isValid }
+    /** The file of the project [frame]'s path names, or null when it names none. */
+    fun file(frame: ByTestFrame): VirtualFile? = file(frame.path, frame.fromProject)
 
-    private fun find(reported: String): VirtualFile? {
+    /**
+     * The file of the project [path] names, or null when it names none; a relative one from the
+     * project's directory when [fromProject], as `by`'s report writes it, and otherwise from the directory
+     * pytest ran in, as its traceback does.
+     */
+    fun file(path: String, fromProject: Boolean = false): VirtualFile? =
+        files.computeIfAbsent(path to fromProject) { (path, fromProject) -> Found(find(path, fromProject)) }.file?.takeIf { it.isValid }
+
+    private fun find(reported: String, fromProject: Boolean): VirtualFile? {
         val path = reported.replace('\\', '/')
-        val file = if (ByTestKeys.isAbsolute(path)) {
-            val here = if (fromTarget == null) path else fromTarget(reported)?.invariantSeparatorsPathString ?: return null
-            at(here)
-        } else {
-            workingDir?.let { at("${it.trimEnd('/')}/$path") } ?: ByTestSources.sourceFile(project, path, staged)
+        val file = when {
+            ByTestKeys.isAbsolute(path) -> {
+                val here = if (fromTarget == null) path else fromTarget(reported)?.invariantSeparatorsPathString ?: return null
+                at(here)
+            }
+            fromProject -> ByTestSources.findSourceFile(project, path)
+            else -> workingDir?.let { at("${it.trimEnd('/')}/$path") } ?: ByTestSources.sourceFile(project, path, staged)
         }
         return file?.takeIf { it.extension.equals(path.substringAfterLast('/').substringAfterLast('.', ""), ignoreCase = true) }
     }

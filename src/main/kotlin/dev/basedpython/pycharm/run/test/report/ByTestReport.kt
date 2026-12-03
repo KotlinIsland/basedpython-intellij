@@ -1,0 +1,197 @@
+package dev.basedpython.pycharm.run.test.report
+
+import com.google.gson.JsonArray
+import com.google.gson.JsonElement
+import com.google.gson.JsonObject
+import com.google.gson.JsonParseException
+import com.google.gson.JsonParser
+import com.intellij.openapi.diagnostic.logger
+
+/**
+ * What `by`'s reporter tells of a finished test or subtest in its `byTestReport` service message, read
+ * off the report pytest made of it: what the failure card draws, and what a failure's frames are read
+ * from ([dev.basedpython.pycharm.run.test.failure.ByReportedFailures]). Each value of the test's is as pytest wrote it.
+ *
+ * @property outcome how it came out, as its standard messages say it; null for one this plugin does not know
+ * @property phase `setup`, `call` or `teardown`: the phase that decided it, null where nothing says
+ * @property params the pieces of its node id's bracket, one each time pytest parametrized it, in the
+ *   bracket's order; empty for a test that is not parametrized, null where `by` could not tell
+ * @property paramReprs each parameter's value, of a test that failed or errored only
+ * @property exception what the deciding phase raised, of a test that failed, errored or failed as expected
+ * @property causes the exceptions chained to [exception], the innermost first
+ * @property frames the frames of [exception] pytest's report shows, the deepest last
+ * @property log each record pytest's logging captured of the test; a subtest's records are its output only
+ * @property warnings each warning the test raised
+ */
+internal data class ByTestReport(
+    val outcome: Outcome?,
+    val phase: String?,
+    val durationMs: Long?,
+    val params: List<Param>?,
+    val paramReprs: Map<String, String>,
+    val exception: Raised?,
+    val causes: List<Cause>,
+    val frames: List<Frame>,
+    val log: List<LogRecord>,
+    val warnings: List<Warning>,
+) {
+
+    enum class Outcome(val wire: String) {
+        PASSED("passed"),
+        FAILED("failed"),
+        ERROR("error"),
+        SKIPPED("skipped"),
+        XFAILED("xfailed"),
+        XPASSED("xpassed"),
+        ;
+
+        companion object {
+            fun of(wire: String?): Outcome? = entries.firstOrNull { it.wire == wire }
+        }
+    }
+
+    /** One piece of a parametrized test's id: the [names] it parametrizes the test by, and pytest's [id] of it. */
+    data class Param(val names: List<String>, val id: String, val fixture: Boolean)
+
+    /**
+     * An exception: its [type] as python names it, pytest's line of it after the type, [message], and the
+     * lines pytest wrote under the line that raised it, [explanation], without their `E`.
+     */
+    data class Raised(val type: String, val message: String?, val explanation: List<String>, val comparison: Comparison?)
+
+    /** The two sides of a failed `==`, each one item a line where pytest wrote its full diff. */
+    data class Comparison(val op: String, val left: String, val right: String)
+
+    /** An exception chained to the next one outward, by [relation]. */
+    data class Cause(val type: String, val message: String?, val relation: Relation?, val frames: List<Frame>)
+
+    enum class Relation {
+        /** The next exception's `__cause__`, raised `from` it. */
+        CAUSE,
+
+        /** The next exception's `__context__`, raised while it was handled. */
+        CONTEXT,
+    }
+
+    /**
+     * A frame: its [file], relative to the project when it is in it, else absolute, its 1-based [line],
+     * whether it is a [library]'s and the [test] function's, and the [args] and [locals] pytest wrote of it.
+     */
+    data class Frame(
+        val file: String,
+        val line: Int,
+        val function: String?,
+        val library: Boolean,
+        val test: Boolean,
+        val args: Map<String, String>,
+        val locals: Map<String, String>,
+    )
+
+    data class LogRecord(val level: String, val logger: String?, val message: String, val file: String?, val line: Int?)
+
+    data class Warning(val category: String, val message: String, val file: String?, val line: Int?)
+
+    companion object {
+        private val LOG = logger<ByTestReport>()
+
+        /** The service message `by` sends a test's report in, as its `data`. */
+        const val MESSAGE = "byTestReport"
+
+        /** [data], a `byTestReport`'s json, or null when it is none: logged, as it is a `by` this plugin cannot read. */
+        fun parse(data: String): ByTestReport? = try {
+            read(JsonParser.parseString(data).asJsonObject)
+        } catch (e: JsonParseException) {
+            LOG.warn("a byTestReport that is not json: $data", e)
+            null
+        } catch (e: IllegalStateException) {
+            LOG.warn("a byTestReport not as by documents it: $data", e)
+            null
+        } catch (e: UnsupportedOperationException) {
+            LOG.warn("a byTestReport not as by documents it: $data", e)
+            null
+        }
+
+        private fun read(json: JsonObject): ByTestReport {
+            val sections = json.objectOrNull("sections")
+            return ByTestReport(
+                outcome = Outcome.of(json.stringOrNull("outcome")),
+                phase = json.stringOrNull("phase"),
+                durationMs = json.get("durationMs")?.takeUnless { it.isJsonNull }?.asLong,
+                params = json.arrayOrNull("params")?.map { it.asJsonObject.param() },
+                paramReprs = json.objectOrNull("paramReprs").strings(),
+                exception = json.objectOrNull("exception")?.let { raised ->
+                    Raised(
+                        type = raised.string("type"),
+                        message = raised.stringOrNull("message"),
+                        explanation = raised.arrayOrNull("explanation")?.map { it.asString }.orEmpty(),
+                        comparison = raised.objectOrNull("comparison")?.let {
+                            Comparison(it.string("op"), it.string("left"), it.string("right"))
+                        },
+                    )
+                },
+                causes = json.arrayOrNull("causes")?.map { element ->
+                    val cause = element.asJsonObject
+                    Cause(
+                        type = cause.string("type"),
+                        message = cause.stringOrNull("message"),
+                        relation = when (cause.stringOrNull("relation")) {
+                            "cause" -> Relation.CAUSE
+                            "context" -> Relation.CONTEXT
+                            else -> null
+                        },
+                        frames = cause.frames(),
+                    )
+                }.orEmpty(),
+                frames = json.frames(),
+                log = sections?.arrayOrNull("log")?.map { element ->
+                    val record = element.asJsonObject
+                    LogRecord(
+                        record.string("level"),
+                        record.stringOrNull("logger"),
+                        record.string("message"),
+                        record.stringOrNull("file"),
+                        record.intOrNull("line"),
+                    )
+                }.orEmpty(),
+                warnings = sections?.arrayOrNull("warnings")?.map { element ->
+                    val warning = element.asJsonObject
+                    Warning(warning.string("category"), warning.string("message"), warning.stringOrNull("file"), warning.intOrNull("line"))
+                }.orEmpty(),
+            )
+        }
+
+        private fun JsonObject.param() = Param(
+            names = arrayOrNull("names")?.map { it.asString }.orEmpty(),
+            id = string("id"),
+            fixture = get("fixture")?.takeUnless { it.isJsonNull }?.asBoolean == true,
+        )
+
+        private fun JsonObject.frames(): List<Frame> = arrayOrNull("frames")?.map { element ->
+            val frame = element.asJsonObject
+            Frame(
+                file = frame.string("file"),
+                line = frame.get("line").asInt,
+                function = frame.stringOrNull("function"),
+                library = frame.get("library")?.takeUnless { it.isJsonNull }?.asBoolean == true,
+                test = frame.get("test")?.takeUnless { it.isJsonNull }?.asBoolean == true,
+                args = frame.objectOrNull("args").strings(),
+                locals = frame.objectOrNull("locals").strings(),
+            )
+        }.orEmpty()
+
+        private fun JsonObject?.strings(): Map<String, String> =
+            this?.entrySet()?.associate { (name, value) -> name to value.asString }.orEmpty()
+
+        private fun JsonObject.present(name: String): JsonElement? = get(name)?.takeUnless { it.isJsonNull }
+
+        private fun JsonObject.string(name: String): String = checkNotNull(present(name)) { "no $name" }.asString
+
+        private fun JsonObject.stringOrNull(name: String): String? = present(name)?.asString
+
+        private fun JsonObject.intOrNull(name: String): Int? = present(name)?.asInt
+
+        private fun JsonObject.objectOrNull(name: String): JsonObject? = present(name)?.asJsonObject
+
+        private fun JsonObject.arrayOrNull(name: String): JsonArray? = present(name)?.asJsonArray
+    }
+}
