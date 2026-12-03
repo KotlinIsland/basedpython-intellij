@@ -6,7 +6,7 @@ import com.intellij.openapi.editor.EditorFactory
 import com.intellij.openapi.util.Disposer
 import com.intellij.testFramework.PlatformTestUtil
 import com.intellij.testFramework.junit5.fixture.TestFixtures
-import com.intellij.util.ui.UIUtil
+import dev.basedpython.pycharm.run.test.report.ByRecordedConsole.Companion.drawnTexts
 import dev.basedpython.pycharm.run.test.report.ByRecordedConsole.Companion.find
 import dev.basedpython.pycharm.run.test.report.ByTestCardModel.Captured
 import dev.basedpython.pycharm.run.test.report.ByTestCardModel.Kind
@@ -22,9 +22,6 @@ import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
-import java.awt.Component
-import javax.swing.JEditorPane
-import javax.swing.text.JTextComponent
 
 /**
  * The failure card of each test of a run `by`'s reporter spoke for, and the summary of the run, as a real
@@ -49,30 +46,7 @@ class ByTestCardTest {
         }
     }
 
-    /**
-     * Selects [proxy] in the results tree, as a click does, until [shown]: again while the results select
-     * another of themselves, as they do as the run ends.
-     */
-    private fun select(proxy: SMTestProxy, shown: () -> Boolean) {
-        val viewer = run.console.resultsViewer
-        var polls = 0
-        viewer.selectAndNotify(proxy)
-        PlatformTestUtil.waitWithEventsDispatching("the selection should be shown", {
-            // a card is drawn a while after it is selected, so another selection is not made at once
-            if (!shown() && ++polls % RESELECT_EVERY == 0) viewer.selectAndNotify(proxy)
-            shown()
-        }, 10)
-    }
-
-    /**
-     * The text of each text component of the card drawn now, its explanations, notes and diff, but not of
-     * the console it hides: a comment's as its document reads, without the lines around it.
-     */
-    private fun ByTestReportPanel.drawnTexts(): List<String> =
-        UIUtil.uiTraverser(this).traverse().filter(JTextComponent::class.java)
-            .filter { text -> generateSequence<Component>(text) { it.parent }.takeWhile { it !== this }.all { it.isVisible } }
-            .map { text -> text.document.getText(0, text.document.length).let { if (text is JEditorPane) it.trim() else it } }
-            .toList()
+    private fun select(proxy: SMTestProxy, shown: () -> Boolean) = run.select(proxy, shown)
 
     @Test
     fun `a failed comparison has its parameters, the line it failed on and both sides`() = onEdt {
@@ -81,7 +55,7 @@ class ByTestCardTest {
         val square = card(tree, "test_square[3-10]")
         assertEquals(Kind.FAILED, square.kind)
         assertEquals(listOf("n=3", "sq=10"), square.chips)
-        assertEquals(ByTestReport.Comparison("==", "9", "10", ByTestReport.SourceRange("tests/test_report.py", 41, 41, 20, 22, literal = false), "9"), square.raised?.comparison)
+        assertEquals(ByTestReport.Comparison("==", "9", "10", ByTestReport.SourceRange("tests/test_report.py", 41, 41, 20, 22, literal = false, repeated = false), "9"), square.raised?.comparison)
         val failing = checkNotNull(square.failing)
         assertEquals(41, failing.line)
         assertEquals(run.testFile, failing.file)
@@ -401,10 +375,5 @@ class ByTestCardTest {
         } finally {
             Disposer.dispose(disposable)
         }
-    }
-
-    private companion object {
-        /** How many polls a selection is given to be drawn before it is made again. */
-        const val RESELECT_EVERY = 50
     }
 }

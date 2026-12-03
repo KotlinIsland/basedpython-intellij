@@ -1,6 +1,7 @@
 package dev.basedpython.pycharm.run.test.report
 
 import com.intellij.execution.TestStateStorage
+import com.intellij.execution.configurations.GeneralCommandLine
 import com.intellij.execution.executors.DefaultRunExecutor
 import com.intellij.execution.filters.HyperlinkInfo
 import com.intellij.execution.process.NopProcessHandler
@@ -16,12 +17,18 @@ import com.intellij.openapi.util.Disposer
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.testFramework.PlatformTestUtil
 import com.intellij.testFramework.fixtures.CodeInsightTestFixture
+import com.intellij.util.ui.UIUtil
+import dev.basedpython.pycharm.run.ByProcessHandler
 import dev.basedpython.pycharm.run.model.ByReplies
 import dev.basedpython.pycharm.run.test.ByTestConfiguration
 import dev.basedpython.pycharm.run.test.ByTestConfigurationType
 import dev.basedpython.pycharm.run.test.tree.ByTestKeys
+import java.awt.Component
 import java.io.IOException
 import java.nio.charset.Charset
+import java.nio.file.Files
+import javax.swing.JEditorPane
+import javax.swing.text.JTextComponent
 
 /**
  * A recorded run of `by`'s reporter ([ByReplies.pytestReport]) through the test configuration's own
@@ -74,26 +81,56 @@ internal class ByRecordedConsole(
     /**
      * [output], what the run wrote with the project's root at `/probe`, through a console the
      * configuration made, until the platform has kept [last]'s result; [edit] changes each line first.
+     *
+     * [fromProcess]: as a process writes it, its bytes UTF-8, as `by` writes them, read by the process
+     * handler a `by` run has ([ByProcessHandler]) in the charset `by`'s command line has, UTF-8
+     * ([dev.basedpython.pycharm.run.byCommandLine]); otherwise each line is handed to the console as text.
      */
     fun run(
         output: (String) -> String = recording::output,
         last: String = LAST_TEST,
         edit: (String) -> String = { it },
         console: (SMTRunnerConsoleView) -> SMTRunnerConsoleView = { it },
+        fromProcess: Boolean = false,
     ): SMTestProxy.SMRootTestProxy {
         val root = testFile.path.removeSuffix("/$testFilePath")
         val properties = configuration.testConsoleProperties(configuration, DefaultRunExecutor.getRunExecutorInstance(), null, projectPaths = true)
-        val handler = NopProcessHandler()
+        val lines = output(root).lineSequence().map { edit(it) + "\n" }
+        val handler = if (fromProcess) {
+            val written = Files.createTempFile("by-run", ".txt")
+            Disposer.register(fixture.testRootDisposable) { Files.deleteIfExists(written) }
+            Files.write(written, lines.joinToString("").toByteArray(Charsets.UTF_8))
+            ByProcessHandler(GeneralCommandLine("cat", written.toString()).withCharset(Charsets.UTF_8), finishesOnItsOwn = { true })
+        } else {
+            NopProcessHandler()
+        }
         this.console = console(ByTestConsoleView.createAndAttach("pytest (by)", handler, properties) as SMTRunnerConsoleView)
         Disposer.register(fixture.testRootDisposable, this.console)
         handler.startNotify()
-        for (line in output(root).lineSequence()) handler.notifyTextAvailable(edit(line) + "\n", ProcessOutputTypes.STDOUT)
-        handler.destroyProcess()
+        if (handler is NopProcessHandler) {
+            for (line in lines) handler.notifyTextAvailable(line, ProcessOutputTypes.STDOUT)
+            handler.destroyProcess()
+        }
         val tree = this.console.resultsViewer.testsRootNode
         val storage = TestStateStorage.getInstance(project)
         val key = ByTestKeys.of(project, files.getValue(lastFilePath), last)
         PlatformTestUtil.waitWithEventsDispatching("the run's results should be kept", { !tree.isInProgress && storage.getState(key) != null }, 10)
         return tree
+    }
+
+    /**
+     * Selects [proxy] in the results tree, as a click does, until [shown]: again while the results select
+     * another of themselves, as they do as the run ends.
+     */
+    fun select(proxy: SMTestProxy, shown: () -> Boolean) {
+        val viewer = console.resultsViewer
+        var polls = 0
+        viewer.selectAndNotify(proxy)
+        PlatformTestUtil.waitWithEventsDispatching("the selection should be shown", {
+            // a card is drawn a while after it is selected, so another selection is not made at once
+            if (!shown() && ++polls % RESELECT_EVERY == 0) viewer.selectAndNotify(proxy)
+            shown()
+        }, 10)
     }
 
     /** Forgets what the platform kept of the probe's tests: the light project, and so its storage, outlives a test. */
@@ -109,6 +146,19 @@ internal class ByRecordedConsole(
 
         /** The last test of the report's probe, whose result the platform keeps last. */
         const val LAST_TEST = "test_call_and_cut_teardown"
+
+        /** How many polls a selection is given to be drawn before it is made again. */
+        private const val RESELECT_EVERY = 50
+
+        /**
+         * The text of each text component of the card drawn now, its explanations, notes and diff, but not of
+         * the console it hides: a comment's as its document reads, without the lines around it.
+         */
+        fun ByTestReportPanel.drawnTexts(): List<String> =
+            UIUtil.uiTraverser(this).traverse().filter(JTextComponent::class.java)
+                .filter { text -> generateSequence<Component>(text) { it.parent }.takeWhile { it !== this }.all { it.isVisible } }
+                .map { text -> text.document.getText(0, text.document.length).let { if (text is JEditorPane) it.trim() else it } }
+                .toList()
 
         fun SMTestProxy.find(name: String): SMTestProxy = allTests.filterIsInstance<SMTestProxy>().single { it.name == name }
 

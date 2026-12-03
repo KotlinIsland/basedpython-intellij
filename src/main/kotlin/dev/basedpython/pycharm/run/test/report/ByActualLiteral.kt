@@ -13,13 +13,13 @@ package dev.basedpython.pycharm.run.test.report
 internal object ByActualLiteral {
 
     /**
-     * A string as a `str`'s `repr` writes it: its [value], and whether each character of it is [plain]:
-     * one python prints as itself, a quote, a backslash, a line break or a tab, which a string literal
-     * of any quotes holds as its own escaping writes it. A carriage return is not, as python reads one
-     * written as itself as a line break, nor is a character `repr` writes as `\x`, `\u` or `\U`: a
-     * control character, an invisible one, half of a surrogate pair.
+     * A string as a `str`'s `repr` writes it: its [value], and whether that is [exact], a string of the
+     * str's very characters. A python `str` is of code points and a string here of UTF-16 units, which
+     * hold every code point a `str` can, half of a surrogate pair too, each as itself: but not a high
+     * half right before a low one, as `'\ud83d\ude00'`, two code points UTF-16 holds as the one character
+     * they make, `😀`, which is another `str`. So is `by`'s text of it, as teamcity's escapes are UTF-16.
      */
-    data class Str(val value: String, val plain: Boolean)
+    data class Str(val value: String, val exact: Boolean)
 
     /** The string [literal] reads back as; null where [literal] is not a `str`'s `repr`, as an int's, a bytes', a tuple's. */
     fun string(literal: String): Str? {
@@ -27,7 +27,9 @@ internal object ByActualLiteral {
         val quote = literal[0]
         if ((quote != '\'' && quote != '"') || literal[literal.length - 1] != quote) return null
         val value = StringBuilder(literal.length)
-        var plain = true
+        var exact = true
+        // the code point appended last, whose high half a low one after it would pair with
+        var last = -1
         var index = 1
         val end = literal.length - 1
         while (index < end) {
@@ -35,6 +37,7 @@ internal object ByActualLiteral {
             if (character == quote) return null
             if (character != '\\') {
                 value.append(character)
+                last = character.code
                 index++
                 continue
             }
@@ -47,16 +50,15 @@ internal object ByActualLiteral {
                 else -> 0
             }
             if (digits == 0) {
-                value.append(
-                    when (escape) {
-                        '\\', '\'', '"' -> escape
-                        'n' -> '\n'
-                        't' -> '\t'
-                        'r' -> '\r'
-                        else -> return null
-                    },
-                )
-                if (escape == 'r') plain = false
+                val escaped = when (escape) {
+                    '\\', '\'', '"' -> escape
+                    'n' -> '\n'
+                    't' -> '\t'
+                    'r' -> '\r'
+                    else -> return null
+                }
+                value.append(escaped)
+                last = escaped.code
                 index += 2
                 continue
             }
@@ -74,10 +76,11 @@ internal object ByActualLiteral {
                 codePoint = codePoint * 16 + digit
                 if (codePoint > Character.MAX_CODE_POINT) return null
             }
-            plain = false
+            if (last in Char.MIN_HIGH_SURROGATE.code..Char.MAX_HIGH_SURROGATE.code && codePoint in Char.MIN_LOW_SURROGATE.code..Char.MAX_LOW_SURROGATE.code) exact = false
             value.appendCodePoint(codePoint)
+            last = codePoint
             index = to
         }
-        return Str(value.toString(), plain)
+        return Str(value.toString(), exact)
     }
 }

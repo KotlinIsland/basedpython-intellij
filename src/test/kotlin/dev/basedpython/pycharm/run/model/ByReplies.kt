@@ -109,8 +109,10 @@ internal object ByReplies {
     fun pytestReport(): TeamcityRun = teamcityRun("pytest-report.json")
 
     /**
-     * A pytest run of failed `==`s, for where `by` (c8866b2e9, recorded at 0d7749c5a) says the right side is written, its
-     * `rightRange`, whether that is a literal, and the actual value as one (`actualLiteral`): of an int,
+     * A pytest run of failed `==`s, for where `by` (c8866b2e9, recorded at 45f47bd25) says the right side is written, its
+     * `rightRange`, whether that is a literal and in a loop's body (`repeated`, from 45f47bd25), the actual value as one
+     * (`actualLiteral`), and both sides as their very characters, every control character and half of a surrogate pair
+     * a teamcity escape and the stream UTF-8 throughout (from bd3fcbe62): of an int,
      * a string, a multi-line string, a dict, a list, an object with no literal, a non-ASCII string, a
      * right side on a line of its own and one over several, a triple-quoted string, quotes and
      * backslashes, a raw string, a concatenation, a name, an assert in a helper beside the test and in
@@ -119,7 +121,9 @@ internal object ByReplies {
      * int, a float, `-0.0`, a bool, `None`, bytes, a tuple, a list, a dict, a set, a nested value, a
      * string of escapes and half a surrogate pair, a multi-line dict right side, a name and a call on the
      * right, a chain failing at its middle and at its last pair, a parametrized test, an assert in a loop,
-     * a subtest, a helper two tests fail, an empty set, a frozenset and a nan; in the latin-1
+     * a subtest, a helper two tests fail, an empty set, a frozenset and a nan, an assert in a `while`, in a function
+     * defined in a `for`'s body and in a loop's `else`, an astral character, a str of the two halves of a surrogate
+     * pair, an escape character and a carriage return into a triple-quoted string; in the latin-1
      * `test_latin1.py`, a `€` and an `è`; in the `.by`, an int, and a transpile-written enum qualifier on
      * the right and on the left; run as [pytestTeamcity]'s is, recorded in `by-replies/pytest-accept.json`.
      */

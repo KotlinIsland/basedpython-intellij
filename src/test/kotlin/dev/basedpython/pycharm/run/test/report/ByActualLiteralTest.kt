@@ -35,11 +35,16 @@ class ByActualLiteralTest {
     }
 
     @Test
-    fun `a string is plain where python prints each of its characters as itself, a line break and a tab among them`() {
-        val plain = listOf("''", "'a'", "\"it's\"", "'say \"hi\"'", "'both \\' and \"'", "'\\\\'", "'\\n\\t'", "'\u00e9\u20ac'", "'\ud83d\ude00'")
-        val escaped = listOf("'\\r'", "'\\x00'", "'\\u200b'", "'\\udc80'", "'\\U000e0001'")
-        for (repr in plain) assertEquals(true, ByActualLiteral.string(repr)?.plain, repr)
-        for (repr in escaped) assertEquals(false, ByActualLiteral.string(repr)?.plain, repr)
+    fun `a string is exact but where it holds the two halves of a surrogate pair, which UTF-16 holds as the character they make`() {
+        val exact = listOf(
+            "''", "'a'", "\"it's\"", "'\\\\'", "'\\n\\t'", "'\\r'", "'\\x00\\x1b'", "'\\u200b'", "'\\udc80'", "'\\ud83d'",
+            "'\\ude00\\ud83d'", "'\\ud83da\\ude00'", "'\\U000e0001'", "'\u00e9\u20ac'", "'\ud83d\ude00'", "'\ud83d\ude00\\udc80'",
+        )
+        val paired = listOf("'\\ud83d\\ude00'", "'a\\udbff\\udfffb'")
+        for (repr in exact) assertEquals(true, ByActualLiteral.string(repr)?.exact, repr)
+        for (repr in paired) assertEquals(false, ByActualLiteral.string(repr)?.exact, repr)
+        // read back as the character they make, which python's str of them is not
+        assertEquals("\ud83d\ude00", ByActualLiteral.string("'\\ud83d\\ude00'")?.value)
     }
 
     @Test

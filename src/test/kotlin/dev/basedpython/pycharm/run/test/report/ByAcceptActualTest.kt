@@ -17,8 +17,10 @@ import com.intellij.openapi.util.UserDataHolderBase
 import com.intellij.psi.PsiDocumentManager
 import com.intellij.testFramework.PlatformTestUtil
 import com.intellij.testFramework.junit5.fixture.TestFixtures
+import com.intellij.util.LineSeparator
 import dev.basedpython.pycharm.run.model.ByReplies
 import dev.basedpython.pycharm.run.test.failure.ByTestFailedLines
+import dev.basedpython.pycharm.run.test.report.ByRecordedConsole.Companion.drawnTexts
 import dev.basedpython.pycharm.run.test.report.ByRecordedConsole.Companion.find
 import dev.basedpython.pycharm.run.test.tree.ByTestKeys
 import dev.basedpython.pycharm.testFramework.asBasedPythonProject
@@ -37,11 +39,12 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
 /**
- * Accept Actual, as a real `by` (c8866b2e9) reported where the right side of each failed `==` is
- * written, whether it is a literal, and the actual value as a literal ([ByReplies.pytestAccept]),
- * through the test configuration's own console: what is offered from those alone, what is written, its
- * undo, the file's charset, the values other tests reach the same `==` with, the platform's own diff,
- * and that nothing is written once the text `by` described is no longer there.
+ * Accept Actual, as a real `by` (45f47bd25) reported where the right side of each failed `==` is
+ * written, whether it is a literal and in a loop, the actual value as a literal, and both sides as
+ * their very characters ([ByReplies.pytestAccept]), through the test configuration's own console: what
+ * is offered from those alone, what is written, its undo, the file's charset, the values other tests
+ * and other passes of a loop reach the same `==` with, the platform's own diff, and that nothing is
+ * written once the text `by` described is no longer there.
  */
 @TestFixtures
 class ByAcceptActualTest {
@@ -67,11 +70,11 @@ class ByAcceptActualTest {
     fun forget() = run.forget()
 
     /** The probe's files in a project basedpython owns the `.py` of, the recording run through its console, then [body]. */
-    private fun recorded(beforeRun: () -> Unit = {}, body: (SMTestProxy) -> Unit) = onEdt(RUN_TIMEOUT) {
+    private fun recorded(beforeRun: () -> Unit = {}, fromProcess: Boolean = false, body: (SMTestProxy) -> Unit) = onEdt(RUN_TIMEOUT) {
         asBasedPythonProject(project) {
             run.addProbe()
             beforeRun()
-            val tree = run.run(last = "test_nan")
+            val tree = run.run(last = LAST_TEST, fromProcess = fromProcess)
             body(tree)
         }
     }
@@ -96,34 +99,43 @@ class ByAcceptActualTest {
 
     @Test
     fun `it is offered from by's rightRange, its literal and actualLiteral alone`() = recorded { tree ->
-        // a string over a plain string literal: written into the literal
+        // a string over a plain string literal: written into the literal, a character python's repr escapes too
         val intoLiteral = listOf(
             "test_str", "test_multiline_str", "test_unicode", "test_multiline_right", "test_triple", "test_triple_lines",
             "test_quote", "test_raw", "test_by_str", "test_by_qualified_left", "test_commented", "test_latin1",
+            "test_str_escapes", "test_astral", "test_control", "test_carriage_return",
         )
-        // anything else: actualLiteral over the right side, a string over a concatenation, an int, a string a python
-        // repr escapes, a helper's literal
+        // anything else: actualLiteral over the right side, a string over a concatenation, an int, a helper's literal, and
+        // a str of the two halves of a surrogate pair, which no string here is of
         val overRange = listOf(
             "test_int", "test_dict", "test_list", "test_multiline_dict_right", "test_concatenated", "test_helper",
             "test_str_vs_int", "test_bytes", "test_by_int", "test_int_value", "test_float", "test_negative_zero", "test_bool",
             "test_none", "test_bytes_value", "test_tuple", "test_list_value", "test_dict_value", "test_set", "test_nested",
-            "test_str_escapes", "test_multiline_dict", "test_chain_last", "test_loop",
+            "test_multiline_dict", "test_chain_last", "test_loop_else", "test_surrogate_pair",
         )
         // no actualLiteral (an object, an empty set, a frozenset, a nan); a right side that is no literal (a name, a call,
         // an f-string, a .by's call whose enum the transpile qualified, a chain's middle pair, which by says nothing of);
         // no rightRange (a helper of another module, a walrus, a .by's triple-quoted string and its ?? the transpile
-        // wrote, a file the test changed); a € the latin-1 file cannot hold; and those other values reach
+        // wrote, a file the test changed); a € the latin-1 file cannot hold; and those other values reach, other cases,
+        // subtests, tests and passes of a loop
         val refused = listOf(
             "test_object", "test_empty_set", "test_frozenset", "test_nan", "test_name", "test_name_right", "test_call_right",
             "test_fstring", "test_by_qualified", "test_chain_middle", "test_other_file", "test_walrus", "test_by_triple",
             "test_by_right_written", "test_edited", "test_euro", "test_double[2]", "(i=1)", "test_square_three", "test_square_five",
+            "test_loop", "test_while", "test_function_in_loop",
         )
         assertEquals(emptyList<String>(), intoLiteral.filter { target(tree, it)?.literal == null }, "should be written into the literal")
         assertEquals(emptyList<String>(), overRange.filter { target(tree, it).let { it == null || it.literal != null } }, "should be written over")
         assertEquals(emptyList<String>(), refused.filter { target(tree, it) != null }, "should not be offered")
         // the string is actualLiteral's, read as python's repr writes it, the half of a surrogate pair too
         assertEquals("say \"hi\"\\", checkNotNull(target(tree, "test_quote")).string)
-        assertEquals("'tab\\there\\x00\\u200b\\udc80'", checkNotNull(target(tree, "test_str_escapes")).actualLiteral)
+        val escapes = checkNotNull(target(tree, "test_str_escapes"))
+        assertEquals("'tab\\there\\x00\\u200b\\udc80'", escapes.actualLiteral)
+        assertEquals("tab\there\u0000\u200b\udc80", escapes.string)
+        // written through the literal's own escapes: the nul and the half of a pair, which no file holds as themselves, escaped
+        assertEquals("\"tab\there\\x00\u200b\\udc80\"", escapes.text)
+        // the two halves of a pair: what the IDE reads of the str is the character they make, which python's str is not
+        assertEquals("'\\ud83d\\ude00'", checkNotNull(target(tree, "test_surrogate_pair")).text)
         // by's place of each, anchored as its report arrived: its columns are UTF-16 units, a right side on a line of its own
         assertEquals("\"é😀y\"", checkNotNull(target(tree, "test_unicode")).literal?.text)
         assertEquals("\"abc\"", checkNotNull(target(tree, "test_multiline_right")).literal?.text)
@@ -164,11 +176,16 @@ class ByAcceptActualTest {
                 "test_dict_value" to (38 to "    assert dict(a=1, b=[1, 2]) == {'a': 1, 'b': [1, 2]}"),
                 "test_set" to (42 to "    assert {1, 2} | {3} == {1, 2, 3}"),
                 "test_nested" to (46 to "    assert {\"k\": [(1, 2.5, None), {True, b\"x\"}], \"s\": \"é\\n\"} == {'k': [(1, 2.5, None), {b'x', True}], 's': 'é\\n'}"),
-                // escapes python's repr writes, and so is written: its tab, nul, zero-width space and half a surrogate pair
-                "test_str_escapes" to (50 to "    assert \"tab\\there\\x00\u200b\" + \"\\udc80\" == 'tab\\there\\x00\\u200b\\udc80'"),
+                // into its literal: its tab and zero-width space as themselves, its nul and half a surrogate pair escaped
+                "test_str_escapes" to (50 to "    assert \"tab\\there\\x00\u200b\" + \"\\udc80\" == \"tab\there\\x00\u200b\\udc80\""),
                 "test_multiline_dict" to (55 to "    assert actual == {'alpha': 1, 'beta': [1, 2, 3], 'gamma': {'delta': 'epsilon'}, 'zeta': (1, 2)}"),
                 "test_chain_last" to (76 to "    assert 1 == 1 == 1"),
-                "test_loop" to (86 to "        assert n * n == 4"),
+                // a loop's else runs once
+                "test_loop_else" to (138 to "        assert 2 * 2 == 4"),
+                "test_astral" to (142 to "    assert \"a\" + \"😀\" == \"a😀\""),
+                // the halves as python's repr writes them, as no string here holds them apart from the character they make
+                "test_surrogate_pair" to (146 to "    assert \"\\ud83d\" + \"\\ude00\" == '\\ud83d\\ude00'"),
+                "test_control" to (150 to "    assert \"\\x1b[1m\" + \"bold\" == \"\\x1b[1mbold\""),
             ),
             "tests/test_by.by" to listOf(
                 "test_by_str" to (6 to "    assert word == \"ab\""),
@@ -202,6 +219,9 @@ class ByAcceptActualTest {
         // a triple-quoted string keeps its line breaks
         assertTrue(accept.accept(capture(tree, "test_triple")))
         assertEquals(listOf("    assert \"one\\ntwo\" == \"\"\"one", "two\"\"\""), listOf(line(55), line(56)))
+        // and a carriage return is escaped there too, which python would read as a line break and no document holds
+        assertTrue(accept.accept(capture(tree, "test_carriage_return")))
+        assertEquals(listOf("    assert \"one\\r\\ntwo\" == \"\"\"one\\r", "two\"\"\""), listOf(line(154, VALUES), line(155, VALUES)))
     }
 
     @Test
@@ -222,12 +242,16 @@ class ByAcceptActualTest {
 
     @Test
     fun `an assertion other values reach is not offered, and one in a helper says so`() = recorded { tree ->
-        // each case of a parametrized test runs it, a subtest's test may with each subtest, and two tests failed square()'s
+        // each case of a parametrized test runs it, a subtest's test may with each subtest, two tests failed square()'s,
+        // and each pass of a loop runs it, of a for, of a while and of a function defined in a for's body, as by says
         val refusals = mapOf(
             "test_double[2]" to ByAcceptActual.Refusal.PARAMETRIZED,
             "(i=1)" to ByAcceptActual.Refusal.SUBTEST,
             "test_square_three" to ByAcceptActual.Refusal.SHARED,
             "test_square_five" to ByAcceptActual.Refusal.SHARED,
+            "test_loop" to ByAcceptActual.Refusal.REPEATED,
+            "test_while" to ByAcceptActual.Refusal.REPEATED,
+            "test_function_in_loop" to ByAcceptActual.Refusal.REPEATED,
         )
         for ((test, refusal) in refusals) {
             assertNull(target(tree, test), test)
@@ -238,13 +262,15 @@ class ByAcceptActualTest {
             assertEquals(refusal, card.acceptRefusal, test)
         }
         assertEquals("    assert n * 2 == 2", line(81, VALUES))
-        // nothing refused where it is offered, or where by said too little to offer it
-        for (test in listOf("test_str", "test_loop", "test_object", "test_name", "test_chain_middle")) assertNull(accept.refusal(capture(tree, test)), test)
+        assertEquals("        assert n * n == 1", line(86, VALUES))
+        assertEquals("Accept Actual is not offered: each pass of the loop runs this assertion", ByAcceptActual.Refusal.REPEATED.text)
+        // nothing refused where it is offered, a loop's else among it, which runs once, or where by said too little to offer it
+        for (test in listOf("test_str", "test_loop_else", "test_object", "test_name", "test_chain_middle")) assertNull(accept.refusal(capture(tree, test)), test)
         // a helper beside the test: offered, and the card says other tests may run it
         assertEquals("check", checkNotNull(target(tree, "test_helper")).helper)
         assertEquals("check", card(tree, "test_helper").acceptHelper)
-        // the test's own assertion, in a loop too, which nothing by sends tells: no word of it
-        assertNull(card(tree, "test_loop").acceptHelper)
+        // the test's own assertion, in a loop's else too: no word of it
+        assertNull(card(tree, "test_loop_else").acceptHelper)
         assertNull(card(tree, "test_str").acceptHelper)
     }
 
@@ -316,9 +342,9 @@ class ByAcceptActualTest {
             assertEquals("    assert \"abc\" + \"d\" == \"abcd\"", line(18))
             WriteCommandAction.runWriteCommandAction(project) { expected.document.insertString(4, "\"!") }
             assertEquals("    assert \"abc\" + \"d\" == \"abcd\\\"!\"", line(18))
-            // a character no literal holds as written is not
+            // a character no file holds as itself is written as its escape
             WriteCommandAction.runWriteCommandAction(project) { expected.document.insertString(0, "\u0000") }
-            assertEquals("    assert \"abc\" + \"d\" == \"abcd\\\"!\"", line(18))
+            assertEquals("    assert \"abc\" + \"d\" == \"\\x00abcd\\\"!\"", line(18))
         } finally {
             expected.onAssigned(false)
         }
@@ -326,14 +352,41 @@ class ByAcceptActualTest {
         val multiline = shown("test_multiline_str")
         assertEquals("one\n2\nthree", multiline.document.text)
         multiline.onAssigned(false)
+        // a string of control characters and half a surrogate pair, each as itself on both sides, by's text being the
+        // string's very characters: editable, and the actual side applied is written into the literal through its escapes
+        for ((name, at) in listOf("test_str_escapes" to 50, "test_control" to 150)) {
+            val written = checkNotNull(target(tree, name)).text
+            val diff = request(name)
+            val actual = (diff.contents[1] as DocumentContent).document.text
+            assertEquals(checkNotNull(capture(tree, name).report?.exception?.comparison).left, actual, name)
+            val side = (diff.contents[0] as DocumentContent).also { it.onAssigned(true) }
+            try {
+                assertTrue(side.document.isWritable, name)
+                WriteCommandAction.runWriteCommandAction(project) { side.document.setText(actual) }
+            } finally {
+                side.onAssigned(false)
+            }
+            assertEquals(written, line(at, VALUES).substringAfter(" == "), name)
+        }
+        assertEquals("    assert \"tab\\there\\x00\u200b\" + \"\\udc80\" == \"tab\there\\x00\u200b\\udc80\"", line(50, VALUES))
+        assertEquals("    assert \"\\x1b[1m\" + \"bold\" == \"\\x1b[1mbold\"", line(150, VALUES))
         // any other value's sides are pprint's text, not python, which no edit is written into the test as: the run's
-        // text, read-only; as is that of a string whose text is not it, and of a test other values reach
-        for ((name, text) in listOf("test_int" to "4", "test_dict" to "{'a': 1, 'b': [1, 2, 4]}", "test_str_escapes" to "x", "test_double[2]" to "2")) {
+        // text, read-only; as is that of a test other values reach, of a str of the halves of a pair, whose diff shows the
+        // character they make on both sides, and of a string with a carriage return, which the diff's documents hold as a
+        // line break, its separator CRLF
+        val readOnly = listOf(
+            "test_int" to "4", "test_dict" to "{'a': 1, 'b': [1, 2, 4]}", "test_double[2]" to "2", "test_loop" to "1",
+            "test_surrogate_pair" to "😀", "test_carriage_return" to "one\ntwo",
+        )
+        for ((name, text) in readOnly) {
             val shown = shown(name)
             assertEquals(text, shown.document.text, name)
             assertFalse(shown.document.isWritable, name)
             shown.onAssigned(false)
         }
+        assertEquals("😀", (request("test_surrogate_pair").contents[1] as DocumentContent).document.text)
+        val carriage = request("test_carriage_return").contents[1] as DocumentContent
+        assertEquals("one\ntwo" to LineSeparator.CRLF, carriage.document.text to carriage.lineSeparator)
         // whose card's Accept Actual writes it
         assertTrue(accept.accept(capture(tree, "test_dict")))
         assertEquals("    assert {\"a\": 1, \"b\": [1, 2, 3]} == {'a': 1, 'b': [1, 2, 3]}", line(26))
@@ -383,12 +436,61 @@ class ByAcceptActualTest {
         assertTrue(card(tree, "test_dict_value").accepted)
     }
 
+    @Test
+    fun `the card says each pass of the loop runs it, and shows, copies and writes a string's very characters`() = recorded { tree ->
+        val panel = checkNotNull((run.console as ByTestConsoleView).reportPanel)
+        for (test in listOf("test_loop", "test_while", "test_function_in_loop")) {
+            run.select(tree.find(test)) { panel.shownText?.startsWith("Failed: $test") == true }
+            val drawn = panel.drawnTexts()
+            assertTrue(drawn.contains(ByAcceptActual.Refusal.REPEATED.text), "$test: $drawn")
+        }
+        // a loop's else runs once: offered, and no word of other values
+        run.select(tree.find("test_loop_else")) { panel.shownText?.startsWith("Failed: test_loop_else") == true }
+        assertTrue(panel.drawnTexts().none { it.startsWith("Accept Actual is not offered") || it.startsWith("This assertion is in") }, panel.drawnTexts().toString())
+        // a string of a tab, a nul, a zero-width space and half a surrogate pair: Copy as Text has pytest's lines of it as by
+        // sent them, each character as itself, and the card's diff, the platform's, the string itself as its actual side
+        val escapes = "tab\there\u0000\u200b\udc80"
+        run.select(tree.find("test_str_escapes")) { panel.shownText?.startsWith("Failed: test_str_escapes") == true }
+        assertTrue(checkNotNull(panel.shownText).contains("+ $escapes\n"), panel.shownText)
+        PlatformTestUtil.waitWithEventsDispatching("the card's diff should be drawn", { escapes in panel.drawnTexts() }, 10)
+        panel.acceptActual(capture(tree, "test_str_escapes"))
+        assertEquals("    assert \"tab\\there\\x00\u200b\" + \"\\udc80\" == \"tab\there\\x00\u200b\\udc80\"", line(50, VALUES))
+        assertTrue(card(tree, "test_str_escapes").accepted)
+    }
+
+    @Test
+    fun `by's output is UTF-8 throughout, and read as a run reads it each message holds the very characters`() = recorded(fromProcess = true) { tree ->
+        // as by wrote it, decoded strictly as it was recorded: no character a byte that is not UTF-8 would be, no
+        // control character but a tab and a line feed, no half of a surrogate pair, every one of them an escape
+        val output = run.recording.output("/probe")
+        val unwritten = output.codePoints().filter { it == 0xFFFD || Character.getType(it) == Character.SURROGATE.toInt() || (Character.isISOControl(it) && it != 0x9 && it != 0xA) }
+        assertEquals(emptyList<String>(), unwritten.toArray().map { "U+%04X".format(it) })
+        assertTrue(output.contains("|0x0000") && output.contains("|0xdc80") && output.contains("|0x001b") && output.contains("|0xd83d|0xde00"))
+        // its bytes through the process handler of a by run, read in UTF-8 as its command line has it: each side as python
+        // had it, an escape character too, which the handler reads as the start of a colour where it is written as itself
+        val left = { name: String -> capture(tree, name).report?.exception?.comparison?.left }
+        assertEquals("tab\there\u0000\u200b\udc80", left("test_str_escapes"))
+        assertEquals("\u001b[1mbold", left("test_control"))
+        assertEquals("\u001b[1mbold", tree.find("test_control").diffViewerProviders.single().right)
+        assertEquals("a😀", left("test_astral"))
+        assertEquals("é😀x", left("test_unicode"))
+        assertEquals("one\r\ntwo", left("test_carriage_return"))
+        // the str of the two halves of a pair, which UTF-16 holds as the character they make
+        assertEquals("😀", left("test_surrogate_pair"))
+        assertEquals("'\\ud83d\\ude00'", capture(tree, "test_surrogate_pair").report?.exception?.comparison?.actualLiteral)
+        // and pytest's report of it, which writes the string's characters as themselves
+        assertTrue(checkNotNull(capture(tree, "test_str_escapes").details).contains("+ tab\there\u0000\u200b\udc80\n"))
+    }
+
     private companion object {
         const val TEST_FILE = "tests/test_accept.py"
         const val VALUES = "tests/test_values.py"
         const val LATIN_1 = "tests/test_latin1.py"
 
-        /** A run of 57 tests through the console, the platform keeping each one's result, on a cold JVM. */
+        /** The probe's last test, whose result the platform keeps last. */
+        const val LAST_TEST = "test_carriage_return"
+
+        /** A run of 64 tests through the console, the platform keeping each one's result, on a cold JVM. */
         val RUN_TIMEOUT = 2.minutes
     }
 }

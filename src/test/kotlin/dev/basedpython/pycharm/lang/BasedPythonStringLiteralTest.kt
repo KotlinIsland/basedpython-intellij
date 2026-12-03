@@ -147,6 +147,34 @@ class BasedPythonStringLiteralTest {
         assertEquals("a = r\"\\w+\"\n", fixture.file!!.text)
     }
 
+    /**
+     * A carriage return, which python reads as a line break where it is written as itself (measured:
+     * `"""a<CR>b"""` is `'a\nb'`) and no document holds; a nul, which python refuses in source; any other
+     * control character; and half of a surrogate pair, which no encoding writes: each as `repr` writes it.
+     */
+    @Test
+    fun `a character no file holds as itself is written as its escape, in a triple-quoted literal too`() = onEdt {
+        val literal = literal("a = \"\"\"hi\"\"\"\n")
+        val value = "a\rb\r\nc\u0000\u001b\u007f\u0085\udc80\ud83d\tz\n\ud83d\ude00\u200b"
+        WriteCommandAction.runWriteCommandAction(fixture.project) {
+            ElementManipulators.handleContentChange(literal, value)
+        }
+        assertEquals("a = \"\"\"a\\rb\\r\nc\\x00\\x1b\\x7f\\x85\\udc80\\ud83d\tz\n\ud83d\ude00\u200b\"\"\"\n", fixture.file!!.text)
+        val written = PsiTreeUtil.findChildOfType(fixture.file, BasedPythonStringLiteral::class.java)!!
+        val decoded = StringBuilder()
+        assertTrue(written.createLiteralTextEscaper().decode(written.contentRange, decoded))
+        assertEquals(value, decoded.toString())
+    }
+
+    @Test
+    fun `a raw literal given a character it holds only as an escape loses its prefix`() = onEdt {
+        val literal = literal("a = r\"\"\"\\d\"\"\"\n")
+        WriteCommandAction.runWriteCommandAction(fixture.project) {
+            ElementManipulators.handleContentChange(literal, "\\d\r")
+        }
+        assertEquals("a = \"\"\"\\\\d\\r\"\"\"\n", fixture.file!!.text)
+    }
+
     @Test
     fun `a triple-quoted literal keeps its line breaks and all but the quotes that would close it`() = onEdt {
         val literal = literal("a = \"\"\"hi\"\"\"\n")

@@ -121,8 +121,19 @@ internal data class ByTestReport(
      *
      * @property literal of a right side, whether it is a literal, text holding no name or call that
      *   `ast.literal_eval` reads; null where `by` did not say, as of a pair before a chain's last
+     * @property repeated of a right side, whether the assertion is in the body of a `for`, `async for` or
+     *   `while` loop, through any function or class between, so that it can have run more than once in
+     *   the test, each time with its own actual value; null where `by` could not tell
      */
-    data class SourceRange(val file: String, val line: Int, val endLine: Int, val start: Int, val end: Int, val literal: Boolean? = null)
+    data class SourceRange(
+        val file: String,
+        val line: Int,
+        val endLine: Int,
+        val start: Int,
+        val end: Int,
+        val literal: Boolean? = null,
+        val repeated: Boolean? = null,
+    )
 
     /** An exception chained to the next one outward, by [relation]; of a group, its members, [group]. */
     data class Cause(val type: String, val message: String?, val relation: Relation?, val frames: List<Frame>, val group: Members? = null)
@@ -252,6 +263,7 @@ internal data class ByTestReport(
             start = get("start").asInt,
             end = get("end").asInt,
             literal = get("literal")?.takeUnless { it.isJsonNull }?.asBoolean,
+            repeated = get("repeated")?.takeUnless { it.isJsonNull }?.asBoolean,
         )
 
         private fun JsonObject.param() = Param(

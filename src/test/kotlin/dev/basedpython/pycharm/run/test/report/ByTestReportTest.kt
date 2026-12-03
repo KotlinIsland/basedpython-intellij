@@ -26,6 +26,20 @@ class ByTestReportTest {
     }
 
     @Test
+    fun `a right side says whether a loop's body holds its assertion`() {
+        val accept = ByReplies.pytestAccept().output("/p").lineSequence()
+            .mapNotNull { ServiceMessage.parse(it) }
+            .filter { it.messageName == ByTestReport.MESSAGE }
+            .associate { it.attributes.getValue("nodeId").substringAfter("::") to checkNotNull(ByTestReport.parse(it.attributes.getValue("data"))) }
+        val repeated = accept.mapValues { (_, report) -> report.exception?.comparison?.rightRange?.repeated }
+        // a for, a while, a function defined in a for's body, and a subtest's in a for; not a loop's else, which runs once
+        for (test in listOf("test_loop", "test_while", "test_function_in_loop", "test_subtests[sub]2")) assertEquals(true, repeated[test], test)
+        for (test in listOf("test_loop_else", "test_str", "test_helper", "test_square_three")) assertEquals(false, repeated[test], test)
+        // and nothing where by sends no rightRange
+        assertNull(repeated["test_walrus"])
+    }
+
+    @Test
     fun `every finished test and subtest is reported`() {
         // 34 tests, the 3 subtests of one and the subtest of another
         assertEquals(38, reports.size)
@@ -42,7 +56,7 @@ class ByTestReportTest {
         assertEquals("call", square.phase)
         assertEquals(listOf(ByTestReport.Param(listOf("n", "sq"), "3-10", fixture = false)), square.params)
         assertEquals(mapOf("n" to "3", "sq" to "10"), square.paramReprs)
-        val range = ByTestReport.SourceRange("tests/test_report.py", 41, 41, 20, 22, literal = false)
+        val range = ByTestReport.SourceRange("tests/test_report.py", 41, 41, 20, 22, literal = false, repeated = false)
         assertEquals(
             ByTestReport.Raised("AssertionError", "assert (3 * 3) == 10", listOf("assert (3 * 3) == 10"), ByTestReport.Comparison("==", "9", "10", range, actualLiteral = "9")),
             square.exception,

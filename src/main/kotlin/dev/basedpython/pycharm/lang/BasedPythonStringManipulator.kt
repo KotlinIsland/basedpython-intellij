@@ -53,13 +53,14 @@ class BasedPythonStringManipulator : AbstractElementManipulator<BasedPythonStrin
      * Whether [content] can be written inside a raw literal at all.
      *
      * A raw literal has no escapes, so anything that would need one cannot go in it: the quote that
-     * would close it, a line break in a literal that is not triple-quoted, and a trailing backslash
-     * — which python refuses even in a raw string, because the backslash still escapes the quote on
-     * the way through the tokenizer.
+     * would close it, a line break in a literal that is not triple-quoted, a character a literal
+     * holds only as an escape ([escaped]), and a trailing backslash — which python refuses even in a
+     * raw string, because the backslash still escapes the quote on the way through the tokenizer.
      */
     private fun canBeRaw(content: String, shape: StringLiteralShape): Boolean = when {
         content.endsWith('\\') -> false
-        !shape.isTriple && (content.contains('\n') || content.contains('\r')) -> false
+        content.indices.any { escaped(content, it) } -> false
+        !shape.isTriple && content.contains('\n') -> false
         !shape.isTriple && content.contains(shape.quote) -> false
         shape.isTriple && content.contains("${shape.quote}${shape.quote}${shape.quote}") -> false
         shape.isTriple && content.endsWith(shape.quote) -> false
@@ -72,20 +73,41 @@ class BasedPythonStringManipulator : AbstractElementManipulator<BasedPythonStrin
      * A triple-quoted literal keeps its line breaks and all but the quotes that would close it
      * early: escaping every `"` in a block of html would make the result unreadable, which is the
      * opposite of what a multi-line literal is for.
+     *
+     * A character no file holds as itself is written as python's `repr` writes it ([escaped]):
+     * `\r`, `\x00`, `\x1b`, `\udc80`.
      */
     private fun escape(content: String, shape: StringLiteralShape): String = buildString(content.length) {
         var index = 0
         while (index < content.length) {
-            when (val character = content[index]) {
-                '\\' -> append("\\\\")
-                '\n' -> append(if (shape.isTriple) "\n" else "\\n")
-                '\r' -> append(if (shape.isTriple) "\r" else "\\r")
-                shape.quote -> if (needsEscaping(content, index, shape)) append('\\').append(character)
-                else append(character)
-
+            val character = content[index]
+            when {
+                character == '\\' -> append("\\\\")
+                character == '\n' -> append(if (shape.isTriple) "\n" else "\\n")
+                character == '\r' -> append("\\r")
+                escaped(content, index) -> append((if (Character.isSurrogate(character)) "\\u%04x" else "\\x%02x").format(character.code))
+                character == shape.quote -> if (needsEscaping(content, index, shape)) append('\\').append(character) else append(character)
                 else -> append(character)
             }
             index++
+        }
+    }
+
+    /**
+     * Whether the character at [index] of [content] is one a literal holds only as an escape: a
+     * carriage return, which python reads as a line break where it is written as itself (measured:
+     * `"""a<CR>b"""` is `'a\nb'`) and which no document holds; any other control character but a
+     * tab and a line feed, a nul among them, which python refuses in source, the rest of which a file
+     * holds but no editor shows; and half of a surrogate pair, which no encoding writes.
+     */
+    private fun escaped(content: String, index: Int): Boolean {
+        val character = content[index]
+        return when {
+            character == '\t' || character == '\n' -> false
+            Character.isISOControl(character) -> true
+            Character.isHighSurrogate(character) -> index + 1 >= content.length || !Character.isLowSurrogate(content[index + 1])
+            Character.isLowSurrogate(character) -> index == 0 || !Character.isHighSurrogate(content[index - 1])
+            else -> false
         }
     }
 
