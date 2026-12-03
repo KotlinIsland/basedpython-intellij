@@ -7,7 +7,8 @@
 # the `release` event.
 #
 # This builds the *unbundled* plugin. The by/buff binaries are packaging, not compilation, so
-# nothing here needs them; bundled-distributions.yml covers that path.
+# nothing here needs them; bundled-distributions.yml covers that path. The one exception is the
+# toolchain job, which debugs a program with the by and bpd a release would bundle.
 
 name: Build
 
@@ -67,6 +68,39 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: tests-result
+          path: build/reports/tests
+
+  # The pair gradle.properties pins for a release, debugged together: each half passing its own tests
+  # says nothing about the two, and plugin 0.0.8 shipped by 0.0.4 beside a bpd 0.0.1a5 that refuses
+  # every launch of it. Here, so that bumping either version shows the break on the commit that
+  # bumps it, long before a release; bundled-distributions.yml runs it again before it publishes.
+  toolchain:
+    name: Debug with the bundled toolchain
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 25
+
+      - uses: gradle/actions/setup-gradle@v6
+
+      # The debuggee's interpreter: one bpd ships an agent for
+      - uses: actions/setup-python@v7
+        id: python
+        with:
+          python-version: '3.14'
+
+      - name: Debug a program with by and bpd as a release bundles them
+        run: .github/scripts/test-bundled-toolchain.sh "${{ steps.python.outputs.python-path }}"
+
+      - name: Collect test results
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: toolchain-tests-result
           path: build/reports/tests
 
   verify:
