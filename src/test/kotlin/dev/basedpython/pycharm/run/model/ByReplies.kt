@@ -100,14 +100,16 @@ internal object ByReplies {
      * eb5c0c1b8, exception groups with their members (one of 18 members, one of them a group, of which
      * python writes 15; one raised from a cause, with a member raised from one; one that is a cause; one
      * nested deeper than python writes), a failed call and a failed setup each followed by a failed
-     * teardown, one of a group, and a test that logs before, in and after a subtest — run as
+     * teardown, one of a group, and a test that logs before, in and after a subtest, and, from `by`
+     * 0d7749c5a, explanations pytest cuts: of a long `==`, of a long `not in`, of `a == b or c == d`,
+     * which keeps pytest's own lines, and of a teardown's `==` after the call failed — run as
      * [pytestTeamcity]'s is, recorded in `by-replies/pytest-report.json`, the interpreter's own directory
      * written `/python`; and as its run `liveLog`, three of its tests again with `-o log_cli=true`.
      */
     fun pytestReport(): TeamcityRun = teamcityRun("pytest-report.json")
 
     /**
-     * A pytest run of failed `==`s, for where `by` (c8866b2e9) says the right side is written, its
+     * A pytest run of failed `==`s, for where `by` (c8866b2e9, recorded at 0d7749c5a) says the right side is written, its
      * `rightRange`, whether that is a literal, and the actual value as one (`actualLiteral`): of an int,
      * a string, a multi-line string, a dict, a list, an object with no literal, a non-ASCII string, a
      * right side on a line of its own and one over several, a triple-quoted string, quotes and

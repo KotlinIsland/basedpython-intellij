@@ -5,6 +5,7 @@ import dev.basedpython.pycharm.run.test.report.ByTestReport.Outcome
 import dev.basedpython.pycharm.run.test.report.ByTestReport.Relation
 import jetbrains.buildServer.messages.serviceMessages.ServiceMessage
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
@@ -26,10 +27,10 @@ class ByTestReportTest {
 
     @Test
     fun `every finished test and subtest is reported`() {
-        // 30 tests, the 3 subtests of one and the subtest of another
-        assertEquals(34, reports.size)
+        // 34 tests, the 3 subtests of one and the subtest of another
+        assertEquals(38, reports.size)
         assertEquals(
-            mapOf(Outcome.FAILED to 18, Outcome.PASSED to 9, Outcome.ERROR to 3, Outcome.XPASSED to 2, Outcome.XFAILED to 1, Outcome.SKIPPED to 1),
+            mapOf(Outcome.FAILED to 22, Outcome.PASSED to 9, Outcome.ERROR to 3, Outcome.XPASSED to 2, Outcome.XFAILED to 1, Outcome.SKIPPED to 1),
             reports.values.groupingBy { it.outcome }.eachCount(),
         )
     }
@@ -41,9 +42,9 @@ class ByTestReportTest {
         assertEquals("call", square.phase)
         assertEquals(listOf(ByTestReport.Param(listOf("n", "sq"), "3-10", fixture = false)), square.params)
         assertEquals(mapOf("n" to "3", "sq" to "10"), square.paramReprs)
-        val range = ByTestReport.SourceRange("tests/test_report.py", 41, 41, 20, 22)
+        val range = ByTestReport.SourceRange("tests/test_report.py", 41, 41, 20, 22, literal = false)
         assertEquals(
-            ByTestReport.Raised("AssertionError", "assert (3 * 3) == 10", listOf("assert (3 * 3) == 10"), ByTestReport.Comparison("==", "9", "10", range)),
+            ByTestReport.Raised("AssertionError", "assert (3 * 3) == 10", listOf("assert (3 * 3) == 10"), ByTestReport.Comparison("==", "9", "10", range, actualLiteral = "9")),
             square.exception,
         )
         val frame = square.frames.single()
@@ -164,6 +165,40 @@ class ByTestReportTest {
         assertEquals(listOf(164), group.frames.map { it.line })
         // a teardown that decided the test is its exception, not a teardown of it
         assertNull(reports.getValue("test_teardown_error").teardown)
+    }
+
+    /**
+     * An explanation pytest's own cut cut, of an assertion that explained one comparison, is sent without
+     * the blank line and the `...Full output truncated` pytest adds, and is `truncated`; the `...` pytest
+     * ends the last kept line with stays. One that explained two comparisons keeps both footers, and is not.
+     */
+    @Test
+    fun `an explanation pytest cut is without its footer, and truncated`() {
+        val footer = "...Full output truncated"
+        val eq = checkNotNull(reports.getValue("test_cut_eq").exception)
+        assertTrue(eq.truncated)
+        assertEquals("  - LINE 5...", eq.explanation.last())
+        assertTrue(eq.explanation.none { footer in it }, eq.explanation.toString())
+        // the message keeps pytest's text
+        assertTrue(checkNotNull(eq.message).endsWith("$footer, use '-vv' to show"), eq.message)
+        assertEquals("==", eq.comparison?.op)
+        val notIn = checkNotNull(reports.getValue("test_cut_not_in").exception)
+        assertTrue(notIn.truncated)
+        assertNull(notIn.comparison)
+        assertEquals(listOf("  'line 5' is contained here:", "    line 0"), notIn.explanation.subList(2, 4))
+        assertEquals("    line 4...", notIn.explanation.last())
+        // a dict's, its differing items before what was cut of its full diff
+        assertTrue(checkNotNull(reports.getValue("test_dict").exception).truncated)
+        val or = checkNotNull(reports.getValue("test_cut_or").exception)
+        assertFalse(or.truncated)
+        assertEquals(2, or.explanation.count { footer in it }, or.explanation.toString())
+        val teardown = checkNotNull(reports.getValue("test_call_and_cut_teardown").teardown).raised
+        assertTrue(teardown.truncated)
+        assertEquals("  - LINE 5...", teardown.explanation.last())
+        assertNull(teardown.comparison)
+        // nothing was cut
+        assertFalse(checkNotNull(reports.getValue("test_text").exception).truncated)
+        assertFalse(checkNotNull(reports.getValue("test_call_and_cut_teardown").exception).truncated)
     }
 
     @Test

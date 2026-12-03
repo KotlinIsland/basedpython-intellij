@@ -46,7 +46,7 @@ class ByReportedRunTest {
         val tree = run.run()
         val file = tree.children.single()
         val tests = tree.allTests.filterIsInstance<SMTestProxy>().filter { it !== tree && it !== file }
-        assertEquals(34, tests.size)
+        assertEquals(38, tests.size)
         for (test in tests) assertNotNull(run.reports.of(test)?.report, test.name)
         assertEquals(ByTestReport.Outcome.FAILED, run.reports.of(tree.find("[item] (i=1)"))?.report?.outcome)
         assertFalse(tree.printed().contains("byTestReport"), tree.printed())
@@ -77,7 +77,7 @@ class ByReportedRunTest {
     @Test
     fun `the live log is a section of a record a message`() = onEdt {
         run.addProbe()
-        val tree = run.run(output = { run.recording.output("liveLog", it) })
+        val tree = run.run(output = { run.recording.output("liveLog", it) }, last = "test_sub_log")
         val live = checkNotNull(run.reports.of(tree.find("test_live")))
         assertEquals("", live.stderr)
         assertEquals(listOf(Section.LIVE_LOG, Section.LIVE_LOG), live.sections.map { it.key })
@@ -92,7 +92,7 @@ class ByReportedRunTest {
     @Test
     fun `the live log after a subtest is still the test's call`() = onEdt {
         run.addProbe()
-        val tree = run.run(output = { run.recording.output("liveLog", it) })
+        val tree = run.run(output = { run.recording.output("liveLog", it) }, last = "test_sub_log")
         val test = checkNotNull(run.reports.of(tree.find("test_sub_log")))
         assertEquals(
             listOf(

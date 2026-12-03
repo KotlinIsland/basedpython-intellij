@@ -108,6 +108,8 @@ internal class ByTestCardView(
                 if (model.snippet != null && failing != null) row { cell(codeFrame(model.snippet, failing.line)).align(AlignX.FILL) }
                 val explanation = model.explanation
                 if (explanation.any { it.isNotBlank() }) row { cell(textArea(explanation.joinToString("\n").trimEnd())).align(AlignX.FILL) }
+                // what pytest cut, said under what it kept, the full diff, where there is one, below
+                model.truncation?.let { truncation -> row { comment(StringUtil.escapeXmlEntities(truncation)) } }
                 raised.comparison?.let { comparison ->
                     val request = diff(model.name, comparison)
                     // where the actual value can be accepted, the platform's own diff, whose expected side is the test's
@@ -163,6 +165,7 @@ internal class ByTestCardView(
                     }
                 }
                 if (teardown.explanation.any { it.isNotBlank() }) row { cell(textArea(teardown.explanation.joinToString("\n").trimEnd())).align(AlignX.FILL) }
+                teardown.truncation?.let { truncation -> row { comment(StringUtil.escapeXmlEntities(truncation)) } }
                 frames(teardown.frames)
                 teardown.group?.let { subExceptions(it) }
                 causes(teardown.causes)

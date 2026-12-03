@@ -77,7 +77,7 @@ internal class ByRecordedConsole(
      */
     fun run(
         output: (String) -> String = recording::output,
-        last: String = "test_sub_log",
+        last: String = LAST_TEST,
         edit: (String) -> String = { it },
         console: (SMTRunnerConsoleView) -> SMTRunnerConsoleView = { it },
     ): SMTestProxy.SMRootTestProxy {
@@ -106,6 +106,9 @@ internal class ByRecordedConsole(
 
     companion object {
         const val TEST_FILE = "tests/test_report.py"
+
+        /** The last test of the report's probe, whose result the platform keeps last. */
+        const val LAST_TEST = "test_call_and_cut_teardown"
 
         fun SMTestProxy.find(name: String): SMTestProxy = allTests.filterIsInstance<SMTestProxy>().single { it.name == name }
 

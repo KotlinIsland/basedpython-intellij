@@ -62,6 +62,10 @@ internal data class ByTestReport(
      *
      * @property group of an exception group, its members as python's text of it writes them, null for
      *   any other exception and for a group `by` could not tell the members of
+     * @property truncated whether pytest's own cut cut [explanation], of an assertion that explained one
+     *   comparison: `by` then leaves out the two lines pytest adds to say so, and keeps the `...` it ends
+     *   the last line it kept with. An explanation a plugin's cut took part in, or of an assertion that
+     *   explained more comparisons, as `a == b or c == d`, keeps those lines, and is not
      */
     data class Raised(
         val type: String,
@@ -69,6 +73,7 @@ internal data class ByTestReport(
         val explanation: List<String>,
         val comparison: Comparison?,
         val group: Members? = null,
+        val truncated: Boolean = false,
     )
 
     /**
@@ -211,6 +216,7 @@ internal data class ByTestReport(
                 )
             },
             group = members(),
+            truncated = present("truncated")?.asBoolean == true,
         )
 
         private fun JsonObject.causes(): List<Cause> = arrayOrNull("causes")?.map { element ->

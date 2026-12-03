@@ -6,12 +6,14 @@ import com.intellij.openapi.editor.EditorFactory
 import com.intellij.openapi.util.Disposer
 import com.intellij.testFramework.PlatformTestUtil
 import com.intellij.testFramework.junit5.fixture.TestFixtures
+import com.intellij.util.ui.UIUtil
 import dev.basedpython.pycharm.run.test.report.ByRecordedConsole.Companion.find
 import dev.basedpython.pycharm.run.test.report.ByTestCardModel.Captured
 import dev.basedpython.pycharm.run.test.report.ByTestCardModel.Kind
 import dev.basedpython.pycharm.testFramework.codeInsightFixture
 import dev.basedpython.pycharm.testFramework.onEdt
 import dev.basedpython.pycharm.testFramework.withLocksForbidden
+import dev.basedpython.pycharm.util.BasedPythonBundle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.junit.jupiter.api.AfterEach
@@ -20,6 +22,9 @@ import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import java.awt.Component
+import javax.swing.JEditorPane
+import javax.swing.text.JTextComponent
 
 /**
  * The failure card of each test of a run `by`'s reporter spoke for, and the summary of the run, as a real
@@ -59,6 +64,16 @@ class ByTestCardTest {
         }, 10)
     }
 
+    /**
+     * The text of each text component of the card drawn now, its explanations, notes and diff, but not of
+     * the console it hides: a comment's as its document reads, without the lines around it.
+     */
+    private fun ByTestReportPanel.drawnTexts(): List<String> =
+        UIUtil.uiTraverser(this).traverse().filter(JTextComponent::class.java)
+            .filter { text -> generateSequence<Component>(text) { it.parent }.takeWhile { it !== this }.all { it.isVisible } }
+            .map { text -> text.document.getText(0, text.document.length).let { if (text is JEditorPane) it.trim() else it } }
+            .toList()
+
     @Test
     fun `a failed comparison has its parameters, the line it failed on and both sides`() = onEdt {
         run.addProbe()
@@ -66,7 +81,7 @@ class ByTestCardTest {
         val square = card(tree, "test_square[3-10]")
         assertEquals(Kind.FAILED, square.kind)
         assertEquals(listOf("n=3", "sq=10"), square.chips)
-        assertEquals(ByTestReport.Comparison("==", "9", "10", ByTestReport.SourceRange("tests/test_report.py", 41, 41, 20, 22)), square.raised?.comparison)
+        assertEquals(ByTestReport.Comparison("==", "9", "10", ByTestReport.SourceRange("tests/test_report.py", 41, 41, 20, 22, literal = false), "9"), square.raised?.comparison)
         val failing = checkNotNull(square.failing)
         assertEquals(41, failing.line)
         assertEquals(run.testFile, failing.file)
@@ -148,7 +163,7 @@ class ByTestCardTest {
         val tree = run.run()
         val summary = ByTestSummaryModel.of(tree, run.reports)
         assertEquals(
-            mapOf(Kind.PASSED to 6, Kind.FAILED to 17, Kind.ERROR_SETUP to 2, Kind.ERROR_TEARDOWN to 1, Kind.SKIPPED to 1, Kind.XFAILED to 1, Kind.XPASSED to 1, Kind.XPASSED_STRICT to 1)
+            mapOf(Kind.PASSED to 6, Kind.FAILED to 21, Kind.ERROR_SETUP to 2, Kind.ERROR_TEARDOWN to 1, Kind.SKIPPED to 1, Kind.XFAILED to 1, Kind.XPASSED to 1, Kind.XPASSED_STRICT to 1)
                 .filterValues { it > 0 },
             summary.counts,
         )
@@ -177,7 +192,7 @@ class ByTestCardTest {
         panel.showOutput(false)
         PlatformTestUtil.waitWithEventsDispatching("the card should be drawn again", { panel.showsCard }, 10)
         select(tree) { panel.shownText?.startsWith("Test Results") == true }
-        assertTrue(panel.shownText!!.contains("17 failed"), panel.shownText)
+        assertTrue(panel.shownText!!.contains("21 failed"), panel.shownText)
         // a group's members and a teardown's failure are drawn
         select(tree.find("test_group_many")) { panel.shownText?.startsWith("Failed: test_group_many") == true }
         assertTrue(panel.shownText!!.contains("Sub-exceptions (18)"), panel.shownText)
@@ -265,6 +280,103 @@ class ByTestCardTest {
         )
         // a teardown that decided the test is its failure
         assertNull(card(tree, "test_teardown_error").teardown)
+    }
+
+    /**
+     * An explanation pytest cut, which `by` sends without pytest's footer, shows what pytest kept, its
+     * `...` too, and under it one line saying pytest cut it: of a failed `==`, that the full diff is below
+     * and in Open Diff, which Copy as Text follows with both sides whole; of another comparison, only that.
+     * The first line, which repeats the exception's line, `AssertionError: ` and all, is not shown again.
+     */
+    @Test
+    fun `a cut explanation says pytest cut it, and where the full diff is`() = onEdt {
+        run.addProbe()
+        val tree = run.run()
+        val diffNote = BasedPythonBundle.message("card.truncated.diff")
+        val note = BasedPythonBundle.message("card.truncated")
+        val eq = card(tree, "test_cut_eq")
+        val title = "AssertionError: assert 'line 0\\nline...e 10\\nline 11' == 'line 0\\nline...e 10\\nline 11'"
+        assertEquals(title, checkNotNull(eq.raised).let { ByTestCardModel.title(it.type, it.message) })
+        assertEquals((0..4).map { "    line $it" } + "  - LINE 5...", eq.explanation)
+        assertEquals(diffNote, eq.truncation)
+        val text = eq.text()
+        assertEquals(1, text.split(title).size - 1, text)
+        assertFalse(text.contains("Full output truncated") || text.contains("-vv"), text)
+        val left = (0..11).joinToString("") { "        line $it\n" }
+        assertTrue(
+            text.contains("      - LINE 5...\n    $diffNote\n    Expected, the right of ==\n${left.replace("line 5", "LINE 5")}    Actual, the left of ==\n$left"),
+            text,
+        )
+        // a dict's, its differing items kept
+        val dict = card(tree, "test_dict")
+        assertEquals(diffNote, dict.truncation)
+        assertEquals("  Full diff: (-: missing in left side, +: extra in left side)...", dict.explanation.last())
+        assertTrue(dict.text().contains("    Expected, the right of ==\n        {\n            'a': 1,\n"), dict.text())
+        val notIn = card(tree, "test_cut_not_in")
+        assertNull(notIn.raised?.comparison)
+        assertEquals(note, notIn.truncation)
+        assertEquals(listOf("  'line 5' is contained here:", "    line 0", "    line 1", "    line 2", "    line 3", "    line 4..."), notIn.explanation)
+        val notInText = notIn.text()
+        assertTrue(notInText.contains("\n        line 4...\n    $note\n\n  tests/test_report.py:223 in test_cut_not_in\n"), notInText)
+        assertFalse(notInText.contains("Full output truncated") || notInText.contains("-vv") || notInText.contains("Expected, the right of =="), notInText)
+        // nothing was cut
+        assertNull(card(tree, "test_text").truncation)
+        assertNull(card(tree, "test_square[3-10]").truncation)
+    }
+
+    /** An assertion that explained two comparisons keeps pytest's own lines saying each was cut, as `by` sent them, and no note of the card's. */
+    @Test
+    fun `an explanation of two comparisons keeps pytest's own footers`() = onEdt {
+        run.addProbe()
+        val tree = run.run()
+        val or = card(tree, "test_cut_or")
+        assertNull(or.truncation)
+        assertEquals(listOf("  ...Full output truncated, use '-vv' to show or 'line 0\\nline...e 10\\nline 11' == 'line 0\\nline...e 10\\nline 11'", "  ...Full output truncated, use '-vv' to show)"), or.explanation.filter { "Full output truncated" in it })
+        val text = or.text()
+        assertFalse(text.contains(BasedPythonBundle.message("card.truncated")), text)
+        assertTrue(text.contains("\n      ...Full output truncated, use '-vv' to show)\n"), text)
+    }
+
+    @Test
+    fun `a teardown's cut explanation says pytest cut it`() = onEdt {
+        run.addProbe()
+        val tree = run.run()
+        val test = card(tree, "test_call_and_cut_teardown")
+        assertNull(test.truncation)
+        val teardown = checkNotNull(test.teardown)
+        val note = BasedPythonBundle.message("card.truncated")
+        assertEquals(note, teardown.truncation)
+        assertEquals("  - LINE 5...", teardown.explanation.last())
+        val text = test.text()
+        assertTrue(
+            text.contains("\nTeardown also failed\nAssertionError: assert 'line 0\\nline...e 10\\nline 11' == 'line 0\\nline...e 10\\nline 11'\n        line 0\n"),
+            text,
+        )
+        assertTrue(text.contains("\n      - LINE 5...\n    $note\n  tests/test_report.py:215 in cut_cleanup\n"), text)
+        assertFalse(text.contains("Full output truncated"), text)
+    }
+
+    /** The card as drawn: the note under what pytest kept, no footer, no line repeated; and the footers of two comparisons as by sent them. */
+    @Test
+    fun `the card draws the note under the cut explanation`() = onEdt {
+        run.addProbe()
+        val tree = run.run()
+        val panel = checkNotNull((run.console as ByTestConsoleView).reportPanel)
+        select(tree.find("test_cut_eq")) { panel.shownText?.startsWith("Failed: test_cut_eq") == true }
+        val eq = panel.drawnTexts()
+        assertTrue(eq.contains(BasedPythonBundle.message("card.truncated.diff")), eq.toString())
+        assertTrue(eq.contains((0..4).joinToString("\n") { "    line $it" } + "\n  - LINE 5..."), eq.toString())
+        assertTrue(eq.none { "Full output truncated" in it || "AssertionError" in it }, eq.toString())
+        select(tree.find("test_cut_not_in")) { panel.shownText?.startsWith("Failed: test_cut_not_in") == true }
+        val notIn = panel.drawnTexts()
+        assertTrue(notIn.contains(BasedPythonBundle.message("card.truncated")), notIn.toString())
+        assertTrue(notIn.none { "Full output truncated" in it || "AssertionError" in it }, notIn.toString())
+        select(tree.find("test_call_and_cut_teardown")) { panel.shownText?.startsWith("Failed: test_call_and_cut_teardown") == true }
+        assertTrue(panel.drawnTexts().contains(BasedPythonBundle.message("card.truncated")), panel.drawnTexts().toString())
+        select(tree.find("test_cut_or")) { panel.shownText?.startsWith("Failed: test_cut_or") == true }
+        val or = panel.drawnTexts()
+        assertTrue(or.any { it.endsWith("  ...Full output truncated, use '-vv' to show)") }, or.toString())
+        assertTrue(or.none { it.startsWith("pytest cut") }, or.toString())
     }
 
     @Test

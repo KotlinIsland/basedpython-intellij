@@ -123,7 +123,10 @@ internal class ByTestCardModel(
      * it, [explanation], as [ByTestCardModel.explanation] has a failure's, its frames and chained
      * exceptions, and of a group its members.
      */
-    data class Teardown(val raised: ByTestReport.Raised, val explanation: List<String>, val frames: List<Frame>, val causes: List<Cause>, val group: Members?)
+    data class Teardown(val raised: ByTestReport.Raised, val explanation: List<String>, val frames: List<Frame>, val causes: List<Cause>, val group: Members?) {
+        /** The line under [explanation] saying pytest cut it, as [ByTestCardModel.truncation] has a failure's. */
+        val truncation: String? get() = ByTestCardModel.truncation(raised)
+    }
 
     /** One section of what was captured of the test, shown when it is not empty. */
     sealed interface Captured {
@@ -146,6 +149,9 @@ internal class ByTestCardModel(
      */
     val explanation: List<String> get() = raised?.let(::explanation).orEmpty()
 
+    /** The line under [explanation] saying pytest cut it, where it did. */
+    val truncation: String? get() = raised?.let(::truncation)
+
     /** The card as text: what Copy as Text copies. */
     fun text(): String = buildString {
         append(kind.text).append(": ").append(name)
@@ -156,6 +162,11 @@ internal class ByTestCardModel(
         raised?.let { raised ->
             append('\n').append(title(raised.type, raised.message)).append('\n')
             explanation.forEach { append("    ").append(it).append('\n') }
+            truncation?.let { truncation ->
+                append("    ").append(truncation).append('\n')
+                // the full diff the note points to, which text has no diff to show it in: both sides, whole
+                raised.comparison?.let { sides(it) }
+            }
         }
         if (frames.isNotEmpty()) {
             append('\n')
@@ -167,6 +178,7 @@ internal class ByTestCardModel(
             append('\n').append(BasedPythonBundle.message("card.teardown")).append('\n')
             append(title(teardown.raised.type, teardown.raised.message)).append('\n')
             teardown.explanation.forEach { append("    ").append(it).append('\n') }
+            teardown.truncation?.let { append("    ").append(it).append('\n') }
             frames(teardown.frames, "")
             teardown.group?.let { members(it, "") }
             causes(teardown.causes, "")
@@ -178,6 +190,14 @@ internal class ByTestCardModel(
                 is Captured.Log -> section.records.forEach { append(record(it)).append('\n') }
                 is Captured.Warnings -> section.warnings.forEach { append(warning(it)).append('\n') }
             }
+        }
+    }
+
+    /** Both sides of [comparison], whole, each under the title the diff gives it, the expected first as there. */
+    private fun StringBuilder.sides(comparison: ByTestReport.Comparison) {
+        for ((title, side) in listOf(BasedPythonBundle.message("card.diff.expected") to comparison.right, BasedPythonBundle.message("card.diff.actual") to comparison.left)) {
+            append("    ").append(title).append('\n')
+            side.lines().forEach { append("        ").append(it).append('\n') }
         }
     }
 
@@ -235,6 +255,19 @@ internal class ByTestCardModel(
             val title = title(raised.type, raised.message)
             val said = lines.firstOrNull()?.trim().let { it == title || it == raised.message?.lineSequence()?.firstOrNull() }
             return (if (said) lines.drop(1) else lines).dropWhile { it.isBlank() }
+        }
+
+        /**
+         * The line the card shows under [raised]'s explanation where pytest's own cut cut it, as `by` says:
+         * of a failed `==`, that the full diff is below it and in Open Diff; of any other comparison, only
+         * that pytest cut it, as nothing else holds more of it, pytest's own output no more than the card.
+         * Null where it was not cut, and where `by` could not tell, as of an assertion that explained more
+         * than one comparison, whose explanation keeps pytest's own line saying so.
+         */
+        fun truncation(raised: ByTestReport.Raised): String? = when {
+            !raised.truncated -> null
+            raised.comparison != null -> BasedPythonBundle.message("card.truncated.diff")
+            else -> BasedPythonBundle.message("card.truncated")
         }
 
         /** An exception's line: its type, and pytest's first line of its message. */
