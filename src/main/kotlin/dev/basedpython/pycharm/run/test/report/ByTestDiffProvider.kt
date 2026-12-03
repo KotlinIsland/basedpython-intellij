@@ -13,6 +13,11 @@ import com.intellij.psi.PsiLanguageInjectionHost
  * from the actual side, or typed, is written into the test ([ByAcceptActual]); where it gets none the
  * diff stays read-only, as for every run this plugin's reports are not of.
  *
+ * Only of a string written over a string literal ([ByAcceptActual.expectedOf]): the diff's sides are
+ * `by`'s text of the values, which of any other value is `pprint`'s, not python, and what an edit of it
+ * hands back is that text. Its diff stays read-only, and the card's Accept Actual writes the value as
+ * `by` wrote it as a literal.
+ *
  * Registered for basedpython, a `.by` and a `.py` basedpython owns, and, where the Python plugin is,
  * for Python, a `.py` it owns: it reads nothing of either language but the literal's own escaping.
  */

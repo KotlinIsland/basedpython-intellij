@@ -127,6 +127,10 @@ internal class ByTestCardView(
                             label(BasedPythonBundle.message("card.acceptActual.done")).applyToComponent { foreground = UIUtil.getContextHelpForeground() }
                         }
                     }
+                    // what other values reach the same ==, where it can be told: they would fail the one accepted
+                    val said = model.acceptHelper?.takeIf { model.acceptable }?.let { BasedPythonBundle.message("card.acceptActual.helper", it) }
+                        ?: model.acceptRefusal?.text
+                    said?.let { row { comment(StringUtil.escapeXmlEntities(it)) } }
                 }
             }
         }

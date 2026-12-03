@@ -38,6 +38,10 @@ internal class ByTestCardModel(
     val acceptable: Boolean = false,
     /** Whether it has been. */
     val accepted: Boolean = false,
+    /** Where it can be, the function the assertion is in where it is a helper of the test's, which other tests may call. */
+    val acceptHelper: String? = null,
+    /** Why it is not offered, where it would be but for the other values that reach its `==`. */
+    val acceptRefusal: ByAcceptActual.Refusal? = null,
     /** The platform's diff of its failed `==`, as the results' own Show Difference opens it. */
     val diff: DiffHyperlink? = null,
     /** Of an exception group, its members. */
@@ -276,6 +280,7 @@ internal class ByTestCardModel(
                 ?: causes.firstOrNull()?.frames?.lastOrNull { it.deepest }
                 ?: group?.members?.firstNotNullOfOrNull { member -> member.frames.lastOrNull { it.deepest } }
             val named = report.log.mapNotNull { it.file } + report.warnings.mapNotNull { it.file }
+            val target = accept?.target(capture)
             val failedSubtests = if (kind.failed && report.frames.isEmpty() && report.exception == null) {
                 proxy.children.filter { it.isDefect && !it.isIgnored && ByTestKeys.isSubtest(it.locationUrl) }
             } else {
@@ -295,8 +300,10 @@ internal class ByTestCardModel(
                 failedSubtests = failedSubtests,
                 snippet = failing?.let(::snippet),
                 files = named.distinct().mapNotNull { path -> place(path)?.let { path to it } }.toMap(),
-                acceptable = accept?.target(capture) != null,
+                acceptable = target != null,
                 accepted = capture.accepted,
+                acceptHelper = target?.helper,
+                acceptRefusal = if (target == null) accept?.refusal(capture) else null,
                 diff = proxy.diffViewerProviders.firstOrNull(),
                 group = group,
                 teardown = report.teardown?.let { teardown ->

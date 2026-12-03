@@ -52,6 +52,17 @@ internal class ByTestRunReports(private val place: ((String) -> VirtualFile?)? =
     fun captures(): Sequence<ByTestCapture> = byNodeId.values.asSequence()
 
     /**
+     * Whether a test of the run other than [capture]'s failed a `==` whose right side `by` said is where
+     * [capture]'s is, [range]: the one assertion two tests ran, with different values, as a helper two
+     * tests call does.
+     */
+    fun shares(capture: ByTestCapture, range: ByTestReport.SourceRange): Boolean = byNodeId.values.any { other ->
+        val theirs = other.report?.exception?.comparison?.rightRange
+        other !== capture && theirs != null && theirs.file == range.file && theirs.line == range.line &&
+            theirs.endLine == range.endLine && theirs.start == range.start && theirs.end == range.end
+    }
+
+    /**
      * The 1-based [line] of the file a report names as [path], as it is now that accepts may have moved
      * it: each expected value before it holding what an accept wrote moves it by as many lines as that
      * has more than what the run left there, and back again once an undo puts that back.
@@ -124,6 +135,10 @@ internal class ByTestCapture(val runs: ByTestRunReports? = null) {
     /** Where the expected value of the test's failed `==` is, anchored as its report arrived; see [ByAcceptActual]. */
     @Volatile
     var expected: ByExpectedAnchor? = null
+
+    /** Whether it is a subtest, a test in its test, as its `testStarted` said (`subtest='true'`). */
+    @Volatile
+    var subtest: Boolean = false
 
     /** Whether its actual value has been accepted. */
     @Volatile

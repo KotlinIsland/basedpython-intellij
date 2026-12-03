@@ -12,6 +12,7 @@ import com.intellij.openapi.editor.Document
 import com.intellij.openapi.fileEditor.FileDocumentManager
 import com.intellij.openapi.fileEditor.FileEditorManager
 import com.intellij.openapi.progress.coroutineToIndicator
+import com.intellij.openapi.util.TextRange
 import com.intellij.openapi.util.UserDataHolderBase
 import com.intellij.psi.PsiDocumentManager
 import com.intellij.testFramework.PlatformTestUtil
@@ -27,6 +28,7 @@ import dev.basedpython.pycharm.util.BasedPythonBundle
 import kotlinx.coroutines.runBlocking
 import kotlin.time.Duration.Companion.minutes
 import org.junit.jupiter.api.AfterEach
+import org.junit.jupiter.api.Assertions.assertArrayEquals
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNotNull
@@ -35,10 +37,11 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
 /**
- * Accept Actual, as a real `by` (1fe45383e) reported where the right side of each failed `==` is
- * written ([ByReplies.pytestAccept]), through the test configuration's own console: what is offered,
- * what is written, its undo, the platform's own diff, and that nothing is written once the text `by`
- * described is no longer there.
+ * Accept Actual, as a real `by` (c8866b2e9) reported where the right side of each failed `==` is
+ * written, whether it is a literal, and the actual value as a literal ([ByReplies.pytestAccept]),
+ * through the test configuration's own console: what is offered from those alone, what is written, its
+ * undo, the file's charset, the values other tests reach the same `==` with, the platform's own diff,
+ * and that nothing is written once the text `by` described is no longer there.
  */
 @TestFixtures
 class ByAcceptActualTest {
@@ -46,9 +49,14 @@ class ByAcceptActualTest {
     private val fixture by codeInsightFixture()
 
     private val run by lazy {
-        ByRecordedConsole(fixture, ByReplies.pytestAccept(), TEST_FILE, lastFilePath = "tests/test_edited.py") {
-            it.endsWith(".py") || it.endsWith(".by")
-        }
+        ByRecordedConsole(
+            fixture,
+            ByReplies.pytestAccept(),
+            TEST_FILE,
+            lastFilePath = VALUES,
+            sources = { it.endsWith(".py") || it.endsWith(".by") },
+            charsets = mapOf(LATIN_1 to Charsets.ISO_8859_1),
+        )
     }
 
     private val project get() = fixture.project
@@ -63,7 +71,7 @@ class ByAcceptActualTest {
         asBasedPythonProject(project) {
             run.addProbe()
             beforeRun()
-            val tree = run.run(last = "test_edited")
+            val tree = run.run(last = "test_nan")
             body(tree)
         }
     }
@@ -76,70 +84,168 @@ class ByAcceptActualTest {
         return accept.target(capture(tree, name))
     }
 
+    private fun card(tree: SMTestProxy, name: String): ByTestCardModel =
+        checkNotNull(ByTestCardModel.of(tree.find(name), capture(tree, name), accept) { run.files[it] }) { name }
+
     private fun document(path: String = TEST_FILE): Document = checkNotNull(FileDocumentManager.getInstance().getDocument(run.files.getValue(path)))
 
     private fun line(number: Int, path: String = TEST_FILE): String {
         val document = document(path)
-        return document.getText(com.intellij.openapi.util.TextRange(document.getLineStartOffset(number - 1), document.getLineEndOffset(number - 1)))
+        return document.getText(TextRange(document.getLineStartOffset(number - 1), document.getLineEndOffset(number - 1)))
     }
 
     @Test
-    fun `it is offered where the right side is a string literal holding the expected value`() = recorded { tree ->
-        val offered = listOf(
+    fun `it is offered from by's rightRange, its literal and actualLiteral alone`() = recorded { tree ->
+        // a string over a plain string literal: written into the literal
+        val intoLiteral = listOf(
             "test_str", "test_multiline_str", "test_unicode", "test_multiline_right", "test_triple", "test_triple_lines",
-            "test_quote", "test_raw", "test_by_str", "test_commented",
+            "test_quote", "test_raw", "test_by_str", "test_by_qualified_left", "test_commented", "test_latin1",
         )
-        // a number, a dict, a list, an object with no literal, a string beside an int, bytes: not a string literal holding
-        // the expected value; a concatenation, an f-string, a name, a .by's triple-quoted string; a helper's 'seven' that
-        // an int was compared with, which by sends as its repr; and where by sent no rightRange
+        // anything else: actualLiteral over the right side, a string over a concatenation, an int, a string a python
+        // repr escapes, a helper's literal
+        val overRange = listOf(
+            "test_int", "test_dict", "test_list", "test_multiline_dict_right", "test_concatenated", "test_helper",
+            "test_str_vs_int", "test_bytes", "test_by_int", "test_int_value", "test_float", "test_negative_zero", "test_bool",
+            "test_none", "test_bytes_value", "test_tuple", "test_list_value", "test_dict_value", "test_set", "test_nested",
+            "test_str_escapes", "test_multiline_dict", "test_chain_last", "test_loop",
+        )
+        // no actualLiteral (an object, an empty set, a frozenset, a nan); a right side that is no literal (a name, a call,
+        // an f-string, a .by's call whose enum the transpile qualified, a chain's middle pair, which by says nothing of);
+        // no rightRange (a helper of another module, a walrus, a .by's triple-quoted string and its ?? the transpile
+        // wrote, a file the test changed); a € the latin-1 file cannot hold; and those other values reach
         val refused = listOf(
-            "test_int", "test_dict", "test_list", "test_object", "test_multiline_dict_right", "test_concatenated", "test_name",
-            "test_helper", "test_other_file", "test_walrus", "test_str_vs_int", "test_bytes", "test_fstring", "test_by_triple",
-            "test_by_right_written", "test_edited",
+            "test_object", "test_empty_set", "test_frozenset", "test_nan", "test_name", "test_name_right", "test_call_right",
+            "test_fstring", "test_by_qualified", "test_chain_middle", "test_other_file", "test_walrus", "test_by_triple",
+            "test_by_right_written", "test_edited", "test_euro", "test_double[2]", "(i=1)", "test_square_three", "test_square_five",
         )
-        assertEquals(emptyList<String>(), offered.filter { target(tree, it) == null }, "should be offered")
+        assertEquals(emptyList<String>(), intoLiteral.filter { target(tree, it)?.literal == null }, "should be written into the literal")
+        assertEquals(emptyList<String>(), overRange.filter { target(tree, it).let { it == null || it.literal != null } }, "should be written over")
         assertEquals(emptyList<String>(), refused.filter { target(tree, it) != null }, "should not be offered")
+        // the string is actualLiteral's, read as python's repr writes it, the half of a surrogate pair too
+        assertEquals("say \"hi\"\\", checkNotNull(target(tree, "test_quote")).string)
+        assertEquals("'tab\\there\\x00\\u200b\\udc80'", checkNotNull(target(tree, "test_str_escapes")).actualLiteral)
         // by's place of each, anchored as its report arrived: its columns are UTF-16 units, a right side on a line of its own
-        assertEquals("\"é😀y\"", checkNotNull(target(tree, "test_unicode")).literal.text)
-        assertEquals("\"abc\"", checkNotNull(target(tree, "test_multiline_right")).literal.text)
-        assertEquals("\"\"\"one\n2\"\"\"", checkNotNull(target(tree, "test_triple")).literal.text)
-        assertEquals("\"seven\"", capture(tree, "test_helper").expected?.text)
+        assertEquals("\"é😀y\"", checkNotNull(target(tree, "test_unicode")).literal?.text)
+        assertEquals("\"abc\"", checkNotNull(target(tree, "test_multiline_right")).literal?.text)
+        assertEquals("\"\"\"one\n2\"\"\"", checkNotNull(target(tree, "test_triple")).literal?.text)
         assertEquals("expected", capture(tree, "test_name").expected?.text)
         assertNull(capture(tree, "test_other_file").expected)
     }
 
     @Test
-    fun `accepting writes the actual value into the literal in its own quotes, as one command undo takes back`() = recorded { tree ->
-        fixture.openFileInEditor(run.testFile)
-        val editor = FileEditorManager.getInstance(project).getSelectedEditor(run.testFile)
-        val undo = UndoManager.getInstance(project)
+    fun `accepting writes the string into its literal, and any other value as by wrote it, as one command undo takes back`() = recorded { tree ->
         val written = mapOf(
-            "test_str" to (18 to "    assert \"abc\" + \"d\" == \"abcd\""),
-            "test_multiline_str" to (22 to "    assert \"one\\ntwo\\nthree\" == \"one\\ntwo\\nthree\""),
-            "test_unicode" to (38 to "    assert \"é😀\" + \"x\" == \"é😀x\""),
-            "test_multiline_right" to (43 to "        \"abcd\""),
-            "test_quote" to (65 to "    assert 'say \"hi\"\\\\' == 'say \"hi\"\\\\'"),
-            "test_raw" to (69 to "    assert \"a\\\\d\" == r\"a\\d\""),
+            TEST_FILE to listOf(
+                "test_str" to (18 to "    assert \"abc\" + \"d\" == \"abcd\""),
+                "test_multiline_str" to (22 to "    assert \"one\\ntwo\\nthree\" == \"one\\ntwo\\nthree\""),
+                "test_unicode" to (38 to "    assert \"é😀\" + \"x\" == \"é😀x\""),
+                "test_multiline_right" to (43 to "        \"abcd\""),
+                "test_quote" to (65 to "    assert 'say \"hi\"\\\\' == 'say \"hi\"\\\\'"),
+                "test_raw" to (69 to "    assert \"a\\\\d\" == r\"a\\d\""),
+                "test_int" to (14 to "    assert total == 3"),
+                "test_dict" to (26 to "    assert {\"a\": 1, \"b\": [1, 2, 3]} == {'a': 1, 'b': [1, 2, 3]}"),
+                "test_list" to (30 to "    assert [1, 2, 3] == [1, 2, 3]"),
+                // the dict's four lines become one
+                "test_multiline_dict_right" to (48 to "    assert {\"a\": 1, \"b\": 2} == {'a': 1, 'b': 2}"),
+                "test_concatenated" to (73 to "    assert \"abc\" == 'abc'"),
+                "test_helper" to (9 to "    assert value == 2"),
+                "test_str_vs_int" to (94 to "    assert \"9\" == '9'"),
+                "test_bytes" to (98 to "    assert b\"a\" == b'a'"),
+            ),
+            VALUES to listOf(
+                "test_int_value" to (5 to "    assert 1 + 1 == 2"),
+                "test_float" to (9 to "    assert 0.1 + 0.2 == 0.30000000000000004"),
+                "test_negative_zero" to (13 to "    assert -0.0 * 1 == -0.0"),
+                "test_bool" to (18 to "    assert flag == False"),
+                "test_none" to (22 to "    assert {}.get(\"a\") == None"),
+                "test_bytes_value" to (26 to "    assert b\"ab\" + b\"\\x00\" == b'ab\\x00'"),
+                "test_tuple" to (30 to "    assert (1, \"a\") + (2.5,) == (1, 'a', 2.5)"),
+                "test_list_value" to (34 to "    assert [1, [2, 3]] + [None] == [1, [2, 3], None]"),
+                "test_dict_value" to (38 to "    assert dict(a=1, b=[1, 2]) == {'a': 1, 'b': [1, 2]}"),
+                "test_set" to (42 to "    assert {1, 2} | {3} == {1, 2, 3}"),
+                "test_nested" to (46 to "    assert {\"k\": [(1, 2.5, None), {True, b\"x\"}], \"s\": \"é\\n\"} == {'k': [(1, 2.5, None), {b'x', True}], 's': 'é\\n'}"),
+                // escapes python's repr writes, and so is written: its tab, nul, zero-width space and half a surrogate pair
+                "test_str_escapes" to (50 to "    assert \"tab\\there\\x00\u200b\" + \"\\udc80\" == 'tab\\there\\x00\\u200b\\udc80'"),
+                "test_multiline_dict" to (55 to "    assert actual == {'alpha': 1, 'beta': [1, 2, 3], 'gamma': {'delta': 'epsilon'}, 'zeta': (1, 2)}"),
+                "test_chain_last" to (76 to "    assert 1 == 1 == 1"),
+                "test_loop" to (86 to "        assert n * n == 4"),
+            ),
+            "tests/test_by.by" to listOf(
+                "test_by_str" to (6 to "    assert word == \"ab\""),
+                "test_by_int" to (23 to "    assert total == 2"),
+                "test_by_qualified_left" to (39 to "    assert name_of(Red) == \"Red\""),
+            ),
+            LATIN_1 to listOf("test_latin1" to (9 to "    assert \"\\xe8\" == \"è\"")),
         )
-        for ((test, expected) in written) {
-            val (number, text) = expected
-            val before = document().text
-            assertTrue(accept.accept(capture(tree, test)), test)
-            assertEquals(text, line(number), test)
-            assertTrue(undo.getUndoActionNameAndDescription(editor).first.endsWith(BasedPythonBundle.message("acceptActual.command")), test)
-            undo.undo(editor)
-            assertEquals(before, document().text, "$test: undone")
-            // and again, now that undo put the expected value back
-            assertTrue(accept.accept(capture(tree, test)), "$test: again")
-            assertEquals(text, line(number), "$test: again")
-            // once written, it is not offered again: the literal holds the actual value
-            assertNull(accept.target(capture(tree, test)), "$test: written")
+        val undo = UndoManager.getInstance(project)
+        for ((path, tests) in written) {
+            fixture.openFileInEditor(run.files.getValue(path))
+            val editor = FileEditorManager.getInstance(project).getSelectedEditor(run.files.getValue(path))
+            for ((test, expected) in tests) {
+                val (number, text) = expected
+                val before = document(path).text
+                assertTrue(accept.accept(capture(tree, test)), test)
+                assertEquals(text, line(number, path), test)
+                assertTrue(undo.getUndoActionNameAndDescription(editor).first.endsWith(BasedPythonBundle.message("acceptActual.command")), test)
+                undo.undo(editor)
+                assertEquals(before, document(path).text, "$test: undone")
+                // and again, now that undo put the expected value back
+                assertTrue(accept.accept(capture(tree, test)), "$test: again")
+                assertEquals(text, line(number, path), "$test: again")
+                // once written, it is not offered again: the range holds the actual value
+                assertNull(target(tree, test), "$test: written")
+                // undone, so the lines of the next are the run's
+                undo.undo(editor)
+                assertEquals(before, document(path).text, "$test: undone again")
+            }
         }
-        // a triple-quoted string keeps its line breaks, and a .by's literal is written as a .py's is
+        // a triple-quoted string keeps its line breaks
         assertTrue(accept.accept(capture(tree, "test_triple")))
         assertEquals(listOf("    assert \"one\\ntwo\" == \"\"\"one", "two\"\"\""), listOf(line(55), line(56)))
-        assertTrue(accept.accept(capture(tree, "test_by_str")))
-        assertEquals("    assert word == \"ab\"", line(6, "tests/test_by.by"))
+    }
+
+    @Test
+    fun `nothing is written that the file's charset, as its coding cookie says, cannot hold`() = recorded { tree ->
+        val file = run.files.getValue(LATIN_1)
+        assertEquals(Charsets.ISO_8859_1, file.charset)
+        // a € is no latin-1 character, and python's repr writes it as itself
+        assertNull(target(tree, "test_euro"))
+        assertFalse(accept.accept(capture(tree, "test_euro")))
+        assertEquals("    assert \"\\u20ac\" == \"e\"", line(5, LATIN_1))
+        // an è is, and is saved as latin-1
+        assertTrue(accept.accept(capture(tree, "test_latin1")))
+        FileDocumentManager.getInstance().saveDocument(document(LATIN_1))
+        val saved = file.contentsToByteArray()
+        val last = "    assert \"\\xe8\" == \"è\"\n".toByteArray(Charsets.ISO_8859_1)
+        assertArrayEquals(last, saved.copyOfRange(saved.size - last.size, saved.size))
+    }
+
+    @Test
+    fun `an assertion other values reach is not offered, and one in a helper says so`() = recorded { tree ->
+        // each case of a parametrized test runs it, a subtest's test may with each subtest, and two tests failed square()'s
+        val refusals = mapOf(
+            "test_double[2]" to ByAcceptActual.Refusal.PARAMETRIZED,
+            "(i=1)" to ByAcceptActual.Refusal.SUBTEST,
+            "test_square_three" to ByAcceptActual.Refusal.SHARED,
+            "test_square_five" to ByAcceptActual.Refusal.SHARED,
+        )
+        for ((test, refusal) in refusals) {
+            assertNull(target(tree, test), test)
+            assertFalse(accept.accept(capture(tree, test)), test)
+            assertEquals(refusal, accept.refusal(capture(tree, test)), test)
+            val card = card(tree, test)
+            assertFalse(card.acceptable, test)
+            assertEquals(refusal, card.acceptRefusal, test)
+        }
+        assertEquals("    assert n * 2 == 2", line(81, VALUES))
+        // nothing refused where it is offered, or where by said too little to offer it
+        for (test in listOf("test_str", "test_loop", "test_object", "test_name", "test_chain_middle")) assertNull(accept.refusal(capture(tree, test)), test)
+        // a helper beside the test: offered, and the card says other tests may run it
+        assertEquals("check", checkNotNull(target(tree, "test_helper")).helper)
+        assertEquals("check", card(tree, "test_helper").acceptHelper)
+        // the test's own assertion, in a loop too, which nothing by sends tells: no word of it
+        assertNull(card(tree, "test_loop").acceptHelper)
+        assertNull(card(tree, "test_str").acceptHelper)
     }
 
     @Test
@@ -163,6 +269,10 @@ class ByAcceptActualTest {
         val start = document.getLineStartOffset(39)
         WriteCommandAction.runWriteCommandAction(project) { document.deleteString(start, document.getLineEndOffset(39)) }
         assertNull(target(tree, "test_unicode"))
+        // an int's right side edited
+        val int = document.text.indexOf("total == 4") + "total == ".length
+        WriteCommandAction.runWriteCommandAction(project) { document.replaceString(int, int + 1, "5") }
+        assertNull(target(tree, "test_int"))
     }
 
     @Test
@@ -177,12 +287,14 @@ class ByAcceptActualTest {
         FileDocumentManager.getInstance().saveAllDocuments()
         assertNull(target(tree, "test_str"))
         assertFalse(accept.accept(capture(tree, "test_str")))
+        assertNull(target(tree, "test_int"))
         // a file the run did not see changed is offered as ever
         assertNotNull(target(tree, "test_by_str"))
+        assertNotNull(target(tree, "test_int_value"))
     }
 
     @Test
-    fun `the platform's diff makes the expected side the test's, where it is offered`() = recorded { tree ->
+    fun `the platform's diff makes the expected side the test's for a string, and leaves any other value's read-only`() = recorded { tree ->
         fun request(name: String): ContentDiffRequest {
             val link = tree.find(name).diffViewerProviders.single()
             val producer = TestDiffRequestProcessor.createRequestChain(project, ListSelection.createSingleton(link)).requests.single()
@@ -204,6 +316,9 @@ class ByAcceptActualTest {
             assertEquals("    assert \"abc\" + \"d\" == \"abcd\"", line(18))
             WriteCommandAction.runWriteCommandAction(project) { expected.document.insertString(4, "\"!") }
             assertEquals("    assert \"abc\" + \"d\" == \"abcd\\\"!\"", line(18))
+            // a character no literal holds as written is not
+            WriteCommandAction.runWriteCommandAction(project) { expected.document.insertString(0, "\u0000") }
+            assertEquals("    assert \"abc\" + \"d\" == \"abcd\\\"!\"", line(18))
         } finally {
             expected.onAssigned(false)
         }
@@ -211,11 +326,17 @@ class ByAcceptActualTest {
         val multiline = shown("test_multiline_str")
         assertEquals("one\n2\nthree", multiline.document.text)
         multiline.onAssigned(false)
-        // where it is not offered, the expected side is the run's text, which no edit reaches the test from
-        val int = shown("test_int")
-        assertEquals("4", int.document.text)
-        assertFalse(int.document.isWritable)
-        int.onAssigned(false)
+        // any other value's sides are pprint's text, not python, which no edit is written into the test as: the run's
+        // text, read-only; as is that of a string whose text is not it, and of a test other values reach
+        for ((name, text) in listOf("test_int" to "4", "test_dict" to "{'a': 1, 'b': [1, 2, 4]}", "test_str_escapes" to "x", "test_double[2]" to "2")) {
+            val shown = shown(name)
+            assertEquals(text, shown.document.text, name)
+            assertFalse(shown.document.isWritable, name)
+            shown.onAssigned(false)
+        }
+        // whose card's Accept Actual writes it
+        assertTrue(accept.accept(capture(tree, "test_dict")))
+        assertEquals("    assert {\"a\": 1, \"b\": [1, 2, 3]} == {'a': 1, 'b': [1, 2, 3]}", line(26))
     }
 
     @Test
@@ -234,34 +355,40 @@ class ByAcceptActualTest {
         runBlocking { ByTestFailedLines.getInstance(project).awaitWrites() }
         assertEquals(66, storage.getState(quoteKey)?.failedLine)
         // and a test above it is where it was
-        assertEquals(18, checkNotNull(ByTestCardModel.of(tree.find("test_str"), capture(tree, "test_str"), accept) { run.files[it] }).failing?.line)
-        // the accept undone, the card's lines are back where they were
+        assertEquals(18, card(tree, "test_str").failing?.line)
+        // a dict over four lines written as one moves those below up
+        assertTrue(accept.accept(capture(tree, "test_multiline_dict_right")))
+        assertEquals(63, card(tree, "test_quote").failing?.line)
+        // the accepts undone, the card's lines are back where they were
         fixture.openFileInEditor(run.testFile)
-        UndoManager.getInstance(project).undo(FileEditorManager.getInstance(project).getSelectedEditor(run.testFile))
+        val editor = FileEditorManager.getInstance(project).getSelectedEditor(run.testFile)
+        UndoManager.getInstance(project).undo(editor)
+        UndoManager.getInstance(project).undo(editor)
         assertEquals(listOf("    assert \"one\\ntwo\\nthree\" == \"\"\"one", "two\"\"\""), (60..61).map { line(it) })
-        assertEquals(65, checkNotNull(ByTestCardModel.of(quote, capture(tree, "test_quote"), accept) { run.files[it] }).failing?.line)
+        assertEquals(65, card(tree, "test_quote").failing?.line)
     }
 
     @Test
-    fun `the card offers it, and draws itself again once it is accepted`() = recorded { tree ->
+    fun `the card offers it, says why not, and draws itself again once it is accepted`() = recorded { tree ->
         val panel = checkNotNull((run.console as ByTestConsoleView).reportPanel)
-        val test = tree.find("test_str")
-        val model = { checkNotNull(ByTestCardModel.of(test, capture(tree, "test_str"), accept) { run.files[it] }) }
-        assertTrue(model().acceptable)
-        assertFalse(model().accepted)
-        assertFalse(checkNotNull(ByTestCardModel.of(tree.find("test_int"), capture(tree, "test_int"), accept) { run.files[it] }).acceptable)
+        val test = tree.find("test_dict_value")
+        assertTrue(card(tree, "test_dict_value").acceptable)
+        assertFalse(card(tree, "test_dict_value").accepted)
+        assertFalse(card(tree, "test_object").acceptable)
         run.console.resultsViewer.selectAndNotify(test)
         PlatformTestUtil.waitWithEventsDispatching("the card should be shown", { panel.showsCard }, 10)
-        panel.acceptActual(capture(tree, "test_str"))
-        assertEquals("    assert \"abc\" + \"d\" == \"abcd\"", line(18))
-        assertFalse(model().acceptable)
-        assertTrue(model().accepted)
+        panel.acceptActual(capture(tree, "test_dict_value"))
+        assertEquals("    assert dict(a=1, b=[1, 2]) == {'a': 1, 'b': [1, 2]}", line(38, VALUES))
+        assertFalse(card(tree, "test_dict_value").acceptable)
+        assertTrue(card(tree, "test_dict_value").accepted)
     }
 
     private companion object {
         const val TEST_FILE = "tests/test_accept.py"
+        const val VALUES = "tests/test_values.py"
+        const val LATIN_1 = "tests/test_latin1.py"
 
-        /** A run of 25 tests through the console, the platform keeping each one's result, on a cold JVM. */
+        /** A run of 57 tests through the console, the platform keeping each one's result, on a cold JVM. */
         val RUN_TIMEOUT = 2.minutes
     }
 }

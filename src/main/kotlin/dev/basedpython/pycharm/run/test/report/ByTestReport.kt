@@ -92,19 +92,32 @@ internal data class ByTestReport(
 
     /**
      * The two sides of a failed `==`, each one item a line where pytest wrote its full diff: two strings
-     * as their text, and anything else as `pprint` writes it, a string beside something else too.
+     * as their text, and anything else as `pprint` writes it, a string beside something else too. Text,
+     * not python: `9` is the int and the str alike.
      *
      * @property rightRange where the right side of the `==` is written, where `by` could tell exactly
+     * @property actualLiteral the left side, the actual value, as a python literal on one line that reads
+     *   back as exactly that value, `repr` of it; where `by` could write one, of a value made of `int`,
+     *   `float`, `complex`, `str`, `bytes`, `bool`, `None`, and tuples, lists, dicts and sets of them
      */
-    data class Comparison(val op: String, val left: String, val right: String, val rightRange: SourceRange? = null)
+    data class Comparison(
+        val op: String,
+        val left: String,
+        val right: String,
+        val rightRange: SourceRange? = null,
+        val actualLiteral: String? = null,
+    )
 
     /**
      * Where something is written in the project: its [file], named as a frame's is, the `.by` of a `.by`
      * test, its 1-based first and last lines, [line] and [endLine], and the columns it starts at on the
      * first and ends before on the last, [start] and [end], counted from 0 in UTF-16 code units, as a
      * document counts them, in the file as it was when the test ran.
+     *
+     * @property literal of a right side, whether it is a literal, text holding no name or call that
+     *   `ast.literal_eval` reads; null where `by` did not say, as of a pair before a chain's last
      */
-    data class SourceRange(val file: String, val line: Int, val endLine: Int, val start: Int, val end: Int)
+    data class SourceRange(val file: String, val line: Int, val endLine: Int, val start: Int, val end: Int, val literal: Boolean? = null)
 
     /** An exception chained to the next one outward, by [relation]; of a group, its members, [group]. */
     data class Cause(val type: String, val message: String?, val relation: Relation?, val frames: List<Frame>, val group: Members? = null)
@@ -189,7 +202,13 @@ internal data class ByTestReport(
             message = stringOrNull("message"),
             explanation = arrayOrNull("explanation")?.map { it.asString }.orEmpty(),
             comparison = objectOrNull("comparison")?.let {
-                Comparison(it.string("op"), it.string("left"), it.string("right"), it.objectOrNull("rightRange")?.sourceRange())
+                Comparison(
+                    op = it.string("op"),
+                    left = it.string("left"),
+                    right = it.string("right"),
+                    rightRange = it.objectOrNull("rightRange")?.sourceRange(),
+                    actualLiteral = it.stringOrNull("actualLiteral"),
+                )
             },
             group = members(),
         )
@@ -226,6 +245,7 @@ internal data class ByTestReport(
             endLine = get("endLine").asInt,
             start = get("start").asInt,
             end = get("end").asInt,
+            literal = get("literal")?.takeUnless { it.isJsonNull }?.asBoolean,
         )
 
         private fun JsonObject.param() = Param(

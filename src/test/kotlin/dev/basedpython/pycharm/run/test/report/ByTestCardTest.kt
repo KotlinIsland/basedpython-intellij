@@ -195,7 +195,7 @@ class ByTestCardTest {
         assertEquals("    raise ExceptionGroup(\"many\", [ValueError(\"one\"), TypeError(\"two\")])", group.failing?.source)
         assertEquals(listOf("ValueError: one", "TypeError: two"), checkNotNull(group.group).members.map { ByTestCardModel.title(it.type, it.message) })
         // a member never raised has nothing to unfold
-        assertFalse(group.group!!.members[0].expandable)
+        assertFalse(group.group.members[0].expandable)
         val many = card(tree, "test_group_many")
         val members = checkNotNull(many.group)
         assertEquals(18, members.count)

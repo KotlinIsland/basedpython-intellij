@@ -10,6 +10,8 @@ import com.intellij.execution.testframework.Printer
 import com.intellij.execution.testframework.sm.runner.SMTestProxy
 import com.intellij.execution.testframework.sm.runner.ui.SMTRunnerConsoleView
 import com.intellij.execution.ui.ConsoleViewContentType
+import com.intellij.openapi.application.WriteAction
+import com.intellij.openapi.fileEditor.FileDocumentManager
 import com.intellij.openapi.util.Disposer
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.testFramework.PlatformTestUtil
@@ -18,6 +20,8 @@ import dev.basedpython.pycharm.run.model.ByReplies
 import dev.basedpython.pycharm.run.test.ByTestConfiguration
 import dev.basedpython.pycharm.run.test.ByTestConfigurationType
 import dev.basedpython.pycharm.run.test.tree.ByTestKeys
+import java.io.IOException
+import java.nio.charset.Charset
 
 /**
  * A recorded run of `by`'s reporter ([ByReplies.pytestReport]) through the test configuration's own
@@ -30,6 +34,8 @@ internal class ByRecordedConsole(
     private val testFilePath: String = TEST_FILE,
     private val lastFilePath: String = testFilePath,
     private val sources: (String) -> Boolean = { it.endsWith(".py") },
+    /** The charset each file the probe holds in one of its own is written in, as the recording names it; UTF-8 otherwise. */
+    private val charsets: Map<String, Charset> = emptyMap(),
 ) {
 
     private val project get() = fixture.project
@@ -53,7 +59,15 @@ internal class ByRecordedConsole(
 
     /** The probe's files, at the paths the run named them by. */
     fun addProbe() {
-        files = recording.files.filterKeys(sources).mapValues { (path, text) -> fixture.addFileToProject(path, text).virtualFile }
+        files = recording.files.filterKeys(sources).mapValues { (path, text) ->
+            val file = fixture.addFileToProject(path, text).virtualFile
+            charsets[path]?.let { charset ->
+                // its bytes as the run read them, which the platform then reads as the file's own charset says
+                WriteAction.runAndWait<IOException> { file.setBinaryContent(text.toByteArray(charset)) }
+                FileDocumentManager.getInstance().reloadFiles(file)
+            }
+            file
+        }
         testFile = files.getValue(testFilePath)
     }
 

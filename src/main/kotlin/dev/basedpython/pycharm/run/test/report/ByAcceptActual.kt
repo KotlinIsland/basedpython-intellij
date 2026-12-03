@@ -9,6 +9,7 @@ import com.intellij.openapi.editor.Document
 import com.intellij.openapi.editor.RangeMarker
 import com.intellij.openapi.fileEditor.FileDocumentManager
 import com.intellij.openapi.fileEditor.FileEditorManager
+import com.intellij.openapi.fileEditor.impl.LoadTextUtil
 import com.intellij.openapi.progress.ProgressManager
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.util.TextRange
@@ -31,20 +32,29 @@ import java.util.concurrent.CopyOnWriteArrayList
 
 /**
  * Accept Actual: writes the actual value of a failed `==` into the test, over its expected value, the
- * right side of the `==`, where `by`'s report says that is written (`rightRange`), as the platform's
- * own test diff does through a language's `TestDiffProvider` ([ByTestDiffProvider]), and as the
- * failure card's Accept Actual does.
+ * right side of the `==`, where `by`'s report says that is written (`rightRange`), as the failure
+ * card's Accept Actual does, and, of a string, as the platform's own test diff does through a
+ * language's `TestDiffProvider` ([ByTestDiffProvider]).
  *
- * Where: only where `by` said, anchored as the report arrived ([ByExpectedAnchor]). Never at a place
- * read from pytest's text.
+ * From what `by` sends alone: offered where it says where the right side is written, that it is a
+ * literal (`rightRange.literal`), whose text writing over changes nothing but the value it is, and
+ * what the actual value is as a literal that reads back as exactly it (`actualLiteral`). Where it said
+ * any of them not, nothing is offered: `left` and `right` are text, not python.
  *
- * What: offered only where the right side is one plain string literal whose value is the expected
- * value `by` sent, and then the actual value is a string too, as `by` sends two strings as their text
- * and a string beside anything else as its repr, which no string is equal to its own text: a string
- * literal is all the plugin can write a value into exactly, through the literal's own escaping (its
- * `ElementManipulator`), in the literal's own quotes, so the line keeps its shape. Any other value
- * `by` sends as `pprint` writes it, one item a line for pytest's full diff, and nothing in what it
- * sends says whether that text is a literal that evaluates back to the value: not offered.
+ * Where: only where `by` said, anchored as the report arrived ([ByExpectedAnchor]), and only while it
+ * holds what the run left there.
+ *
+ * What: a string written over a right side that is one plain string literal is written into the
+ * literal, through its own escaping (its `ElementManipulator`), so it keeps its quotes, its `r` and
+ * its triple quotes, where each character of the string is one a literal holds as written
+ * ([ByActualLiteral.Str.plain]); anything else, and a string holding a character python writes as an
+ * escape, is `actualLiteral` written over the right side as it is. On one line, as `by` sends it.
+ * Nothing is written that the file's charset, as a coding cookie says it, cannot hold.
+ *
+ * Not for a right side other values reach the same `==` with, which the one value accepted would then
+ * fail: a parametrized test's, every case of which runs it, a subtest's, and one two tests of the run
+ * failed ([Refusal]). Where the assertion is in a helper of the test's ([Target.helper]), other tests
+ * may run it too, which the card says.
  *
  * The runs whose reports can be accepted from are registered here ([watch]) for as long as their
  * console keeps them: the platform's diff asks by a failure's text alone.
@@ -63,43 +73,106 @@ internal class ByAcceptActual(private val project: Project, val scope: Coroutine
         runs -= reports
     }
 
-    /** What accepting the actual value of [capture]'s failed `==` writes, and where; null where it is not offered. */
+    /**
+     * Why Accept Actual is not offered for a failed `==` whose actual value `by` said all it takes to
+     * write: other values reach the same `==`, which the one accepted would then fail.
+     */
+    enum class Refusal(private val key: String) {
+        /** A parametrized test's: each of its cases runs it. */
+        PARAMETRIZED("card.acceptActual.parametrized"),
+
+        /** A subtest's: it runs in its test, as each of its test's subtests may. */
+        SUBTEST("card.acceptActual.subtest"),
+
+        /** Another test of the run failed it too, with its own value. */
+        SHARED("card.acceptActual.shared"),
+        ;
+
+        val text: String get() = BasedPythonBundle.message(key)
+    }
+
+    /** What accepting the actual value of [capture]'s failed `==` writes, and where. */
     class Target internal constructor(
         val capture: ByTestCapture,
         val anchor: ByExpectedAnchor,
-        /** The expected value's string literal, which the actual value is written into. */
-        val literal: PsiLanguageInjectionHost,
-        /** The actual value, a string, as `by` sent it. */
-        val actual: String,
+        /** The actual value as `by` sent it, a literal that reads back as exactly it. */
+        val actualLiteral: String,
+        /**
+         * The string literal the right side is, which the actual string is written into through its own
+         * escaping; null where [actualLiteral] is written over the right side as it is.
+         */
+        val literal: PsiLanguageInjectionHost?,
+        /** Of [literal], the actual string, as [actualLiteral] reads back. */
+        val string: String?,
+        /** The function the assertion is in where it is not the test's own, as a helper of it, which other tests may call. */
+        val helper: String?,
     )
+
+    /** What [examine] found: a [Target], or a [Refusal]. */
+    private class Examined(val target: Target?, val refusal: Refusal?)
 
     /**
      * What accepting the actual value of the test [capture] is of writes, or null where it is not
-     * offered: no `rightRange`, a file that had unsaved changes as the report arrived, a range whose
-     * text has changed since, or a right side that is not one plain string literal holding the expected
-     * value `by` sent.
+     * offered: `by` did not send its `rightRange`, the range's `literal` or `actualLiteral`; the file
+     * had unsaved changes as the report arrived; the range holds anything but what the run left there,
+     * an accept's value or an edit; other values reach it ([refusal]); or the file's charset cannot hold
+     * what would be written.
      */
     @RequiresReadLock
-    fun target(capture: ByTestCapture): Target? {
-        val comparison = capture.report?.exception?.comparison ?: return null
+    fun target(capture: ByTestCapture): Target? = examine(capture, original = true)?.target
+
+    /** Why Accept Actual is not offered for [capture], where it would be but for the values that reach its `==`. */
+    @RequiresReadLock
+    fun refusal(capture: ByTestCapture): Refusal? = examine(capture, original = true)?.refusal
+
+    /**
+     * What [target] and [refusal] read: [original], whether the range must hold what the run left there,
+     * as the card's link asks, or may hold what an accept wrote too, as each edit of the platform's diff.
+     */
+    @RequiresReadLock
+    private fun examine(capture: ByTestCapture, original: Boolean): Examined? {
+        val report = capture.report ?: return null
+        val comparison = report.exception?.comparison ?: return null
+        val actual = comparison.actualLiteral ?: return null
+        val reported = comparison.rightRange?.takeIf { it.literal == true } ?: return null
         val anchor = capture.expected ?: return null
         val range = anchor.current() ?: return null
-        val literal = literalAt(anchor.document, range) ?: return null
-        if (valueOf(literal, anchor.file) != comparison.right) return null
-        return Target(capture, anchor, literal, comparison.left)
+        if (original && anchor.document.immutableCharSequence.subSequence(range.startOffset, range.endOffset).toString() != anchor.text) return null
+        // null: by could not tell whether it is parametrized
+        val params = report.params ?: return null
+        val refusal = when {
+            capture.subtest -> Refusal.SUBTEST
+            params.isNotEmpty() -> Refusal.PARAMETRIZED
+            capture.runs?.shares(capture, reported) == true -> Refusal.SHARED
+            else -> null
+        }
+        if (refusal != null) return Examined(null, refusal)
+        val string = ByActualLiteral.string(actual)?.takeIf { it.plain }
+        if (string != null && !PsiDocumentManager.getInstance(project).isCommitted(anchor.document)) return null
+        val literal = string?.let { literalAt(anchor.document, range) }?.takeIf { valueOf(it, anchor.file) != null }
+        // what is written: the string's characters into the literal, with its own escapes, all ascii; or the literal by sent
+        if (!encodable(anchor, if (literal != null) checkNotNull(string).value else actual)) return null
+        val helper = report.frames.lastOrNull()?.takeIf { !it.test && it.file == reported.file }?.function
+        return Examined(Target(capture, anchor, actual, literal, string?.value?.takeIf { literal != null }, helper), null)
     }
 
     /**
      * The string literal the platform's diff of the failure [stackTrace] makes editable, whose expected
-     * value, as its `testFailed` wrote it, is [expected]: of the most recent run that has one.
+     * value, as its `testFailed` wrote it, is [expected]: of the most recent run that has one. Only
+     * where both sides of the diff are the strings themselves: the actual string `by` sent as its text,
+     * `left`, and the literal's value `right`. Any other value's text is `pprint`'s, which no edit of it
+     * can be written into the test as, nor can it of a string whose text is not it, as of one holding
+     * half of a surrogate pair: their diff stays read-only, and the card's Accept Actual writes them.
      */
     @RequiresReadLock
     fun expectedOf(stackTrace: String, expected: String): Target? {
         for (reports in runs.reversed()) {
             ProgressManager.checkCanceled()
             val capture = reports.ofStacktrace(stackTrace) ?: continue
+            val comparison = capture.report?.exception?.comparison?.takeIf { it.right == expected } ?: continue
             val target = target(capture) ?: continue
-            if (capture.report?.exception?.comparison?.right == expected) return target
+            val literal = target.literal ?: continue
+            if (target.string == comparison.left && valueOf(literal, target.anchor.file) == comparison.right) return target
         }
         return null
     }
@@ -112,7 +185,9 @@ internal class ByAcceptActual(private val project: Project, val scope: Coroutine
             // the literal is read off the file's tree, which an edit since may not have reached yet
             capture.expected?.document?.let(PsiDocumentManager.getInstance(project)::commitDocument)
             val target = target(capture) ?: return@run
-            written = write(target, target.actual)
+            // a string into its literal, or, where its escaping does not read back as the string, the literal by sent
+            val text = target.literal?.let { spelled(it, checkNotNull(target.string), target.anchor.file) } ?: target.actualLiteral
+            written = write(target, text)
         }
         return written
     }
@@ -120,7 +195,8 @@ internal class ByAcceptActual(private val project: Project, val scope: Coroutine
     /**
      * Writes [value] into the literal [element] is, the expected value of a run's failure, as the
      * platform's diff asks as its expected side is edited: within the command of the edit, or one of
-     * its own.
+     * its own. Nothing where the literal is no longer what the run or an accept left, or [value] is not
+     * a string the literal can hold as written.
      */
     @RequiresWriteLock
     fun update(element: PsiElement, value: String) {
@@ -130,49 +206,66 @@ internal class ByAcceptActual(private val project: Project, val scope: Coroutine
             .flatMap { it.captures() }
             .firstOrNull { capture -> capture.expected?.let { it.document == document && it.current() == literal.textRange } == true }
             ?: return
-        val anchor = checkNotNull(capture.expected)
-        // what the run said of it is still where it was, or nothing is written
-        if (literalAt(document, literal.textRange) != literal || valueOf(literal, anchor.file) == null) return
-        val target = Target(capture, anchor, literal, value)
+        val target = examine(capture, original = false)?.target ?: return
+        // what the run said of it is still where it was, and a string is written into it
+        if (target.literal != literal || !held(value)) return
+        val text = spelled(literal, value, target.anchor.file) ?: return
         if (CommandProcessor.getInstance().currentCommand != null) {
-            write(target, value)
+            write(target, text)
         } else {
             WriteCommandAction.writeCommandAction(project).withName(BasedPythonBundle.message("acceptActual.command")).run<RuntimeException> {
-                write(target, value)
+                write(target, text)
             }
         }
     }
 
     /**
-     * Writes [value] into [target]'s literal through its manipulator, and has what points into the file
-     * follow: the anchor, the lines the run's card shows, and the failed-line marks.
+     * Writes [text] over [target]'s right side, and has what points into the file follow: the anchor,
+     * the lines the run's card shows, and the failed-line marks. Nothing where the file's charset cannot
+     * hold it.
      */
     @RequiresWriteLock
-    private fun write(target: Target, value: String): Boolean {
+    private fun write(target: Target, text: String): Boolean {
         val anchor = target.anchor
         val document = anchor.document
-        val at = target.literal.textRange
-        // the literal as its manipulator spells it with the value, made on a copy, and written as text: a
-        // change of the file's tree indents each line a multi-line leaf adds, which is the value's own
-        val copy = target.literal.copy() as? PsiLanguageInjectionHost ?: return false
-        val text = ElementManipulators.handleContentChange(copy, value)?.text ?: return false
+        val at = anchor.current() ?: return false
+        if (!encodable(anchor, text)) return false
         ByTestFailedLines.getInstance(project).follow(anchor.file, document)
         document.replaceString(at.startOffset, at.endOffset, text)
         PsiDocumentManager.getInstance(project).commitDocument(document)
-        val range = TextRange(at.startOffset, at.startOffset + text.length)
-        anchor.moved(range, text)
+        anchor.moved(TextRange(at.startOffset, at.startOffset + text.length), text)
         target.capture.accepted = true
         if (!FileEditorManager.getInstance(project).isFileOpen(anchor.file)) ByTestFailedLines.getInstance(project).writeBack(anchor.file, close = true)
         project.messageBus.syncPublisher(ACCEPTED).accepted(target.capture)
         return true
     }
 
+    /**
+     * [literal] as its manipulator spells it holding [value], made on a copy, and so written as text: a
+     * change of the file's tree indents each line a multi-line leaf adds, which is the value's own. Null
+     * where what it spelled does not read back as [value].
+     */
+    @RequiresReadLock
+    private fun spelled(literal: PsiLanguageInjectionHost, value: String, file: VirtualFile): String? {
+        val copy = literal.copy() as? PsiLanguageInjectionHost ?: return null
+        val written = ElementManipulators.handleContentChange(copy, value) ?: return null
+        return written.text.takeIf { valueOf(written, file) == value }
+    }
+
+    /**
+     * Whether [text] can be written into [anchor]'s file: whether the charset the file is saved in, as its
+     * text says it where its file type reads one from it, as python's coding cookie, can hold it.
+     */
+    @RequiresReadLock
+    private fun encodable(anchor: ByExpectedAnchor, text: String): Boolean =
+        LoadTextUtil.extractCharsetFromFileContent(project, anchor.file, anchor.document.immutableCharSequence).newEncoder().canEncode(text)
+
     /** Told of each actual value written into a test, from the card or from the platform's diff. */
     fun interface Listener {
         fun accepted(capture: ByTestCapture)
     }
 
-    /** The string literal that is exactly [range] of [document], when one can be written into; see [valueOf]. */
+    /** The string literal that is exactly [range] of [document]; see [valueOf]. */
     @RequiresReadLock
     private fun literalAt(document: Document, range: TextRange): PsiLanguageInjectionHost? {
         val documents = PsiDocumentManager.getInstance(project)
@@ -206,6 +299,25 @@ internal class ByAcceptActual(private val project: Project, val scope: Coroutine
             if (manipulator.getRangeInElement(literal) != content) return null
             val value = StringBuilder()
             return value.takeIf { literal.createLiteralTextEscaper().decode(content, it) }?.toString()
+        }
+
+        /**
+         * Whether a string literal holds [value], typed into the platform's diff, as it is written: no
+         * control character but a line break and a tab, and no half of a surrogate pair, which no file
+         * can be saved holding.
+         */
+        private fun held(value: String): Boolean {
+            var index = 0
+            while (index < value.length) {
+                val character = value[index]
+                when {
+                    Character.isISOControl(character) && character != '\n' && character != '\t' -> return false
+                    Character.isHighSurrogate(character) && index + 1 < value.length && Character.isLowSurrogate(value[index + 1]) -> index++
+                    Character.isSurrogate(character) -> return false
+                }
+                index++
+            }
+            return true
         }
 
         /** Whether [text] is one literal of [shape]: nothing in its content closes it, so it is not `"a" "b"`. */

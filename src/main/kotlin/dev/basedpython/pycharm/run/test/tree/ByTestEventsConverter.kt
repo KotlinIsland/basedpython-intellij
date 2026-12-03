@@ -149,6 +149,7 @@ class ByTestEventsConverter internal constructor(
         if (message.messageName == ServiceMessageTypes.TEST_SUITE_STARTED || message.messageName == ServiceMessageTypes.TEST_STARTED) tested = true
         val nodeId = attributes[NODE_ID] ?: return
         when (message.messageName) {
+            ServiceMessageTypes.TEST_STARTED -> if (attributes[SUBTEST] == "true") reports.recorder(nodeId).subtest = true
             ServiceMessageTypes.TEST_IGNORED -> attributes[MESSAGE]?.let { reports.recorder(nodeId).said = it }
             ServiceMessageTypes.TEST_FINISHED -> if (attributes[OUTCOME] == XPASSED) attributes[MESSAGE]?.let { reports.recorder(nodeId).said = it }
             ServiceMessageTypes.TEST_STD_OUT -> attributes[OUT]?.let { reports.recorder(nodeId).stdout(it) }
@@ -229,6 +230,9 @@ class ByTestEventsConverter internal constructor(
 
         /** What marks a `testStdErr` as a section of pytest's report `by` sends, and which: `log`, `warnings`, `live log`. */
         const val BY_SECTION = "bySection"
+
+        /** What marks a `testStarted` as a subtest's, `subtest='true'`. */
+        const val SUBTEST = "subtest"
 
         /** The phase a section is of: `setup`, `call` or `teardown`. */
         const val PHASE = "phase"
