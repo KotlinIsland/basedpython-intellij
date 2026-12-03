@@ -132,6 +132,11 @@ internal data class ByTestReport(
      * @property repeated of a right side, whether the assertion is in the body of a `for`, `async for` or
      *   `while` loop, through any function or class between, so that it can have run more than once in
      *   the test, each time with its own actual value; null where `by` could not tell
+     * @property inTest of a right side, whether the assertion is written in the test's own function, the
+     *   one pytest runs as the test, whose frame is the [Frame.test] one: in its body, or in a function or
+     *   class defined in it at any depth, a `.by` trailing lambda's block among them, wherever that is
+     *   called from; false for a helper the test calls, as another function of its file; null where `by`
+     *   could not tell, where [repeated] is
      */
     data class SourceRange(
         val file: String,
@@ -141,6 +146,7 @@ internal data class ByTestReport(
         val end: Int,
         val literal: Boolean? = null,
         val repeated: Boolean? = null,
+        val inTest: Boolean? = null,
     )
 
     /** An exception chained to the next one outward, by [relation]; of a group, its members, [group]. */
@@ -286,6 +292,7 @@ internal data class ByTestReport(
             end = get("end").asInt,
             literal = get("literal")?.takeUnless { it.isJsonNull }?.asBoolean,
             repeated = get("repeated")?.takeUnless { it.isJsonNull }?.asBoolean,
+            inTest = get("inTest")?.takeUnless { it.isJsonNull }?.asBoolean,
         )
 
         private fun JsonObject.param() = Param(

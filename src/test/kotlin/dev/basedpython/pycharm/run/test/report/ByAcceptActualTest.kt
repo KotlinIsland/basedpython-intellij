@@ -39,12 +39,13 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
 /**
- * Accept Actual, as a real `by` (45f47bd25) reported where the right side of each failed `==` is
- * written, whether it is a literal and in a loop, the actual value as a literal, and both sides as
- * their very characters ([ByReplies.pytestAccept]), through the test configuration's own console: what
- * is offered from those alone, what is written, its undo, the file's charset, the values other tests
- * and other passes of a loop reach the same `==` with, the platform's own diff, and that nothing is
- * written once the text `by` described is no longer there.
+ * Accept Actual, as a real `by` (dcd3b1fc4) reported where the right side of each failed `==` is
+ * written, whether it is a literal, in a loop and in the test's own function, the actual value as a
+ * literal, and both sides as their very characters ([ByReplies.pytestAccept]), through the test
+ * configuration's own console: what is offered from those alone, what is written, its undo, the file's
+ * charset, the values other tests and other passes of a loop reach the same `==` with, the helper the
+ * card names, the platform's own diff, and that nothing is written once the text `by` described is no
+ * longer there.
  */
 @TestFixtures
 class ByAcceptActualTest {
@@ -69,12 +70,20 @@ class ByAcceptActualTest {
     @AfterEach
     fun forget() = run.forget()
 
-    /** The probe's files in a project basedpython owns the `.py` of, the recording run through its console, then [body]. */
-    private fun recorded(beforeRun: () -> Unit = {}, fromProcess: Boolean = false, body: (SMTestProxy) -> Unit) = onEdt(RUN_TIMEOUT) {
+    /**
+     * The probe's files in a project basedpython owns the `.py` of, the recording run through its console, each line
+     * changed by [edit] first, then [body].
+     */
+    private fun recorded(
+        beforeRun: () -> Unit = {},
+        fromProcess: Boolean = false,
+        edit: (String) -> String = { it },
+        body: (SMTestProxy) -> Unit,
+    ) = onEdt(RUN_TIMEOUT) {
         asBasedPythonProject(project) {
             run.addProbe()
             beforeRun()
-            val tree = run.run(last = LAST_TEST, fromProcess = fromProcess)
+            val tree = run.run(last = LAST_TEST, fromProcess = fromProcess, edit = edit)
             body(tree)
         }
     }
@@ -111,7 +120,8 @@ class ByAcceptActualTest {
             "test_int", "test_dict", "test_list", "test_multiline_dict_right", "test_concatenated", "test_helper",
             "test_str_vs_int", "test_bytes", "test_by_int", "test_int_value", "test_float", "test_negative_zero", "test_bool",
             "test_none", "test_bytes_value", "test_tuple", "test_list_value", "test_dict_value", "test_set", "test_nested",
-            "test_multiline_dict", "test_chain_last", "test_loop_else", "test_surrogate_pair",
+            "test_multiline_dict", "test_chain_last", "test_loop_else", "test_surrogate_pair", "test_nested_function",
+            "test_class_in_test", "test_decorated", "test_by_trailing_lambda", "test_by_once_block", "test_by_helper",
         )
         // no actualLiteral (an object, an empty set, a frozenset, a nan); a right side that is no literal (a name, a call,
         // an f-string, a .by's call whose enum the transpile qualified, a chain's middle pair, which by says nothing of);
@@ -186,11 +196,15 @@ class ByAcceptActualTest {
                 // the halves as python's repr writes them, as no string here holds them apart from the character they make
                 "test_surrogate_pair" to (146 to "    assert \"\\ud83d\" + \"\\ude00\" == '\\ud83d\\ude00'"),
                 "test_control" to (150 to "    assert \"\\x1b[1m\" + \"bold\" == \"\\x1b[1mbold\""),
+                // in a function defined in the test
+                "test_nested_function" to (160 to "        assert value == 4"),
             ),
             "tests/test_by.by" to listOf(
                 "test_by_str" to (6 to "    assert word == \"ab\""),
                 "test_by_int" to (23 to "    assert total == 2"),
                 "test_by_qualified_left" to (39 to "    assert name_of(Red) == \"Red\""),
+                // in a trailing lambda's block, in the .by as written
+                "test_by_trailing_lambda" to (52 to "        assert 2 * 2 == 4"),
             ),
             LATIN_1 to listOf("test_latin1" to (9 to "    assert \"\\xe8\" == \"è\"")),
         )
@@ -266,12 +280,54 @@ class ByAcceptActualTest {
         assertEquals("Accept Actual is not offered: each pass of the loop runs this assertion", ByAcceptActual.Refusal.REPEATED.text)
         // nothing refused where it is offered, a loop's else among it, which runs once, or where by said too little to offer it
         for (test in listOf("test_str", "test_loop_else", "test_object", "test_name", "test_chain_middle")) assertNull(accept.refusal(capture(tree, test)), test)
-        // a helper beside the test: offered, and the card says other tests may run it
-        assertEquals("check", checkNotNull(target(tree, "test_helper")).helper)
-        assertEquals("check", card(tree, "test_helper").acceptHelper)
-        // the test's own assertion, in a loop's else too: no word of it
-        assertNull(card(tree, "test_loop_else").acceptHelper)
-        assertNull(card(tree, "test_str").acceptHelper)
+        // a helper beside the test, as by says (inTest false): offered, and the card names it, by the deepest frame, as
+        // other tests may run it; of a .by too; and the decorated def of a test whose decorator sets no __wrapped__, which
+        // pytest does not run as the test, as by says
+        val helpers = mapOf("test_helper" to "check", "test_by_helper" to "by_check", "test_decorated" to "test_decorated")
+        for ((test, helper) in helpers) {
+            assertEquals(helper, checkNotNull(target(tree, test)).helper, test)
+            assertEquals(helper, card(tree, test).acceptHelper, test)
+        }
+        // the test's own assertion, in a loop's else, in a function and a class's method defined in the test, and in a
+        // .by trailing lambda's block, once or not, which the transpile writes as a function of its own: no word of it
+        val own = listOf("test_loop_else", "test_str", "test_nested_function", "test_class_in_test", "test_by_trailing_lambda", "test_by_once_block")
+        for (test in own) {
+            assertNotNull(target(tree, test), test)
+            assertNull(card(tree, test).acceptHelper, test)
+        }
+    }
+
+    @Test
+    fun `a right side whose test's own function by could not tell is not offered`() = recorded(
+        // as a by that sends no inTest
+        edit = { it.replace(IN_TEST, "") },
+    ) { tree ->
+        assertTrue(run.recording.output("/probe").contains("\"inTest\":true"))
+        for (test in listOf("test_str", "test_helper", "test_nested_function", "test_by_trailing_lambda", "test_int_value")) {
+            assertNull(capture(tree, test).report?.exception?.comparison?.rightRange?.inTest, test)
+            assertNull(target(tree, test), test)
+            assertFalse(accept.accept(capture(tree, test)), test)
+            assertNull(accept.refusal(capture(tree, test)), test)
+            assertFalse(card(tree, test).acceptable, test)
+        }
+        assertEquals("    assert \"abc\" + \"d\" == \"xyz\"", line(18))
+    }
+
+    @Test
+    fun `the card names a helper by says the assertion is in, and nothing of the test's own functions`() = recorded { tree ->
+        val panel = checkNotNull((run.console as ByTestConsoleView).reportPanel)
+        for ((test, helper) in listOf("test_helper" to "check", "test_by_helper" to "by_check")) {
+            run.select(tree.find(test)) { panel.shownText?.startsWith("Failed: $test") == true }
+            val said = BasedPythonBundle.message("card.acceptActual.helper", helper)
+            PlatformTestUtil.waitWithEventsDispatching("the card should say $said", { said in panel.drawnTexts() }, 10)
+        }
+        assertEquals("This assertion is in check(), which other tests may run with other values", BasedPythonBundle.message("card.acceptActual.helper", "check"))
+        for (test in listOf("test_nested_function", "test_class_in_test", "test_by_trailing_lambda", "test_by_once_block")) {
+            run.select(tree.find(test)) { panel.shownText?.startsWith("Failed: $test") == true }
+            PlatformTestUtil.waitWithEventsDispatching("$test's card should offer Accept Actual", { card(tree, test).acceptable }, 10)
+            val drawn = panel.drawnTexts()
+            assertTrue(drawn.none { it.startsWith("This assertion is in") || it.startsWith("Accept Actual is not offered") }, "$test: $drawn")
+        }
     }
 
     @Test
@@ -488,9 +544,12 @@ class ByAcceptActualTest {
         const val LATIN_1 = "tests/test_latin1.py"
 
         /** The probe's last test, whose result the platform keeps last. */
-        const val LAST_TEST = "test_carriage_return"
+        const val LAST_TEST = "test_decorated"
 
-        /** A run of 64 tests through the console, the platform keeping each one's result, on a cold JVM. */
+        /** `inTest` as `by` sends it in a `rightRange`, after `repeated`. */
+        val IN_TEST = Regex(""","inTest":(true|false)""")
+
+        /** A run of 70 tests through the console, the platform keeping each one's result, on a cold JVM. */
         val RUN_TIMEOUT = 2.minutes
     }
 }

@@ -40,6 +40,26 @@ class ByTestReportTest {
     }
 
     @Test
+    fun `a right side says whether the test's own function holds its assertion`() {
+        val accept = ByReplies.pytestAccept().output("/p").lineSequence()
+            .mapNotNull { ServiceMessage.parse(it) }
+            .filter { it.messageName == ByTestReport.MESSAGE }
+            .associate { it.attributes.getValue("nodeId").substringAfter("::") to checkNotNull(ByTestReport.parse(it.attributes.getValue("data"))) }
+        val inTest = accept.mapValues { (_, report) -> report.exception?.comparison?.rightRange?.inTest }
+        // its body, a loop's in it, a function and a class's method defined in it, a .by trailing lambda's block, once or not
+        for (test in listOf("test_str", "test_nested_function", "test_class_in_test", "test_by_trailing_lambda", "test_by_once_block", "test_loop")) {
+            assertEquals(true, inTest[test], test)
+        }
+        // a helper of the test's file, of a .by too, and the decorated def of a test whose decorator sets no __wrapped__,
+        // the function it returned being the one pytest runs as the test, the frame marked test
+        for (test in listOf("test_helper", "test_square_three", "test_by_helper", "test_decorated")) assertEquals(false, inTest[test], test)
+        assertEquals(listOf("run" to true, "test_decorated" to false), accept.getValue("test_decorated").frames.map { it.function to it.test })
+        // and nothing where by sends no rightRange
+        assertNull(inTest["test_walrus"])
+        assertNull(inTest["test_other_file"])
+    }
+
+    @Test
     fun `every finished test and subtest is reported`() {
         // 40 tests, the 3 subtests of one, the subtest of another and the 4 of a third
         assertEquals(48, reports.size)
@@ -122,7 +142,7 @@ class ByTestReportTest {
         assertEquals("call", square.phase)
         assertEquals(listOf(ByTestReport.Param(listOf("n", "sq"), "3-10", fixture = false)), square.params)
         assertEquals(mapOf("n" to "3", "sq" to "10"), square.paramReprs)
-        val range = ByTestReport.SourceRange("tests/test_report.py", 41, 41, 20, 22, literal = false, repeated = false)
+        val range = ByTestReport.SourceRange("tests/test_report.py", 41, 41, 20, 22, literal = false, repeated = false, inTest = true)
         assertEquals(
             ByTestReport.Raised("AssertionError", "assert (3 * 3) == 10", listOf("assert (3 * 3) == 10"), ByTestReport.Comparison("==", "9", "10", range, actualLiteral = "9")),
             square.exception,

@@ -58,7 +58,7 @@ class ByTestCardTest {
         val square = card(tree, "test_square[3-10]")
         assertEquals(Kind.FAILED, square.kind)
         assertEquals(listOf("n=3", "sq=10"), square.chips)
-        assertEquals(ByTestReport.Comparison("==", "9", "10", ByTestReport.SourceRange("tests/test_report.py", 41, 41, 20, 22, literal = false, repeated = false), "9"), square.raised?.comparison)
+        assertEquals(ByTestReport.Comparison("==", "9", "10", ByTestReport.SourceRange("tests/test_report.py", 41, 41, 20, 22, literal = false, repeated = false, inTest = true), "9"), square.raised?.comparison)
         val failing = checkNotNull(square.failing)
         assertEquals(41, failing.line)
         assertEquals(run.testFile, failing.file)

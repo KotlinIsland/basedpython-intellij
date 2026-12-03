@@ -54,7 +54,8 @@ import java.util.concurrent.CopyOnWriteArrayList
  * Not for a right side other values reach the same `==` with, which the one value accepted would then
  * fail: a parametrized test's, every case of which runs it, a subtest's, one in a loop's body, each
  * pass of which runs it, and one two tests of the run failed ([Refusal]). Where the assertion is in a
- * helper of the test's ([Target.helper]), other tests may run it too, which the card says.
+ * helper of the test's, as `by` says (`rightRange.inTest`, [Target.helper]), other tests may run it too,
+ * which the card says.
  *
  * The runs whose reports can be accepted from are registered here ([watch]) for as long as their
  * console keeps them: the platform's diff asks by a failure's text alone.
@@ -112,7 +113,11 @@ internal class ByAcceptActual(private val project: Project, val scope: Coroutine
         val string: String?,
         /** What accepting writes over the right side: [literal] holding [string], or [actualLiteral]. */
         val text: String,
-        /** The function the assertion is in where it is not the test's own, as a helper of it, which other tests may call. */
+        /**
+         * The function the assertion is in where `by` says it is not written in the test's own function
+         * (`rightRange.inTest`), a helper of it, which other tests may call: the deepest frame's. Null for
+         * one in the test, a function or class defined in it and a `.by` trailing lambda's block among it.
+         */
         val helper: String?,
     )
 
@@ -121,8 +126,8 @@ internal class ByAcceptActual(private val project: Project, val scope: Coroutine
 
     /**
      * What accepting the actual value of the test [capture] is of writes, or null where it is not
-     * offered: `by` did not send its `rightRange`, the range's `literal` and `repeated`, the test's
-     * `params` or `actualLiteral`; the file
+     * offered: `by` did not send its `rightRange`, the range's `literal`, `repeated` and `inTest`, the
+     * test's `params` or `actualLiteral`; the file
      * had unsaved changes as the report arrived; the range holds anything but what the run left there,
      * an accept's value or an edit; other values reach it ([refusal]); or the file's charset cannot hold
      * what would be written.
@@ -147,9 +152,10 @@ internal class ByAcceptActual(private val project: Project, val scope: Coroutine
         val anchor = capture.expected ?: return null
         val range = anchor.current() ?: return null
         if (original && anchor.document.immutableCharSequence.subSequence(range.startOffset, range.endOffset).toString() != anchor.text) return null
-        // null: by could not tell whether it is parametrized, or in a loop
+        // null: by could not tell whether it is parametrized, in a loop, or in the test's own function
         val params = report.params ?: return null
         val repeated = reported.repeated ?: return null
+        val inTest = reported.inTest ?: return null
         val refusal = when {
             capture.subtest -> Refusal.SUBTEST
             params.isNotEmpty() -> Refusal.PARAMETRIZED
@@ -165,7 +171,8 @@ internal class ByAcceptActual(private val project: Project, val scope: Coroutine
         val spelled = literal?.let { spelled(it, checkNotNull(string), anchor.file) }
         val text = spelled ?: actual
         if (!encodable(anchor, text)) return null
-        val helper = report.frames.lastOrNull()?.takeIf { !it.test && it.file == reported.file }?.function
+        // a helper's, as by says: named by the frame the assertion failed in, the deepest
+        val helper = if (inTest) null else report.frames.lastOrNull()?.function
         return Examined(Target(capture, anchor, actual, literal?.takeIf { spelled != null }, string?.takeIf { spelled != null }, text, helper), null)
     }
 

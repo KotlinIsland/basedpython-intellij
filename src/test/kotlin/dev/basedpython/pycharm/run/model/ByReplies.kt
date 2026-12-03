@@ -114,8 +114,9 @@ internal object ByReplies {
     fun pytestReport(): TeamcityRun = teamcityRun("pytest-report.json")
 
     /**
-     * A pytest run of failed `==`s, for where `by` (c8866b2e9, recorded at 45f47bd25) says the right side is written, its
-     * `rightRange`, whether that is a literal and in a loop's body (`repeated`, from 45f47bd25), the actual value as one
+     * A pytest run of failed `==`s, for where `by` (c8866b2e9, recorded at dcd3b1fc4) says the right side is written, its
+     * `rightRange`, whether that is a literal, in a loop's body (`repeated`, from 45f47bd25) and in the test's own function
+     * (`inTest`, from dcd3b1fc4), the actual value as one
      * (`actualLiteral`), and both sides as their very characters, every control character and half of a surrogate pair
      * a teamcity escape and the stream UTF-8 throughout (from bd3fcbe62): of an int,
      * a string, a multi-line string, a dict, a list, an object with no literal, a non-ASCII string, a
@@ -128,9 +129,11 @@ internal object ByReplies {
      * right, a chain failing at its middle and at its last pair, a parametrized test, an assert in a loop,
      * a subtest, a helper two tests fail, an empty set, a frozenset and a nan, an assert in a `while`, in a function
      * defined in a `for`'s body and in a loop's `else`, an astral character, a str of the two halves of a surrogate
-     * pair, an escape character and a carriage return into a triple-quoted string; in the latin-1
-     * `test_latin1.py`, a `€` and an `è`; in the `.by`, an int, and a transpile-written enum qualifier on
-     * the right and on the left; run as [pytestTeamcity]'s is, recorded in `by-replies/pytest-accept.json`.
+     * pair, an escape character and a carriage return into a triple-quoted string, an assert in a function defined in
+     * the test and in a method of a class defined in it, and in a test whose decorator sets no `__wrapped__`; in the
+     * latin-1 `test_latin1.py`, a `€` and an `è`; in the `.by`, an int, a transpile-written enum qualifier on
+     * the right and on the left, an assert in a trailing lambda's block, `once` and not, and in a helper; run as
+     * [pytestTeamcity]'s is, recorded in `by-replies/pytest-accept.json`.
      */
     fun pytestAccept(): TeamcityRun = teamcityRun("pytest-accept.json")
 
