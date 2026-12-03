@@ -1,0 +1,20 @@
+<!--
+  Loaded only when both the Python plugin and the Test Runner plugin are present: nested in
+  basedpython-python.xml.
+
+  Accept Actual in the platform's diff of a failed `==` of a by run whose test is in a `.py` the
+  Python plugin owns, as basedpython-testrunner.xml registers it for basedpython's own files. The
+  platform asks the provider of the language of the test's location, which there is Python's; the
+  provider reads nothing of Python's API, only the literal's own manipulator and escaping, and answers
+  for by runs alone, so PyCharm's own runs keep their read-only diff.
+-->
+<idea-plugin>
+    <extensions defaultExtensionNs="com.intellij">
+        <!-- Python's language is the Python plugin's, which this file is loaded only beside, and which
+             the linter's IDE does not have. -->
+        <!--suppress PluginXmlValidity -->
+        <testDiffProvider
+            language="Python"
+            implementationClass="dev.basedpython.pycharm.run.test.report.ByTestDiffProvider"/>
+    </extensions>
+</idea-plugin>

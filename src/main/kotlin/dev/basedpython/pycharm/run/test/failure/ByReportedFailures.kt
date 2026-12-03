@@ -35,8 +35,9 @@ internal class ByReportedFailures(
      */
     fun frames(stacktrace: String): List<ByTestFrame>? = reports.ofStacktrace(stacktrace)?.report?.let { frames(it.frames) }
 
+    /** [frames], each at its line as it is now that Accept Actual may have moved it ([ByTestRunReports.line]). */
     private fun frames(frames: List<ByTestReport.Frame>): List<ByTestFrame> =
-        frames.map { ByTestFrame(it.file, it.line, it.function, fromProject = true) }
+        frames.map { ByTestFrame(it.file, reports.line(it.file, it.line), it.function, fromProject = true) }
 
     private fun line(raised: ByTestReport.Raised): String = raised.message?.let { "${raised.type}: $it" } ?: raised.type
 }

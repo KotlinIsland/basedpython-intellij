@@ -3,8 +3,11 @@ package dev.basedpython.pycharm.run.test.report
 import com.intellij.execution.testframework.sm.runner.GeneralTestEventsProcessor
 import com.intellij.execution.testframework.sm.runner.SMTRunnerEventsAdapter
 import com.intellij.execution.testframework.sm.runner.SMTestProxy
+import com.intellij.openapi.progress.ProgressManager
+import com.intellij.openapi.vfs.VirtualFile
 import java.util.Collections
 import java.util.concurrent.ConcurrentHashMap
+import com.intellij.util.concurrency.annotations.RequiresReadLock
 
 /**
  * What `by`'s reporter told of each test of one run, beyond what the platform keeps of it: its
@@ -14,8 +17,14 @@ import java.util.concurrent.ConcurrentHashMap
  *
  * The run's converter writes it by node id ([recorder]), as the messages arrive; the run's events
  * processor says which proxy each node id became ([watch]), as it builds the tree.
+ *
+ * Where a report says where the expected value of a failed `==` is written, it is anchored in the file
+ * [place] finds for its path as the report arrives ([reported]), for Accept Actual ([ByAcceptActual]);
+ * what an accept moved of the lines of a file the reports name is read from those ([line]).
+ *
+ * @param place the file of the project a path of a report names, null to anchor nothing
  */
-internal class ByTestRunReports {
+internal class ByTestRunReports(private val place: ((String) -> VirtualFile?)? = null) {
 
     /** Each test's captures, by its node id, as the converter wrote them. */
     private val byNodeId = ConcurrentHashMap<String, ByTestCapture>()
@@ -24,7 +33,39 @@ internal class ByTestRunReports {
     private val byProxy = ConcurrentHashMap<SMTestProxy, ByTestCapture>()
 
     /** What a test's messages said, by its node id: what the run's converter writes. */
-    fun recorder(nodeId: String): ByTestCapture = byNodeId.computeIfAbsent(nodeId) { ByTestCapture() }
+    fun recorder(nodeId: String): ByTestCapture = byNodeId.computeIfAbsent(nodeId) { ByTestCapture(this) }
+
+    /**
+     * [report] is the report of the test [nodeId]: kept, and the place of the expected value of its
+     * failed `==`, where it says, anchored at once, before anything else can edit the file.
+     */
+    fun reported(nodeId: String, report: ByTestReport?) {
+        val capture = recorder(nodeId)
+        capture.report = report
+        val range = report?.exception?.comparison?.rightRange ?: return
+        val place = place ?: return
+        capture.expected?.dispose()
+        capture.expected = ByExpectedAnchor.anchor(range, place)
+    }
+
+    /** Every test's captures. */
+    fun captures(): Sequence<ByTestCapture> = byNodeId.values.asSequence()
+
+    /**
+     * The 1-based [line] of the file a report names as [path], as it is now that accepts may have moved
+     * it: each expected value before it holding what an accept wrote moves it by as many lines as that
+     * has more than what the run left there, and back again once an undo puts that back.
+     */
+    @RequiresReadLock
+    fun line(path: String, line: Int): Int {
+        var moved = line
+        for (capture in byNodeId.values) {
+            ProgressManager.checkCanceled()
+            val anchor = capture.expected?.takeIf { it.reported.file == path && it.reported.endLine < line } ?: continue
+            moved += anchor.addedLines()
+        }
+        return moved
+    }
 
     /** What the run told of [proxy], or null for a node it told nothing more of: a suite, or a run with no reporter. */
     fun of(proxy: SMTestProxy): ByTestCapture? = byProxy[proxy]
@@ -58,6 +99,7 @@ internal class ByTestRunReports {
     }
 
     fun clear() {
+        byNodeId.values.forEach { it.expected?.dispose() }
         byNodeId.clear()
         byProxy.clear()
         headerText.setLength(0)
@@ -71,11 +113,21 @@ internal class ByTestRunReports {
  * pytest's captured log, its warnings and any other report section `by` sends as a `testStdErr` of its
  * own, starting with its heading and marked `bySection`; what the test wrote to its standard error
  * itself never is. So [stderr] is the test's own, and each section is in [sections].
+ *
+ * @property runs the run's reports this is one of, null for one of none
  */
-internal class ByTestCapture {
+internal class ByTestCapture(val runs: ByTestRunReports? = null) {
 
     @Volatile
     var report: ByTestReport? = null
+
+    /** Where the expected value of the test's failed `==` is, anchored as its report arrived; see [ByAcceptActual]. */
+    @Volatile
+    var expected: ByExpectedAnchor? = null
+
+    /** Whether its actual value has been accepted. */
+    @Volatile
+    var accepted: Boolean = false
 
     /** pytest's report of the failure, as the test's `testFailed` gave it as `details`. */
     @Volatile

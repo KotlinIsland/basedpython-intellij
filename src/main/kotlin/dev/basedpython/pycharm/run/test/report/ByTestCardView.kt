@@ -1,11 +1,26 @@
 package dev.basedpython.pycharm.run.test.report
 
 import com.intellij.diff.DiffContentFactory
+import com.intellij.diff.DiffDialogHints
 import com.intellij.diff.DiffManager
+import com.intellij.diff.chains.DiffRequestChain
+import com.intellij.diff.chains.DiffRequestProducerException
 import com.intellij.diff.requests.SimpleDiffRequest
+import com.intellij.execution.testframework.actions.TestDiffRequestProcessor
 import com.intellij.execution.testframework.sm.runner.SMTestProxy
+import com.intellij.execution.testframework.stacktrace.DiffHyperlink
 import com.intellij.icons.AllIcons
 import com.intellij.openapi.Disposable
+import com.intellij.openapi.ListSelection
+import com.intellij.openapi.application.ModalityState
+import com.intellij.openapi.diagnostic.logger
+import com.intellij.openapi.progress.coroutineToIndicator
+import com.intellij.openapi.application.EDT
+import com.intellij.openapi.application.asContextElement
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import com.intellij.openapi.util.UserDataHolderBase
 import com.intellij.openapi.editor.Editor
 import com.intellij.openapi.editor.EditorFactory
 import com.intellij.openapi.editor.EditorKind
@@ -55,11 +70,14 @@ import javax.swing.JPanel
  * panel disposes when it draws another.
  *
  * @param select selects a test in the run's results tree, as a link to one does
+ * @param accept writes the actual value of the card's failed `==` over its expected one, as its Accept
+ *   Actual link does, where the card offers it
  */
 internal class ByTestCardView(
     private val project: Project,
     private val disposable: Disposable,
     private val select: (SMTestProxy) -> Unit,
+    private val accept: () -> Unit = {},
 ) {
 
     @RequiresEdt
@@ -89,8 +107,23 @@ internal class ByTestCardView(
                 if (explanation.any { it.isNotBlank() }) row { cell(textArea(explanation.joinToString("\n").trimEnd())).align(AlignX.FILL) }
                 raised.comparison?.let { comparison ->
                     val request = diff(model.name, comparison)
-                    row { cell(fillWidth(embeddedDiff(request, comparison))).align(AlignX.FILL) }
-                    row { link(BasedPythonBundle.message("card.openDiff")) { DiffManager.getInstance().showDiff(project, diff(model.name, comparison)) } }
+                    // where the actual value can be accepted, the platform's own diff, whose expected side is the test's
+                    val platform = model.diff?.takeIf { model.acceptable }
+                    row { cell(fillWidth(embeddedDiff(request, comparison, platform))).align(AlignX.FILL) }
+                    row {
+                        link(BasedPythonBundle.message("card.openDiff")) {
+                            if (platform != null) {
+                                DiffManager.getInstance().showDiff(project, platformChain(platform), DiffDialogHints.DEFAULT)
+                            } else {
+                                DiffManager.getInstance().showDiff(project, diff(model.name, comparison))
+                            }
+                        }
+                        if (model.acceptable) {
+                            link(BasedPythonBundle.message("card.acceptActual")) { accept() }
+                        } else if (model.accepted) {
+                            label(BasedPythonBundle.message("card.acceptActual.done")).applyToComponent { foreground = UIUtil.getContextHelpForeground() }
+                        }
+                    }
                 }
             }
         }
@@ -332,9 +365,32 @@ internal class ByTestCardView(
         )
     }
 
-    private fun embeddedDiff(request: SimpleDiffRequest, comparison: ByTestReport.Comparison): JComponent {
+    /** The platform's own diff of [link]'s failure, as the results' Show Difference opens it. */
+    private fun platformChain(link: DiffHyperlink): DiffRequestChain =
+        TestDiffRequestProcessor.createRequestChain(project, ListSelection.createSingleton(link))
+
+    /**
+     * [request], or, where [platform] is the platform's diff of the same failure, that diff once it has
+     * been made, which asks the language's `TestDiffProvider` ([ByTestDiffProvider]) in a read action of
+     * its own, so off the EDT: its expected side the test's, where an edit is written into it.
+     */
+    private fun embeddedDiff(request: SimpleDiffRequest, comparison: ByTestReport.Comparison, platform: DiffHyperlink? = null): JComponent {
         val panel = DiffManager.getInstance().createRequestPanel(project, disposable, null)
         panel.setRequest(request)
+        val producer = platform?.let { platformChain(it).requests.firstOrNull() }
+        if (producer != null) {
+            val made = ByAcceptActual.getInstance(project).scope.launch(Dispatchers.Default) {
+                val made = try {
+                    coroutineToIndicator { indicator -> producer.process(UserDataHolderBase(), indicator) }
+                } catch (e: DiffRequestProducerException) {
+                    LOG.warn("the platform's diff of ${platform.testName} could not be made", e)
+                    return@launch
+                }
+                withContext(Dispatchers.EDT + ModalityState.any().asContextElement()) { panel.setRequest(made) }
+            }
+            // the card let go of before it is made: so is the diff
+            Disposer.register(disposable) { made.cancel() }
+        }
         // a line more than the longer side, as the viewer leaves one below the last
         val lines = (maxOf(comparison.left.lines().size, comparison.right.lines().size) + 1).coerceIn(MIN_DIFF_LINES, MAX_DIFF_LINES)
         val lineHeight = editorLineHeight()
@@ -384,6 +440,8 @@ internal class ByTestCardView(
     }
 
     companion object {
+        private val LOG = logger<ByTestCardView>()
+
         private const val MIN_DIFF_LINES = 3
         private const val MAX_DIFF_LINES = 16
 

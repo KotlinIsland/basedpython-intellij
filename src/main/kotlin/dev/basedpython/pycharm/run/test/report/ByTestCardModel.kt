@@ -1,6 +1,7 @@
 package dev.basedpython.pycharm.run.test.report
 
 import com.intellij.execution.testframework.sm.runner.SMTestProxy
+import com.intellij.execution.testframework.stacktrace.DiffHyperlink
 import com.intellij.openapi.fileEditor.FileDocumentManager
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.util.concurrency.annotations.RequiresReadLock
@@ -33,6 +34,12 @@ internal class ByTestCardModel(
     val snippet: Snippet?,
     /** The file of the project each path the card names is, where it holds one: found as the card is read, not as it is drawn. */
     val files: Map<String, VirtualFile>,
+    /** Whether the actual value of its failed `==` can be written over the expected one ([ByAcceptActual]). */
+    val acceptable: Boolean = false,
+    /** Whether it has been. */
+    val accepted: Boolean = false,
+    /** The platform's diff of its failed `==`, as the results' own Show Difference opens it. */
+    val diff: DiffHyperlink? = null,
 ) {
 
     /** The lines of a file from its 0-based line [first], as its text was when the card was read. */
@@ -179,14 +186,16 @@ internal class ByTestCardModel(
          * The card of [proxy], from what `by` said of it, [capture], with the paths it names found in the
          * project by [place]; null for one `by` sent no report of, whose console is all there is of it.
          *
-         * Reads the project's files, so it is read off the EDT, and drawn on it.
+         * Reads the project's files, so it is read off the EDT, and drawn on it. Each line is the file's as
+         * it is now that Accept Actual may have moved it, and whether that is offered is [accept]'s.
          */
         @RequiresReadLock
-        fun of(proxy: SMTestProxy, capture: ByTestCapture, place: (String) -> VirtualFile?): ByTestCardModel? {
+        fun of(proxy: SMTestProxy, capture: ByTestCapture, accept: ByAcceptActual? = null, place: (String) -> VirtualFile?): ByTestCardModel? {
             val report = capture.report ?: return null
             val kind = kindOf(report, proxy)
-            val frames = frames(report.frames, place)
-            val causes = report.causes.asReversed().map { Cause(it.relation, it.type, it.message, frames(it.frames, place)) }
+            val line = { path: String, line: Int -> capture.runs?.line(path, line) ?: line }
+            val frames = frames(report.frames, place, line)
+            val causes = report.causes.asReversed().map { Cause(it.relation, it.type, it.message, frames(it.frames, place, line)) }
             val failing = frames.lastOrNull { it.deepest } ?: causes.firstOrNull()?.frames?.lastOrNull { it.deepest }
             val named = report.log.mapNotNull { it.file } + report.warnings.mapNotNull { it.file }
             val failedSubtests = if (kind.failed && report.frames.isEmpty() && report.exception == null) {
@@ -208,6 +217,9 @@ internal class ByTestCardModel(
                 failedSubtests = failedSubtests,
                 snippet = failing?.let(::snippet),
                 files = named.distinct().mapNotNull { path -> place(path)?.let { path to it } }.toMap(),
+                acceptable = accept?.target(capture) != null,
+                accepted = capture.accepted,
+                diff = proxy.diffViewerProviders.firstOrNull(),
             )
         }
 
@@ -256,16 +268,17 @@ internal class ByTestCardModel(
         }
 
         @RequiresReadLock
-        private fun frames(frames: List<ByTestReport.Frame>, place: (String) -> VirtualFile?): List<Frame> {
+        private fun frames(frames: List<ByTestReport.Frame>, place: (String) -> VirtualFile?, lineNow: (String, Int) -> Int): List<Frame> {
             val deepest = frames.indexOfLast { !it.library }
             return frames.mapIndexed { index, frame ->
                 val file = place(frame.file)
+                val at = lineNow(frame.file, frame.line)
                 Frame(
                     function = frame.function,
                     path = frame.file,
-                    line = frame.line,
+                    line = at,
                     file = file,
-                    source = file?.let { line(it, frame.line) },
+                    source = file?.let { line(it, at) },
                     library = frame.library,
                     test = frame.test,
                     deepest = index == deepest,

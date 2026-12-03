@@ -80,8 +80,8 @@ internal class ByTestFailedLineInspection : LocalInspectionTool() {
             }
             val inTest = key.path == path
             if (!declared(project, key, if (inTest) virtualFile else null)) continue
-            val top = ByFailedLine.parseFrameLine(record.topStacktraceLine)?.takeIf { it.first == path }?.second
-            val at = lines.linesIn(virtualFile, document, url, record, record.failedLine.takeIf { inTest && it > 0 }, top, track)
+            val recorded = lines.recordLines(key, path, record)
+            val at = lines.linesIn(virtualFile, document, url, record, recorded.failed, recorded.top, track)
             val test = Failure(url, key.id ?: key.path.substringAfterLast('/'), record.errorMessage)
             at.failed?.let { problem(file, manager, isOnTheFly, it, test, deeper = false) }?.let(problems::add)
             at.top?.takeIf { it != at.failed }?.let { problem(file, manager, isOnTheFly, it, test, deeper = !inTest || at.failed != null) }?.let(problems::add)

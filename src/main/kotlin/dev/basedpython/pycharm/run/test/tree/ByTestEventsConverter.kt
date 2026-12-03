@@ -133,7 +133,7 @@ class ByTestEventsConverter internal constructor(
             // the card's alone: the platform knows no such message, and would print it
             val nodeId = message.attributes[NODE_ID] ?: return
             val data = message.attributes[DATA] ?: return
-            reports?.recorder(nodeId)?.report = ByTestReport.parse(data)
+            reports?.reported(nodeId, ByTestReport.parse(data))
             return
         }
         val keyed = keys.keyed(ids.identified(message))

@@ -59,8 +59,21 @@ internal data class ByTestReport(
      */
     data class Raised(val type: String, val message: String?, val explanation: List<String>, val comparison: Comparison?)
 
-    /** The two sides of a failed `==`, each one item a line where pytest wrote its full diff. */
-    data class Comparison(val op: String, val left: String, val right: String)
+    /**
+     * The two sides of a failed `==`, each one item a line where pytest wrote its full diff: two strings
+     * as their text, and anything else as `pprint` writes it, a string beside something else too.
+     *
+     * @property rightRange where the right side of the `==` is written, where `by` could tell exactly
+     */
+    data class Comparison(val op: String, val left: String, val right: String, val rightRange: SourceRange? = null)
+
+    /**
+     * Where something is written in the project: its [file], named as a frame's is, the `.by` of a `.by`
+     * test, its 1-based first and last lines, [line] and [endLine], and the columns it starts at on the
+     * first and ends before on the last, [start] and [end], counted from 0 in UTF-16 code units, as a
+     * document counts them, in the file as it was when the test ran.
+     */
+    data class SourceRange(val file: String, val line: Int, val endLine: Int, val start: Int, val end: Int)
 
     /** An exception chained to the next one outward, by [relation]. */
     data class Cause(val type: String, val message: String?, val relation: Relation?, val frames: List<Frame>)
@@ -125,7 +138,7 @@ internal data class ByTestReport(
                         message = raised.stringOrNull("message"),
                         explanation = raised.arrayOrNull("explanation")?.map { it.asString }.orEmpty(),
                         comparison = raised.objectOrNull("comparison")?.let {
-                            Comparison(it.string("op"), it.string("left"), it.string("right"))
+                            Comparison(it.string("op"), it.string("left"), it.string("right"), it.objectOrNull("rightRange")?.sourceRange())
                         },
                     )
                 },
@@ -159,6 +172,14 @@ internal data class ByTestReport(
                 }.orEmpty(),
             )
         }
+
+        private fun JsonObject.sourceRange() = SourceRange(
+            file = string("file"),
+            line = get("line").asInt,
+            endLine = get("endLine").asInt,
+            start = get("start").asInt,
+            end = get("end").asInt,
+        )
 
         private fun JsonObject.param() = Param(
             names = arrayOrNull("names")?.map { it.asString }.orEmpty(),

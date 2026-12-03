@@ -71,8 +71,8 @@ internal class ByTestStackTraces(
      */
     fun navigatable(project: Project, location: Location<*>, stacktrace: String): Navigatable? {
         val file = location.virtualFile ?: return null
-        val frames = (source as? ByReportedFailures)?.frames(stacktrace) ?: ByTracebacks.frames(stacktrace)
         val frame = ReadAction.computeBlocking<ByTestFrame?, RuntimeException> {
+            val frames = (source as? ByReportedFailures)?.frames(stacktrace) ?: ByTracebacks.frames(stacktrace)
             frames.lastOrNull { places.file(it) == file }
         } ?: return null
         return OpenFileDescriptor(project, file, frame.line - 1, 0)

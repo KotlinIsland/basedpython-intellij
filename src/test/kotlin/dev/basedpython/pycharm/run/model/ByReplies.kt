@@ -103,6 +103,17 @@ internal object ByReplies {
     fun pytestReport(): TeamcityRun = teamcityRun("pytest-report.json")
 
     /**
+     * A pytest run of failed `==`s, for where `by` (1fe45383e) says the right side is written, its
+     * `rightRange`: of an int, a string, a multi-line string, a dict, a list, an object with no literal,
+     * a non-ASCII string, a right side on a line of its own and one over several, a triple-quoted string,
+     * quotes and backslashes, a raw string, a concatenation, a name, an assert in a helper beside the test
+     * and in another module, a walrus, a string beside an int, bytes, an f-string, a `.by` test, and a
+     * test that saves its own file, with a comment and with code, before it fails; run as
+     * [pytestTeamcity]'s is, recorded in `by-replies/pytest-accept.json`.
+     */
+    fun pytestAccept(): TeamcityRun = teamcityRun("pytest-accept.json")
+
+    /**
      * A run recorded as [pytestTeamcity] describes, with [runs] of some of its tests again, each by its
      * name, with more arguments.
      */

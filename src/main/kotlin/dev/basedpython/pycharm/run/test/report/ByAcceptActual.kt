@@ -1,0 +1,318 @@
+package dev.basedpython.pycharm.run.test.report
+
+import com.intellij.openapi.application.ReadAction
+import com.intellij.openapi.command.CommandProcessor
+import com.intellij.openapi.command.WriteCommandAction
+import com.intellij.openapi.components.Service
+import com.intellij.openapi.components.service
+import com.intellij.openapi.editor.Document
+import com.intellij.openapi.editor.RangeMarker
+import com.intellij.openapi.fileEditor.FileDocumentManager
+import com.intellij.openapi.fileEditor.FileEditorManager
+import com.intellij.openapi.progress.ProgressManager
+import com.intellij.openapi.project.Project
+import com.intellij.openapi.util.TextRange
+import com.intellij.openapi.vfs.VirtualFile
+import com.intellij.psi.ElementManipulators
+import com.intellij.psi.PsiDocumentManager
+import com.intellij.psi.PsiElement
+import com.intellij.psi.PsiLanguageInjectionHost
+import com.intellij.psi.util.PsiTreeUtil
+import com.intellij.util.concurrency.annotations.RequiresEdt
+import com.intellij.util.concurrency.annotations.RequiresReadLock
+import com.intellij.util.concurrency.annotations.RequiresWriteLock
+import com.intellij.util.messages.Topic
+import dev.basedpython.pycharm.lang.StringLiteralShape
+import dev.basedpython.pycharm.run.test.failure.ByTestFailedLines
+import dev.basedpython.pycharm.util.BasedPythonBundle
+import kotlinx.coroutines.CoroutineScope
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.CopyOnWriteArrayList
+
+/**
+ * Accept Actual: writes the actual value of a failed `==` into the test, over its expected value, the
+ * right side of the `==`, where `by`'s report says that is written (`rightRange`), as the platform's
+ * own test diff does through a language's `TestDiffProvider` ([ByTestDiffProvider]), and as the
+ * failure card's Accept Actual does.
+ *
+ * Where: only where `by` said, anchored as the report arrived ([ByExpectedAnchor]). Never at a place
+ * read from pytest's text.
+ *
+ * What: offered only where the right side is one plain string literal whose value is the expected
+ * value `by` sent, and then the actual value is a string too, as `by` sends two strings as their text
+ * and a string beside anything else as its repr, which no string is equal to its own text: a string
+ * literal is all the plugin can write a value into exactly, through the literal's own escaping (its
+ * `ElementManipulator`), in the literal's own quotes, so the line keeps its shape. Any other value
+ * `by` sends as `pprint` writes it, one item a line for pytest's full diff, and nothing in what it
+ * sends says whether that text is a literal that evaluates back to the value: not offered.
+ *
+ * The runs whose reports can be accepted from are registered here ([watch]) for as long as their
+ * console keeps them: the platform's diff asks by a failure's text alone.
+ */
+@Service(Service.Level.PROJECT)
+internal class ByAcceptActual(private val project: Project, val scope: CoroutineScope) {
+
+    private val runs = CopyOnWriteArrayList<ByTestRunReports>()
+
+    /** Lets the platform's diff accept from what [reports] holds, until [forget]. */
+    fun watch(reports: ByTestRunReports) {
+        runs += reports
+    }
+
+    fun forget(reports: ByTestRunReports) {
+        runs -= reports
+    }
+
+    /** What accepting the actual value of [capture]'s failed `==` writes, and where; null where it is not offered. */
+    class Target internal constructor(
+        val capture: ByTestCapture,
+        val anchor: ByExpectedAnchor,
+        /** The expected value's string literal, which the actual value is written into. */
+        val literal: PsiLanguageInjectionHost,
+        /** The actual value, a string, as `by` sent it. */
+        val actual: String,
+    )
+
+    /**
+     * What accepting the actual value of the test [capture] is of writes, or null where it is not
+     * offered: no `rightRange`, a file that had unsaved changes as the report arrived, a range whose
+     * text has changed since, or a right side that is not one plain string literal holding the expected
+     * value `by` sent.
+     */
+    @RequiresReadLock
+    fun target(capture: ByTestCapture): Target? {
+        val comparison = capture.report?.exception?.comparison ?: return null
+        val anchor = capture.expected ?: return null
+        val range = anchor.current() ?: return null
+        val literal = literalAt(anchor.document, range) ?: return null
+        if (valueOf(literal, anchor.file) != comparison.right) return null
+        return Target(capture, anchor, literal, comparison.left)
+    }
+
+    /**
+     * The string literal the platform's diff of the failure [stackTrace] makes editable, whose expected
+     * value, as its `testFailed` wrote it, is [expected]: of the most recent run that has one.
+     */
+    @RequiresReadLock
+    fun expectedOf(stackTrace: String, expected: String): Target? {
+        for (reports in runs.reversed()) {
+            ProgressManager.checkCanceled()
+            val capture = reports.ofStacktrace(stackTrace) ?: continue
+            val target = target(capture) ?: continue
+            if (capture.report?.exception?.comparison?.right == expected) return target
+        }
+        return null
+    }
+
+    /** Writes [capture]'s actual value over its expected one, as one command; false where it is not offered. */
+    @RequiresEdt
+    fun accept(capture: ByTestCapture): Boolean {
+        var written = false
+        WriteCommandAction.writeCommandAction(project).withName(BasedPythonBundle.message("acceptActual.command")).run<RuntimeException> {
+            // the literal is read off the file's tree, which an edit since may not have reached yet
+            capture.expected?.document?.let(PsiDocumentManager.getInstance(project)::commitDocument)
+            val target = target(capture) ?: return@run
+            written = write(target, target.actual)
+        }
+        return written
+    }
+
+    /**
+     * Writes [value] into the literal [element] is, the expected value of a run's failure, as the
+     * platform's diff asks as its expected side is edited: within the command of the edit, or one of
+     * its own.
+     */
+    @RequiresWriteLock
+    fun update(element: PsiElement, value: String) {
+        val literal = element as? PsiLanguageInjectionHost ?: return
+        val document = PsiDocumentManager.getInstance(project).getDocument(literal.containingFile) ?: return
+        val capture = runs.reversed().asSequence()
+            .flatMap { it.captures() }
+            .firstOrNull { capture -> capture.expected?.let { it.document == document && it.current() == literal.textRange } == true }
+            ?: return
+        val anchor = checkNotNull(capture.expected)
+        // what the run said of it is still where it was, or nothing is written
+        if (literalAt(document, literal.textRange) != literal || valueOf(literal, anchor.file) == null) return
+        val target = Target(capture, anchor, literal, value)
+        if (CommandProcessor.getInstance().currentCommand != null) {
+            write(target, value)
+        } else {
+            WriteCommandAction.writeCommandAction(project).withName(BasedPythonBundle.message("acceptActual.command")).run<RuntimeException> {
+                write(target, value)
+            }
+        }
+    }
+
+    /**
+     * Writes [value] into [target]'s literal through its manipulator, and has what points into the file
+     * follow: the anchor, the lines the run's card shows, and the failed-line marks.
+     */
+    @RequiresWriteLock
+    private fun write(target: Target, value: String): Boolean {
+        val anchor = target.anchor
+        val document = anchor.document
+        val at = target.literal.textRange
+        // the literal as its manipulator spells it with the value, made on a copy, and written as text: a
+        // change of the file's tree indents each line a multi-line leaf adds, which is the value's own
+        val copy = target.literal.copy() as? PsiLanguageInjectionHost ?: return false
+        val text = ElementManipulators.handleContentChange(copy, value)?.text ?: return false
+        ByTestFailedLines.getInstance(project).follow(anchor.file, document)
+        document.replaceString(at.startOffset, at.endOffset, text)
+        PsiDocumentManager.getInstance(project).commitDocument(document)
+        val range = TextRange(at.startOffset, at.startOffset + text.length)
+        anchor.moved(range, text)
+        target.capture.accepted = true
+        if (!FileEditorManager.getInstance(project).isFileOpen(anchor.file)) ByTestFailedLines.getInstance(project).writeBack(anchor.file, close = true)
+        project.messageBus.syncPublisher(ACCEPTED).accepted(target.capture)
+        return true
+    }
+
+    /** Told of each actual value written into a test, from the card or from the platform's diff. */
+    fun interface Listener {
+        fun accepted(capture: ByTestCapture)
+    }
+
+    /** The string literal that is exactly [range] of [document], when one can be written into; see [valueOf]. */
+    @RequiresReadLock
+    private fun literalAt(document: Document, range: TextRange): PsiLanguageInjectionHost? {
+        val documents = PsiDocumentManager.getInstance(project)
+        if (!documents.isCommitted(document)) return null
+        val file = documents.getPsiFile(document) ?: return null
+        val literal = PsiTreeUtil.findElementOfClassAtRange(file, range.startOffset, range.endOffset, PsiLanguageInjectionHost::class.java)
+        return literal?.takeIf { it.textRange == range }
+    }
+
+    companion object {
+        fun getInstance(project: Project): ByAcceptActual = project.service()
+
+        @Topic.ProjectLevel
+        val ACCEPTED: Topic<Listener> = Topic(Listener::class.java, Topic.BroadcastDirection.NONE)
+
+        /**
+         * The value [literal], in [file], holds, where it is one plain string literal its manipulator
+         * writes, and the plugin knows the value of: not an f-string, whose braces hold code, nor bytes,
+         * nor a concatenation of literals, and not a triple-quoted literal of a `.by`, whose value is
+         * `by`'s dedent of its lines. Null otherwise.
+         */
+        @RequiresReadLock
+        fun valueOf(literal: PsiLanguageInjectionHost, file: VirtualFile? = literal.containingFile?.virtualFile): String? {
+            if (!literal.isValidHost) return null
+            val manipulator = ElementManipulators.getManipulator(literal) ?: return null
+            val text = literal.text
+            val shape = StringLiteralShape.of(text) ?: return null
+            if (!shape.isTerminated || shape.isFString || shape.isBytes || !single(text, shape)) return null
+            if (shape.isTriple && file?.extension.equals("by", ignoreCase = true)) return null
+            val content = TextRange(shape.contentStart, shape.contentEnd)
+            if (manipulator.getRangeInElement(literal) != content) return null
+            val value = StringBuilder()
+            return value.takeIf { literal.createLiteralTextEscaper().decode(content, it) }?.toString()
+        }
+
+        /** Whether [text] is one literal of [shape]: nothing in its content closes it, so it is not `"a" "b"`. */
+        private fun single(text: String, shape: StringLiteralShape): Boolean {
+            val closing = if (shape.isTriple) "${shape.quote}".repeat(3) else "${shape.quote}"
+            var index = shape.contentStart
+            while (index < shape.contentEnd) {
+                // a backslash keeps the character after it from closing the literal, raw or not
+                if (text[index] == '\\') {
+                    index += 2
+                    continue
+                }
+                if (text.startsWith(closing, index)) return false
+                index++
+            }
+            return true
+        }
+    }
+}
+
+/**
+ * Where the expected value of a test's failed `==` is in its file, as `by` reported it ([reported]),
+ * anchored as the report arrived: a marker on the file's document, which an edit around it moves, so
+ * that what is accepted is written where `by` said, or nowhere.
+ *
+ * Kept by the run's [ByTestCapture], and let go of with it: nothing of it is in a holder of the
+ * platform's.
+ *
+ * What the range may hold is what it held as the report arrived, and what each accept wrote there,
+ * which an undo puts back: anything else, typed into it or over it, and nothing is written there again.
+ * A marker on exactly the text a change replaces is kept, on the text replacing it (measured in
+ * 263.8311), so an accept, and its undo, leave it on the literal.
+ *
+ * @property text what the range held as the report arrived
+ */
+internal class ByExpectedAnchor private constructor(
+    val file: VirtualFile,
+    val document: Document,
+    @Volatile private var marker: RangeMarker,
+    val text: String,
+    val reported: ByTestReport.SourceRange,
+) {
+
+    /** What the range may hold: [text], and what each accept wrote. */
+    private val known: MutableSet<String> = ConcurrentHashMap.newKeySet<String>().apply { add(text) }
+
+    /** Where the range is now; null when what was there is no longer: an edit took it, or changed its text. */
+    @RequiresReadLock
+    fun current(): TextRange? {
+        val marker = marker
+        if (!marker.isValid) return null
+        val range = marker.textRange
+        if (range.endOffset > document.textLength) return null
+        return range.takeIf { document.charsSequence.subSequence(range.startOffset, range.endOffset).toString() in known }
+    }
+
+    /**
+     * How many more lines the range holds now than it did as the report arrived, of a range holding
+     * what it held then or what an accept wrote; 0 for one an edit since took.
+     */
+    @RequiresReadLock
+    fun addedLines(): Int {
+        val range = current() ?: return 0
+        return document.getLineNumber(range.endOffset) - document.getLineNumber(range.startOffset) - text.count { it == '\n' }
+    }
+
+    /** The range is now [range] and holds [text], as an accept wrote it. */
+    @RequiresWriteLock
+    fun moved(range: TextRange, text: String) {
+        known += text
+        if (marker.textRange == range) return
+        marker.dispose()
+        marker = document.createRangeMarker(range)
+    }
+
+    fun dispose() {
+        marker.dispose()
+    }
+
+    companion object {
+        /**
+         * [range], `by`'s place of a right side, anchored in the document of the file [place] finds for
+         * it; null where there is no such file, the range is not in it, or its document had unsaved
+         * changes, as `by` read the file as it is on disk.
+         */
+        fun anchor(range: ByTestReport.SourceRange, place: (String) -> VirtualFile?): ByExpectedAnchor? =
+            ReadAction.computeBlocking<ByExpectedAnchor?, RuntimeException> {
+                val file = place(range.file) ?: return@computeBlocking null
+                val documents = FileDocumentManager.getInstance()
+                val document = documents.getDocument(file) ?: return@computeBlocking null
+                if (documents.isDocumentUnsaved(document)) return@computeBlocking null
+                val offsets = offsets(document, range) ?: return@computeBlocking null
+                val text = document.charsSequence.subSequence(offsets.startOffset, offsets.endOffset).toString()
+                ByExpectedAnchor(file, document, document.createRangeMarker(offsets), text, range)
+            }
+
+        /** [range]'s offsets in [document], whose columns are its own UTF-16 units; null for one not in it. */
+        fun offsets(document: Document, range: ByTestReport.SourceRange): TextRange? {
+            if (range.line < 1 || range.endLine < range.line || range.endLine > document.lineCount) return null
+            val start = offset(document, range.line, range.start) ?: return null
+            val end = offset(document, range.endLine, range.end) ?: return null
+            return if (start < end) TextRange(start, end) else null
+        }
+
+        private fun offset(document: Document, line: Int, column: Int): Int? {
+            val lineStart = document.getLineStartOffset(line - 1)
+            return (lineStart + column).takeIf { column >= 0 && it <= document.getLineEndOffset(line - 1) }
+        }
+    }
+}

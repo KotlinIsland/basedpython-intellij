@@ -46,6 +46,7 @@ import dev.basedpython.pycharm.run.test.failure.ByReportedFailures
 import dev.basedpython.pycharm.run.test.failure.ByTestFailureSource
 import dev.basedpython.pycharm.run.test.failure.ByTestStackTraces
 import dev.basedpython.pycharm.run.test.failure.ByTracebackText
+import dev.basedpython.pycharm.run.test.report.ByAcceptActual
 import dev.basedpython.pycharm.run.test.report.ByReportedRun
 import dev.basedpython.pycharm.run.test.report.ByTestConsoleView
 import com.intellij.openapi.vfs.VirtualFile
@@ -347,13 +348,14 @@ class ByTestConfiguration(project: Project, factory: ConfigurationFactory, name:
         projectPaths: Boolean,
     ): SMTRunnerConsoleProperties =
         object : SMTRunnerConsoleProperties(config, FRAMEWORK_NAME, executor), SMCustomMessagesParsing, SMStacktraceParser, ByReportedRun {
+            private val places = places(fromTarget, projectPaths, config.options.workingDir.ifBlank { project.basePath.orEmpty() })
+
+            override val reports = ByTestRunReports { places.file(it, fromProject = true) }
+
             init {
                 isIdBasedTestTree = true
+                ByAcceptActual.getInstance(project).watch(reports)
             }
-
-            override val reports = ByTestRunReports()
-
-            private val places = places(fromTarget, projectPaths, config.options.workingDir.ifBlank { project.basePath.orEmpty() })
 
             private val stackTraces = ByTestStackTraces(places, ByReportedFailures(reports))
 
@@ -380,6 +382,7 @@ class ByTestConfiguration(project: Project, factory: ConfigurationFactory, name:
                 ByRerunFailedTestsAction(consoleView, this)
 
             override fun dispose() {
+                if (!project.isDisposed) ByAcceptActual.getInstance(project).forget(reports)
                 reports.clear()
                 super.dispose()
             }

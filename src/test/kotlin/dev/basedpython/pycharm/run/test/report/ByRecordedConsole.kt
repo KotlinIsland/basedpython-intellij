@@ -24,9 +24,13 @@ import dev.basedpython.pycharm.run.test.tree.ByTestKeys
  * console, as a run of it would go: the probe's files in [fixture]'s project, the run's output fed to
  * the console the configuration builds, until the platform has kept each test's result.
  */
-internal class ByRecordedConsole(private val fixture: CodeInsightTestFixture) {
-
-    val recording = ByReplies.pytestReport()
+internal class ByRecordedConsole(
+    private val fixture: CodeInsightTestFixture,
+    val recording: ByReplies.TeamcityRun = ByReplies.pytestReport(),
+    private val testFilePath: String = TEST_FILE,
+    private val lastFilePath: String = testFilePath,
+    private val sources: (String) -> Boolean = { it.endsWith(".py") },
+) {
 
     private val project get() = fixture.project
 
@@ -40,13 +44,17 @@ internal class ByRecordedConsole(private val fixture: CodeInsightTestFixture) {
     lateinit var testFile: VirtualFile
         private set
 
+    /** The probe's files, by the paths the run named them by. */
+    lateinit var files: Map<String, VirtualFile>
+        private set
+
     /** The run's reports, as its console properties keep them. */
     val reports: ByTestRunReports get() = (console.properties as ByReportedRun).reports
 
     /** The probe's files, at the paths the run named them by. */
     fun addProbe() {
-        val files = recording.files.filterKeys { it.endsWith(".py") }.mapValues { (path, text) -> fixture.addFileToProject(path, text).virtualFile }
-        testFile = files.getValue(TEST_FILE)
+        files = recording.files.filterKeys(sources).mapValues { (path, text) -> fixture.addFileToProject(path, text).virtualFile }
+        testFile = files.getValue(testFilePath)
     }
 
     /**
@@ -59,7 +67,7 @@ internal class ByRecordedConsole(private val fixture: CodeInsightTestFixture) {
         edit: (String) -> String = { it },
         console: (SMTRunnerConsoleView) -> SMTRunnerConsoleView = { it },
     ): SMTestProxy.SMRootTestProxy {
-        val root = testFile.path.removeSuffix("/$TEST_FILE")
+        val root = testFile.path.removeSuffix("/$testFilePath")
         val properties = configuration.testConsoleProperties(configuration, DefaultRunExecutor.getRunExecutorInstance(), null, projectPaths = true)
         val handler = NopProcessHandler()
         this.console = console(ByTestConsoleView.createAndAttach("pytest (by)", handler, properties) as SMTRunnerConsoleView)
@@ -69,7 +77,7 @@ internal class ByRecordedConsole(private val fixture: CodeInsightTestFixture) {
         handler.destroyProcess()
         val tree = this.console.resultsViewer.testsRootNode
         val storage = TestStateStorage.getInstance(project)
-        val key = ByTestKeys.of(project, testFile, last)
+        val key = ByTestKeys.of(project, files.getValue(lastFilePath), last)
         PlatformTestUtil.waitWithEventsDispatching("the run's results should be kept", { !tree.isInProgress && storage.getState(key) != null }, 10)
         return tree
     }
@@ -77,7 +85,9 @@ internal class ByRecordedConsole(private val fixture: CodeInsightTestFixture) {
     /** Forgets what the platform kept of the probe's tests: the light project, and so its storage, outlives a test. */
     fun forget() {
         val storage = TestStateStorage.getInstance(project)
-        storage.keys.filter { TEST_FILE.substringAfterLast('/') in it }.forEach(storage::removeState)
+        if (!::files.isInitialized) return
+        val names = files.keys.map { it.substringAfterLast('/') }
+        storage.keys.filter { key -> names.any { it in key } }.forEach(storage::removeState)
     }
 
     companion object {

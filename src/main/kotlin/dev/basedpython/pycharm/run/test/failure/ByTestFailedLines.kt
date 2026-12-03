@@ -143,6 +143,31 @@ internal class ByTestFailedLines(private val project: Project, private val scope
         }
     }
 
+    /**
+     * The lines [record], the record of the test [key] names, has in the file a key writes as [path]: its
+     * failed line where the test is in that file, and its deepest own frame's where that is.
+     */
+    fun recordLines(key: ByTestKeys.Key, path: String, record: TestStateStorage.Record): Lines = Lines(
+        failed = record.failedLine.takeIf { key.path == path && it > 0 },
+        top = ByFailedLine.parseFrameLine(record.topStacktraceLine)?.takeIf { it.first == path }?.second,
+    )
+
+    /**
+     * Follows the lines of every failure in [file], whose document is [document], as for a file open in
+     * an editor: what an edit about to be made in it moves, so the marks stay on their statements. A
+     * file no editor shows has them written back by [writeBack] once it is made.
+     */
+    fun follow(file: VirtualFile, document: Document) {
+        val path = ByTestKeys.pathOf(project, file)
+        val storage = TestStateStorage.getInstance(project)
+        for (url in keysFor(path)) {
+            val key = ByTestKeys.parseUrl(url) ?: continue
+            val record = storage.getState(url)?.takeIf { ByTestResults.failed(it) } ?: continue
+            val lines = recordLines(key, path, record)
+            linesIn(file, document, url, record, lines.failed, lines.top, track = true)
+        }
+    }
+
     /** Stops following the test [url]'s lines in [file]: it passed, or is no longer there. */
     fun forget(file: VirtualFile, url: String) {
         synchronized(lock) { tracked[file]?.remove(url) }?.dispose()

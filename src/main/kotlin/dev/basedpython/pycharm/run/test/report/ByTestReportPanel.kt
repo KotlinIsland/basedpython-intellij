@@ -101,6 +101,11 @@ internal class ByTestReportPanel(
             override fun onSuiteFinished(suite: SMTestProxy) = finished(suite)
             override fun onTestingFinished(testsRoot: SMTestProxy.SMRootTestProxy) = finished(testsRoot)
         })
+        // an actual value accepted, from the card or from the platform's diff, changes what the card offers and where its lines are
+        project.messageBus.connect(this).subscribe(ByAcceptActual.ACCEPTED, ByAcceptActual.Listener { capture ->
+            val selected = selected ?: return@Listener
+            if (reports.of(selected) === capture) redrawLater()
+        })
     }
 
     /** Whether the card, or a summary, is shown, rather than the console. */
@@ -141,14 +146,22 @@ internal class ByTestReportPanel(
         // the model reads the project's files, which the EDT must not wait for
         ReadAction.nonBlocking<Any?> {
             when {
-                capture != null -> ByTestCardModel.of(proxy, capture, place)
+                capture != null -> ByTestCardModel.of(proxy, capture, ByAcceptActual.getInstance(project), place)
                 proxy.isSuite || proxy.parent == null -> ByTestSummaryModel.of(proxy, reports, place)
                 else -> null
             }
         }
+            // whether the actual value can be accepted is read off the file's tree
+            .withDocumentsCommitted(project)
             .expireWith(disposable)
-            .finishOnUiThread(ModalityState.any()) { model -> draw(model, disposable) }
+            .finishOnUiThread(ModalityState.any()) { model -> draw(model, disposable, capture) }
             .submit(AppExecutorUtil.getAppExecutorService())
+    }
+
+    /** Accepts the actual value of [capture]'s failed `==`, as the card's link does; the card is drawn again as it is written. */
+    @RequiresEdt
+    fun acceptActual(capture: ByTestCapture) {
+        ByAcceptActual.getInstance(project).accept(capture)
     }
 
     private fun showConsole() {
@@ -158,8 +171,8 @@ internal class ByTestReportPanel(
     }
 
     /** [model], a card or a summary, or the console where it is neither. */
-    private fun draw(model: Any?, disposable: Disposable) {
-        val view = ByTestCardView(project, disposable, select)
+    private fun draw(model: Any?, disposable: Disposable, capture: ByTestCapture?) {
+        val view = ByTestCardView(project, disposable, select) { capture?.let(::acceptActual) }
         val card = when (model) {
             is ByTestCardModel -> view.card(model).also { shown = model.text() }
             is ByTestSummaryModel -> view.summary(model).also { shown = model.text() }
@@ -182,7 +195,13 @@ internal class ByTestReportPanel(
         val selected = selected ?: return
         var at: SMTestProxy? = node
         while (at != null && at !== selected) at = at.parent
-        if (at == null || !redrawPending.compareAndSet(false, true)) return
+        if (at == null) return
+        redrawLater()
+    }
+
+    /** Draws the card again, once however often it is asked for before it is. */
+    private fun redrawLater() {
+        if (!redrawPending.compareAndSet(false, true)) return
         ApplicationManager.getApplication().invokeLater({
             redrawPending.set(false)
             redraw()

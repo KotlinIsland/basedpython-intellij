@@ -63,6 +63,12 @@
             implementation="dev.basedpython.pycharm.lsp.vision.ByFlakyCodeVisionProvider"/>
         <config.codeVisionGroupSettingProvider
             implementation="dev.basedpython.pycharm.lsp.vision.ByTestHistoryCodeVisionSettings"/>
+        <!-- Accept Actual in the platform's diff of a failed `==` of a by run, a `.by`'s or a `.py`'s
+             basedpython owns: its expected side editable where by said where the expected value is
+             written. A `.py` the Python plugin owns is basedpython-python-testrunner.xml's. -->
+        <testDiffProvider
+            language="basedpython"
+            implementationClass="dev.basedpython.pycharm.run.test.report.ByTestDiffProvider"/>
     </extensions>
 
     <projectListeners>

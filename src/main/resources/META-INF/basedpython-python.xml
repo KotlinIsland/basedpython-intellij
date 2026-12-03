@@ -15,8 +15,12 @@
 
   PyCharm's stub icon taken out of the gutter where basedpython's own is on the same name
   (lsp.counterparts.python.ByPyiMarkerFilter), so a declaration has one.
+
+  Accept Actual in the platform's diff of a by run's test in a `.py` the Python plugin owns, which
+  needs the Test Runner plugin too (basedpython-python-testrunner.xml).
 -->
 <idea-plugin>
+    <depends optional="true" config-file="basedpython-python-testrunner.xml">intellij.testRunner.plugin</depends>
     <extensions defaultExtensionNs="dev.basedpython.ide">
         <docstringFormat implementation="dev.basedpython.pycharm.editor.smart.python.PythonDocstringFormatProvider"/>
     </extensions>
