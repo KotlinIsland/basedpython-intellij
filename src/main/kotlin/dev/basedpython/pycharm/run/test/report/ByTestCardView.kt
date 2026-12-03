@@ -1,0 +1,407 @@
+package dev.basedpython.pycharm.run.test.report
+
+import com.intellij.diff.DiffContentFactory
+import com.intellij.diff.DiffManager
+import com.intellij.diff.requests.SimpleDiffRequest
+import com.intellij.execution.testframework.sm.runner.SMTestProxy
+import com.intellij.icons.AllIcons
+import com.intellij.openapi.Disposable
+import com.intellij.openapi.editor.Editor
+import com.intellij.openapi.editor.EditorFactory
+import com.intellij.openapi.editor.EditorKind
+import com.intellij.openapi.editor.LineNumberConverter
+import com.intellij.openapi.editor.colors.CodeInsightColors
+import com.intellij.openapi.editor.colors.EditorColorsManager
+import com.intellij.openapi.editor.colors.EditorFontType
+import com.intellij.openapi.editor.ex.EditorEx
+import com.intellij.openapi.editor.highlighter.EditorHighlighterFactory
+import com.intellij.openapi.editor.markup.HighlighterLayer
+import com.intellij.openapi.editor.markup.HighlighterTargetArea
+import com.intellij.openapi.fileEditor.OpenFileDescriptor
+import com.intellij.openapi.project.Project
+import com.intellij.openapi.util.Disposer
+import com.intellij.openapi.util.text.StringUtil
+import com.intellij.openapi.vfs.VirtualFile
+import com.intellij.ui.JBColor
+import com.intellij.ui.RoundedLineBorder
+import com.intellij.ui.components.JBLabel
+import com.intellij.ui.components.JBTextArea
+import com.intellij.ui.dsl.builder.AlignX
+import com.intellij.ui.dsl.builder.Panel
+import com.intellij.ui.dsl.builder.panel
+import com.intellij.util.concurrency.annotations.RequiresEdt
+import com.intellij.util.ui.JBFont
+import com.intellij.util.ui.JBUI
+import com.intellij.util.ui.NamedColorUtil
+import com.intellij.util.ui.UIUtil
+import dev.basedpython.pycharm.run.test.report.ByTestCardModel.Captured
+import dev.basedpython.pycharm.run.test.report.ByTestCardModel.Frame
+import dev.basedpython.pycharm.run.test.report.ByTestCardModel.Kind
+import dev.basedpython.pycharm.util.BasedPythonBundle
+import java.awt.BorderLayout
+import java.awt.Color
+import java.awt.Dimension
+import java.awt.Font
+import javax.swing.Icon
+import javax.swing.JComponent
+import javax.swing.JPanel
+
+/**
+ * Draws a test's failure card ([ByTestCardModel]) and a run's or a suite's summary ([ByTestSummaryModel])
+ * with the platform's UI DSL: the code frame in a read-only editor with the file's own highlighter, a
+ * failed `==` in the platform's diff, frames as links.
+ *
+ * What a card holds that must be let go of — its editor, its diff — is [disposable]'s, which the card's
+ * panel disposes when it draws another.
+ *
+ * @param select selects a test in the run's results tree, as a link to one does
+ */
+internal class ByTestCardView(
+    private val project: Project,
+    private val disposable: Disposable,
+    private val select: (SMTestProxy) -> Unit,
+) {
+
+    @RequiresEdt
+    fun card(model: ByTestCardModel): JComponent = panel {
+        row {
+            icon(iconOf(model.kind))
+            label(model.kind.text).applyToComponent {
+                font = JBFont.label().asBold()
+                if (model.kind.failed) foreground = NamedColorUtil.getErrorForeground()
+            }
+            label(model.name).applyToComponent { font = JBFont.label().biggerOn(1f).asBold() }
+            for (chip in model.chips) cell(chip(chip))
+            model.durationMs?.let { label(BasedPythonBundle.message("card.duration", it)).applyToComponent { foreground = UIUtil.getContextHelpForeground() } }
+        }
+        model.said?.let { said -> row { cell(textArea(said, monospaced = false)).align(AlignX.FILL) } }
+        model.raised?.let { raised ->
+            group(BasedPythonBundle.message("card.whatFailed")) {
+                row {
+                    label(ByTestCardModel.title(raised.type, raised.message)).applyToComponent {
+                        font = JBFont.label().asBold()
+                        foreground = NamedColorUtil.getErrorForeground()
+                    }
+                }
+                val failing = model.failing
+                if (model.snippet != null && failing != null) row { cell(codeFrame(model.snippet, failing.line)).align(AlignX.FILL) }
+                val explanation = model.explanation
+                if (explanation.any { it.isNotBlank() }) row { cell(textArea(explanation.joinToString("\n").trimEnd())).align(AlignX.FILL) }
+                raised.comparison?.let { comparison ->
+                    val request = diff(model.name, comparison)
+                    row { cell(fillWidth(embeddedDiff(request, comparison))).align(AlignX.FILL) }
+                    row { link(BasedPythonBundle.message("card.openDiff")) { DiffManager.getInstance().showDiff(project, diff(model.name, comparison)) } }
+                }
+            }
+        }
+        if (model.failedSubtests.isNotEmpty()) {
+            group(BasedPythonBundle.message("card.failedSubtests")) {
+                for (subtest in model.failedSubtests) {
+                    row {
+                        icon(AllIcons.RunConfigurations.TestFailed)
+                        link(subtest.name) { select(subtest) }
+                        subtest.errorMessage?.let { label(it.lineSequence().first()).applyToComponent { foreground = UIUtil.getContextHelpForeground() } }
+                    }
+                }
+            }
+        }
+        if (model.frames.isNotEmpty() || model.causes.isNotEmpty()) {
+            group(BasedPythonBundle.message("card.where")) {
+                frames(model.frames)
+                for (cause in model.causes) {
+                    row {
+                        label(ByTestCardModel.relation(cause.relation, ByTestCardModel.title(cause.type, cause.message))).applyToComponent {
+                            font = JBFont.label().asBold()
+                        }
+                    }.topGap(com.intellij.ui.dsl.builder.TopGap.SMALL)
+                    frames(cause.frames)
+                }
+            }
+        }
+        if (model.captured.isNotEmpty()) {
+            group(BasedPythonBundle.message("card.captured")) {
+                for (section in model.captured) {
+                    collapsibleGroup(section.title) {
+                        when (section) {
+                            is Captured.Text -> row { cell(textArea(section.text.trimEnd())).align(AlignX.FILL) }
+                            is Captured.Log -> for (record in section.records) {
+                                row {
+                                    label(record.level).applyToComponent {
+                                        font = monospace()
+                                        foreground = levelColor(record.level)
+                                    }
+                                    record.logger?.let { label(it).applyToComponent { foreground = UIUtil.getContextHelpForeground() } }
+                                    label(record.message)
+                                    where(record.file, record.line, model.files)
+                                }
+                            }
+                            is Captured.Warnings -> for (warning in section.warnings) {
+                                row {
+                                    label("${warning.category}: ${warning.message}")
+                                    where(warning.file, warning.line, model.files)
+                                }
+                            }
+                        }
+                    }.expanded = true
+                }
+            }
+        }
+    }
+
+    @RequiresEdt
+    fun summary(model: ByTestSummaryModel): JComponent = panel {
+        row { label(model.name).applyToComponent { font = JBFont.label().biggerOn(1f).asBold() } }
+        if (model.counts.isEmpty()) row { label(BasedPythonBundle.message("card.summary.noTests")) }
+        row {
+            for ((kind, count) in model.counts) {
+                icon(iconOf(kind))
+                label(count(kind, count))
+            }
+        }
+        if (model.subtests.isNotEmpty()) {
+            row { label(BasedPythonBundle.message("card.summary.subtests", model.subtests.entries.joinToString(", ") { (kind, count) -> count(kind, count) })) }
+        }
+        if (model.failures.isNotEmpty()) {
+            group(BasedPythonBundle.message("card.summary.failures")) {
+                for (failure in model.failures) {
+                    // a failure of one test is a row of its own: the test, and what it raised
+                    failure.tests.singleOrNull()?.let { test ->
+                        row {
+                            link(test.name) { select(test) }
+                            label(failure.title).applyToComponent { foreground = NamedColorUtil.getErrorForeground() }
+                        }
+                        continue
+                    }
+                    row {
+                        label(BasedPythonBundle.message("card.summary.failureGroup", failure.tests.size, failure.title)).applyToComponent {
+                            foreground = NamedColorUtil.getErrorForeground()
+                        }
+                    }
+                    indent {
+                        row {
+                            for (test in failure.tests.take(LINKED_TESTS)) link(test.name) { select(test) }
+                            if (failure.tests.size > LINKED_TESTS) label(BasedPythonBundle.message("card.summary.more", failure.tests.size - LINKED_TESTS))
+                        }
+                    }
+                }
+            }
+        }
+        if (model.slowest.isNotEmpty()) {
+            group(BasedPythonBundle.message("card.summary.slowest")) {
+                for ((test, duration) in model.slowest) {
+                    row {
+                        link(test.name) { select(test) }
+                        label(BasedPythonBundle.message("card.duration", duration)).applyToComponent { foreground = UIUtil.getContextHelpForeground() }
+                    }
+                }
+            }
+        }
+        if (model.warnings.isNotEmpty()) {
+            group(BasedPythonBundle.message("card.summary.warnings")) {
+                for (group in model.warnings) {
+                    row {
+                        label(BasedPythonBundle.message("card.summary.warningGroup", group.tests.size, "${group.warning.category}: ${group.warning.message}"))
+                        where(group.warning.file, group.warning.line, model.files)
+                    }
+                    row { comment(group.tests.joinToString(", ") { StringUtil.escapeXmlEntities(it.name) }) }
+                }
+            }
+        }
+        if (model.header.isNotEmpty()) {
+            // pytest's line naming the platform, python, pytest and pluggy, without the interpreter's path after them
+            val first = model.header.firstOrNull { !it.startsWith("=") }?.substringBefore(" -- /")?.trim() ?: model.header.first()
+            collapsibleGroup(BasedPythonBundle.message("card.summary.session", first)) {
+                row { cell(textArea(model.header.joinToString("\n"))).align(AlignX.FILL) }
+            }
+        }
+    }
+
+    private fun count(kind: Kind, count: Int): String = BasedPythonBundle.message("card.count", count, kind.text.lowercase())
+
+    /** [frames] as links, the deepest last, each run of a library's folded. */
+    private fun Panel.frames(frames: List<Frame>) {
+        var index = 0
+        while (index < frames.size) {
+            val frame = frames[index]
+            if (!frame.library) {
+                frame(frame)
+                index++
+                continue
+            }
+            val run = frames.drop(index).takeWhile { it.library }
+            collapsibleGroup(BasedPythonBundle.message("card.libraryFrames", run.size)) {
+                run.forEach { frame(it) }
+            }
+            index += run.size
+        }
+    }
+
+    private fun Panel.frame(frame: Frame) {
+        row {
+            val name = frame.function ?: frame.path.substringAfterLast('/')
+            if (frame.file != null) link(name) { open(frame.file, frame.line) } else label(name)
+            label("${frame.path}:${frame.line}").applyToComponent { foreground = UIUtil.getContextHelpForeground() }
+            if (frame.test) cell(chip(BasedPythonBundle.message("card.frame.test")))
+            when {
+                frame.raised && !frame.library -> cell(chip(BasedPythonBundle.message("card.frame.raised")))
+                frame.deepest -> cell(chip(BasedPythonBundle.message("card.frame.intoLibrary")))
+            }
+        }
+        indent {
+            frame.source?.let { source -> row { label(source.trim()).applyToComponent { font = monospace() } } }
+            values(BasedPythonBundle.message("card.args", frame.args.size), frame.args)
+            values(BasedPythonBundle.message("card.locals", frame.locals.size), frame.locals)
+        }
+    }
+
+    private fun Panel.values(title: String, values: Map<String, String>) {
+        if (values.isEmpty()) return
+        collapsibleGroup(title) {
+            for ((name, value) in values) row { label("$name = $value").applyToComponent { font = monospace() } }
+        }
+    }
+
+    /** A link to [file] at [line], when the report says where, and the project holds it, [files]. */
+    private fun com.intellij.ui.dsl.builder.Row.where(file: String?, line: Int?, files: Map<String, VirtualFile>) {
+        val where = ByTestCardModel.where(file, line) ?: return
+        val found = file?.let(files::get)
+        if (found != null) link(where) { open(found, line ?: 1) } else label(where).applyToComponent { foreground = UIUtil.getContextHelpForeground() }
+    }
+
+    private fun open(file: VirtualFile, line: Int) {
+        OpenFileDescriptor(project, file, (line - 1).coerceAtLeast(0), 0).navigate(true)
+    }
+
+    /**
+     * [snippet], the lines around the failing frame's, in a read-only editor with its file's own
+     * highlighter and the file's line numbers, the frame's line, [line], marked.
+     */
+    private fun codeFrame(snippet: ByTestCardModel.Snippet, line: Int): JComponent {
+        val document = EditorFactory.getInstance().createDocument(snippet.text)
+        val editor = EditorFactory.getInstance().createViewer(document, project, EditorKind.PREVIEW) as EditorEx
+        Disposer.register(disposable) { EditorFactory.getInstance().releaseEditor(editor) }
+        editor.highlighter = EditorHighlighterFactory.getInstance().createEditorHighlighter(project, snippet.file)
+        editor.settings.apply {
+            isLineNumbersShown = true
+            isLineMarkerAreaShown = false
+            isFoldingOutlineShown = false
+            isIndentGuidesShown = false
+            isCaretRowShown = false
+            additionalLinesCount = 0
+            additionalColumnsCount = 0
+            isRightMarginShown = false
+        }
+        editor.gutter.setLineNumberConverter(Shifted(snippet.first))
+        editor.setVerticalScrollbarVisible(false)
+        val marked = line - 1 - snippet.first
+        val start = document.getLineStartOffset(marked)
+        val end = document.getLineEndOffset(marked)
+        val indent = document.charsSequence.subSequence(start, end).indexOfFirst { !it.isWhitespace() }.coerceAtLeast(0)
+        editor.markupModel.addRangeHighlighter(
+            CodeInsightColors.ERRORS_ATTRIBUTES,
+            start + indent,
+            end,
+            HighlighterLayer.ERROR,
+            HighlighterTargetArea.EXACT_RANGE,
+        )
+        val height = editor.lineHeight * document.lineCount + JBUI.scale(EDITOR_INSETS)
+        val holder = JPanel(BorderLayout()).apply {
+            border = JBUI.Borders.customLine(JBColor.border(), 1)
+            add(editor.component, BorderLayout.CENTER)
+        }
+        return fillWidth(holder, height)
+    }
+
+    /**
+     * A line number in the snippet as the file's: the snippet starts at the file's line [first], 0-based.
+     * Asked while the editor paints, so it takes no lock.
+     */
+    internal class Shifted(private val first: Int) : LineNumberConverter.Increasing {
+        override fun convert(editor: Editor, lineNumber: Int): Int = lineNumber + first
+    }
+
+    /** The two sides of [comparison], the right of the `==` expected and its left actual, as the platform's own diff of a test's values is. */
+    private fun diff(name: String, comparison: ByTestReport.Comparison): SimpleDiffRequest {
+        val contents = DiffContentFactory.getInstance()
+        return SimpleDiffRequest(
+            BasedPythonBundle.message("card.diff.title", name),
+            contents.create(project, comparison.right),
+            contents.create(project, comparison.left),
+            BasedPythonBundle.message("card.diff.expected"),
+            BasedPythonBundle.message("card.diff.actual"),
+        )
+    }
+
+    private fun embeddedDiff(request: SimpleDiffRequest, comparison: ByTestReport.Comparison): JComponent {
+        val panel = DiffManager.getInstance().createRequestPanel(project, disposable, null)
+        panel.setRequest(request)
+        // a line more than the longer side, as the viewer leaves one below the last
+        val lines = (maxOf(comparison.left.lines().size, comparison.right.lines().size) + 1).coerceIn(MIN_DIFF_LINES, MAX_DIFF_LINES)
+        val lineHeight = editorLineHeight()
+        return JPanel(BorderLayout()).apply {
+            add(panel.component, BorderLayout.CENTER)
+            preferredSize = Dimension(JBUI.scale(NARROW), lineHeight * lines + JBUI.scale(DIFF_CHROME))
+        }
+    }
+
+    private fun editorLineHeight(): Int {
+        val font = monospace()
+        return UIUtil.getLineHeight(JBLabel().apply { this.font = font }).coerceAtLeast(font.size + JBUI.scale(4))
+    }
+
+    private fun fillWidth(component: JComponent, height: Int = component.preferredSize.height): JComponent =
+        object : JPanel(BorderLayout()) {
+            init {
+                isOpaque = false
+                add(component, BorderLayout.CENTER)
+            }
+
+            // as wide as the card lets it be, never wider: its own width is its longest line's
+            override fun getPreferredSize(): Dimension = Dimension(JBUI.scale(NARROW), height)
+        }
+
+    /** Text as the console writes it, wrapped to the card, selectable. */
+    private fun textArea(text: String, monospaced: Boolean = true): JComponent = JBTextArea(text).apply {
+        isEditable = false
+        lineWrap = true
+        wrapStyleWord = !monospaced
+        font = if (monospaced) monospace() else JBFont.label()
+        isOpaque = false
+        border = JBUI.Borders.empty()
+    }
+
+    private fun chip(text: String): JComponent = JBLabel(text).apply {
+        font = JBFont.small()
+        border = JBUI.Borders.compound(RoundedLineBorder(JBColor.border(), JBUI.scale(CHIP_ARC)), JBUI.Borders.empty(0, CHIP_PADDING))
+    }
+
+    private fun monospace(): Font = EditorColorsManager.getInstance().globalScheme.getFont(EditorFontType.PLAIN)
+
+    private fun levelColor(level: String): Color = when (level) {
+        "CRITICAL", "ERROR" -> NamedColorUtil.getErrorForeground()
+        "WARNING" -> JBColor.namedColor("Label.warningForeground", JBColor(0xA36600, 0xD9A343))
+        else -> UIUtil.getContextHelpForeground()
+    }
+
+    companion object {
+        private const val MIN_DIFF_LINES = 3
+        private const val MAX_DIFF_LINES = 16
+
+        /** The diff's toolbar and its sides' titles, above the text. */
+        private const val DIFF_CHROME = 100
+        private const val EDITOR_INSETS = 6
+        private const val NARROW = 120
+        private const val CHIP_ARC = 10
+        private const val CHIP_PADDING = 5
+        private const val LINKED_TESTS = 8
+
+        fun iconOf(kind: Kind): Icon = when (kind) {
+            Kind.PASSED -> AllIcons.RunConfigurations.TestPassed
+            Kind.FAILED, Kind.XPASSED_STRICT -> AllIcons.RunConfigurations.TestFailed
+            Kind.ERROR_SETUP, Kind.ERROR_TEARDOWN, Kind.ERROR -> AllIcons.RunConfigurations.TestError
+            Kind.SKIPPED -> AllIcons.RunConfigurations.TestSkipped
+            Kind.XFAILED -> AllIcons.RunConfigurations.TestIgnored
+            Kind.XPASSED -> AllIcons.RunConfigurations.TestPassed
+        }
+    }
+}

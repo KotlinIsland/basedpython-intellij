@@ -7,7 +7,6 @@ import com.intellij.execution.process.NopProcessHandler
 import com.intellij.execution.process.ProcessOutputTypes
 import com.intellij.execution.testframework.Printable
 import com.intellij.execution.testframework.Printer
-import com.intellij.execution.testframework.sm.SMTestRunnerConnectionUtil
 import com.intellij.execution.testframework.sm.runner.SMTestProxy
 import com.intellij.execution.testframework.sm.runner.ui.SMTRunnerConsoleView
 import com.intellij.execution.ui.ConsoleViewContentType
@@ -63,7 +62,7 @@ internal class ByRecordedConsole(private val fixture: CodeInsightTestFixture) {
         val root = testFile.path.removeSuffix("/$TEST_FILE")
         val properties = configuration.testConsoleProperties(configuration, DefaultRunExecutor.getRunExecutorInstance(), null, projectPaths = true)
         val handler = NopProcessHandler()
-        this.console = console(SMTestRunnerConnectionUtil.createAndAttachConsole("pytest (by)", handler, properties) as SMTRunnerConsoleView)
+        this.console = console(ByTestConsoleView.createAndAttach("pytest (by)", handler, properties) as SMTRunnerConsoleView)
         Disposer.register(fixture.testRootDisposable, this.console)
         handler.startNotify()
         for (line in output(root).lineSequence()) handler.notifyTextAvailable(edit(line) + "\n", ProcessOutputTypes.STDOUT)

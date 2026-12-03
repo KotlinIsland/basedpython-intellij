@@ -32,6 +32,15 @@ internal class ByTestRunReports {
     /** Whether any test of the run has a report: whether `by`'s reporter speaks for it, and the card can be drawn. */
     val reported: Boolean get() = byNodeId.values.any { it.report != null }
 
+    private val headerText = StringBuffer()
+
+    /** What pytest wrote before its first test: its header, which names the interpreter, pytest, its plugins and the rootdir. */
+    val header: String get() = headerText.toString()
+
+    fun header(text: String) {
+        headerText.append(text)
+    }
+
     /**
      * The captures whose failure the platform keeps as [stacktrace], the details of its `testFailed`: what
      * the results tree hands over, alone, to open a failed test at its line.
@@ -51,6 +60,7 @@ internal class ByTestRunReports {
     fun clear() {
         byNodeId.clear()
         byProxy.clear()
+        headerText.setLength(0)
     }
 }
 
@@ -70,6 +80,13 @@ internal class ByTestCapture {
     /** pytest's report of the failure, as the test's `testFailed` gave it as `details`. */
     @Volatile
     var details: String? = null
+
+    /**
+     * What the test's `testIgnored` said of it, why it was skipped or failed as expected, or its
+     * `testFinished`, why `xfail` expected it to fail where it passed.
+     */
+    @Volatile
+    var said: String? = null
 
     private val out = StringBuffer()
     private val err = StringBuffer()

@@ -47,6 +47,8 @@ import dev.basedpython.pycharm.run.test.failure.ByTestFailureSource
 import dev.basedpython.pycharm.run.test.failure.ByTestStackTraces
 import dev.basedpython.pycharm.run.test.failure.ByTracebackText
 import dev.basedpython.pycharm.run.test.report.ByReportedRun
+import dev.basedpython.pycharm.run.test.report.ByTestConsoleView
+import com.intellij.openapi.vfs.VirtualFile
 import dev.basedpython.pycharm.run.test.report.ByTestRunReports
 import com.intellij.execution.ui.ConsoleView
 import com.intellij.openapi.options.SettingsEditor
@@ -109,9 +111,7 @@ class ByTestConfiguration(project: Project, factory: ConfigurationFactory, name:
             if (targetName != null) throw CantRunException(BasedPythonBundle.message("target.error.plainPytest"))
             val arguments = listOf("-m", ByPytest.MODULE, ByPytest.VERBOSE) + ParametersListUtil.parse(opts.paths)
             return PlainPythonTestCommandLineState(project, opts, environment, arguments) { handler, exec ->
-                SMTestRunnerConnectionUtil.createAndAttachConsole(
-                    FRAMEWORK_NAME, handler, testConsoleProperties(config, exec, fromTarget = null, projectPaths = true),
-                )
+                ByTestConsoleView.createAndAttach(FRAMEWORK_NAME, handler, testConsoleProperties(config, exec, fromTarget = null, projectPaths = true))
             }
         }
         val decision = ByInPlace.of(project, byFlags = "", onTarget = targetName != null)
@@ -151,7 +151,7 @@ class ByTestConfiguration(project: Project, factory: ConfigurationFactory, name:
                 // started and stays; on this machine it is the EDT already, and this runs inline.
                 var result: ExecutionResult? = null
                 ApplicationManager.getApplication().invokeAndWait {
-                    val console = SMTestRunnerConnectionUtil.createAndAttachConsole(
+                    val console = ByTestConsoleView.createAndAttach(
                         FRAMEWORK_NAME, handler, testConsoleProperties(config, executor, fromTarget, projectPaths = inPlace),
                     )
                     // built here rather than by the state, so the filter linking the target's paths,
@@ -353,8 +353,11 @@ class ByTestConfiguration(project: Project, factory: ConfigurationFactory, name:
 
             override val reports = ByTestRunReports()
 
-            private val stackTraces =
-                stackTraces(fromTarget, projectPaths, config.options.workingDir.ifBlank { project.basePath.orEmpty() }, ByReportedFailures(reports))
+            private val places = places(fromTarget, projectPaths, config.options.workingDir.ifBlank { project.basePath.orEmpty() })
+
+            private val stackTraces = ByTestStackTraces(places, ByReportedFailures(reports))
+
+            override fun file(path: String): VirtualFile? = places.file(path, fromProject = true)
 
             override fun getTestStackTraceParser(url: String, proxy: SMTestProxy, project: Project): TestStackTraceParser =
                 stackTraces.parser(url, proxy, project)
@@ -400,8 +403,11 @@ class ByTestConfiguration(project: Project, factory: ConfigurationFactory, name:
         projectPaths: Boolean,
         workingDir: String,
         source: ByTestFailureSource = ByTracebackText,
-    ): ByTestStackTraces =
-        ByTestStackTraces(ByFramePlaces(project, workingDir.takeIf { projectPaths && it.isNotBlank() }, staged(projectPaths), fromTarget), source)
+    ): ByTestStackTraces = ByTestStackTraces(places(fromTarget, projectPaths, workingDir), source)
+
+    /** Where the frames a run wrote are in the project; see [stackTraces]. */
+    private fun places(fromTarget: ((String) -> Path?)?, projectPaths: Boolean, workingDir: String): ByFramePlaces =
+        ByFramePlaces(project, workingDir.takeIf { projectPaths && it.isNotBlank() }, staged(projectPaths), fromTarget)
 
     private companion object {
         const val FRAMEWORK_NAME = "pytest (by)"

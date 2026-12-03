@@ -1,0 +1,314 @@
+package dev.basedpython.pycharm.run.test.report
+
+import com.intellij.execution.testframework.sm.runner.SMTestProxy
+import com.intellij.openapi.fileEditor.FileDocumentManager
+import com.intellij.openapi.vfs.VirtualFile
+import com.intellij.util.concurrency.annotations.RequiresReadLock
+import dev.basedpython.pycharm.run.test.report.ByTestCapture.Section
+import dev.basedpython.pycharm.run.test.tree.ByTestKeys
+import dev.basedpython.pycharm.util.BasedPythonBundle
+
+/**
+ * What the failure card of one test shows, read from what `by`'s reporter said of it ([ByTestCapture])
+ * and the files of the project its frames are in: everything the card draws, and [text], what Copy as
+ * Text copies, so the card's view holds no reading of its own.
+ */
+internal class ByTestCardModel(
+    val name: String,
+    val kind: Kind,
+    /** The test's parameters, one chip each: `n=3`, or the piece's id where `by` sent no value. */
+    val chips: List<String>,
+    val durationMs: Long?,
+    /** Why it was skipped, failed as expected, or passed where `xfail` expected it to fail, as `by` said it. */
+    val said: String?,
+    val raised: ByTestReport.Raised?,
+    /** The line the code frame shows: the deepest frame in the project's own code. */
+    val failing: Frame?,
+    val frames: List<Frame>,
+    val causes: List<Cause>,
+    val captured: List<Captured>,
+    /** Of a test that failed for its subtests, those that failed. */
+    val failedSubtests: List<SMTestProxy>,
+    /** The lines the code frame shows, around [failing]'s. */
+    val snippet: Snippet?,
+    /** The file of the project each path the card names is, where it holds one: found as the card is read, not as it is drawn. */
+    val files: Map<String, VirtualFile>,
+) {
+
+    /** The lines of a file from its 0-based line [first], as its text was when the card was read. */
+    data class Snippet(val file: VirtualFile, val first: Int, val text: String)
+
+
+    enum class Kind(private val key: String) {
+        PASSED("card.outcome.passed"),
+        FAILED("card.outcome.failed"),
+        ERROR_SETUP("card.outcome.errorSetup"),
+        ERROR_TEARDOWN("card.outcome.errorTeardown"),
+        ERROR("card.outcome.error"),
+        SKIPPED("card.outcome.skipped"),
+        XFAILED("card.outcome.xfailed"),
+        XPASSED("card.outcome.xpassed"),
+        XPASSED_STRICT("card.outcome.xpassedStrict"),
+        ;
+
+        val text: String get() = BasedPythonBundle.message(key)
+
+        /** Whether the test's row is a failure's: it failed, errored, or passed where it had to fail. */
+        val failed: Boolean get() = this == FAILED || this == ERROR_SETUP || this == ERROR_TEARDOWN || this == ERROR || this == XPASSED_STRICT
+    }
+
+    /**
+     * A frame as the card draws it: [file] where the project holds it, its [source] line, whether it is
+     * a [library]'s, the [test]'s, or the deepest of the project's own, [deepest], and whether it is
+     * where the exception was [raised], the last of its frames.
+     */
+    data class Frame(
+        val function: String?,
+        val path: String,
+        val line: Int,
+        val file: VirtualFile?,
+        val source: String?,
+        val library: Boolean,
+        val test: Boolean,
+        val deepest: Boolean,
+        val raised: Boolean,
+        val args: Map<String, String>,
+        val locals: Map<String, String>,
+    )
+
+    /** An exception chained to the one before it on the card: its [relation] to it, and its frames. */
+    data class Cause(val relation: ByTestReport.Relation?, val type: String, val message: String?, val frames: List<Frame>)
+
+    /** One section of what was captured of the test, shown when it is not empty. */
+    sealed interface Captured {
+        val title: String
+
+        data class Text(override val title: String, val text: String) : Captured
+
+        data class Log(val records: List<ByTestReport.LogRecord>) : Captured {
+            override val title: String get() = BasedPythonBundle.message("card.captured.log", records.size)
+        }
+
+        data class Warnings(val warnings: List<ByTestReport.Warning>) : Captured {
+            override val title: String get() = BasedPythonBundle.message("card.captured.warnings", warnings.size)
+        }
+    }
+
+    /**
+     * pytest's lines of the exception under the line that raised it, but the first where it says no more
+     * than the exception's line the card shows above them.
+     */
+    val explanation: List<String>
+        get() {
+            val lines = raised?.explanation.orEmpty()
+            val title = raised?.let { title(it.type, it.message) }
+            val said = lines.firstOrNull()?.trim().let { it == title || it == raised?.message?.lineSequence()?.firstOrNull() }
+            return (if (said) lines.drop(1) else lines).dropWhile { it.isBlank() }
+        }
+
+    /** The card as text: what Copy as Text copies. */
+    fun text(): String = buildString {
+        append(kind.text).append(": ").append(name)
+        if (chips.isNotEmpty()) append(" (").append(chips.joinToString(", ")).append(')')
+        durationMs?.let { append(" · ").append(BasedPythonBundle.message("card.duration", it)) }
+        append('\n')
+        said?.let { append(it).append('\n') }
+        raised?.let { raised ->
+            append('\n').append(title(raised.type, raised.message)).append('\n')
+            explanation.forEach { append("    ").append(it).append('\n') }
+        }
+        fun frames(frames: List<Frame>) = frames.forEach { frame ->
+            append("  ").append(frame.path).append(':').append(frame.line)
+            frame.function?.let { append(" in ").append(it) }
+            append('\n')
+            frame.source?.let { append("    ").append(it.trim()).append('\n') }
+            frame.args.forEach { (name, value) -> append("      ").append(name).append(" = ").append(value).append('\n') }
+            frame.locals.forEach { (name, value) -> append("      ").append(name).append(" = ").append(value).append('\n') }
+        }
+        if (frames.isNotEmpty()) {
+            append('\n')
+            frames(frames)
+        }
+        for (cause in causes) {
+            append('\n').append(relation(cause.relation, title(cause.type, cause.message))).append('\n')
+            frames(cause.frames)
+        }
+        for (section in captured) {
+            append('\n').append(section.title).append('\n')
+            when (section) {
+                is Captured.Text -> append(section.text.trimEnd()).append('\n')
+                is Captured.Log -> section.records.forEach { append(record(it)).append('\n') }
+                is Captured.Warnings -> section.warnings.forEach { append(warning(it)).append('\n') }
+            }
+        }
+    }
+
+    companion object {
+
+        /** The lines of the code frame on each side of the failing one. */
+        const val CONTEXT_LINES = 2
+
+        /** What pytest's heading of a section starts with, `----- Captured log call -----`. */
+        private const val HEADING = "-----"
+
+        /** An exception's line: its type, and pytest's first line of its message. */
+        fun title(type: String, message: String?): String = message?.lineSequence()?.firstOrNull()?.let { "$type: $it" } ?: type
+
+        /** What links [title], a chained exception's line, to the exception after it on the card. */
+        fun relation(relation: ByTestReport.Relation?, title: String): String = when (relation) {
+            ByTestReport.Relation.CAUSE -> BasedPythonBundle.message("card.cause", title)
+            ByTestReport.Relation.CONTEXT -> BasedPythonBundle.message("card.context", title)
+            null -> BasedPythonBundle.message("card.chained", title)
+        }
+
+        fun record(record: ByTestReport.LogRecord): String = buildString {
+            append(record.level.padEnd(8)).append(' ')
+            record.logger?.let { append(it).append(' ') }
+            append(record.message)
+            where(record.file, record.line)?.let { append("  (").append(it).append(')') }
+        }
+
+        fun warning(warning: ByTestReport.Warning): String = buildString {
+            append(warning.category).append(": ").append(warning.message)
+            where(warning.file, warning.line)?.let { append("  (").append(it).append(')') }
+        }
+
+        fun where(file: String?, line: Int?): String? = file?.let { if (line != null) "$it:$line" else it }
+
+        /**
+         * The card of [proxy], from what `by` said of it, [capture], with the paths it names found in the
+         * project by [place]; null for one `by` sent no report of, whose console is all there is of it.
+         *
+         * Reads the project's files, so it is read off the EDT, and drawn on it.
+         */
+        @RequiresReadLock
+        fun of(proxy: SMTestProxy, capture: ByTestCapture, place: (String) -> VirtualFile?): ByTestCardModel? {
+            val report = capture.report ?: return null
+            val kind = kindOf(report, proxy)
+            val frames = frames(report.frames, place)
+            val causes = report.causes.asReversed().map { Cause(it.relation, it.type, it.message, frames(it.frames, place)) }
+            val failing = frames.lastOrNull { it.deepest } ?: causes.firstOrNull()?.frames?.lastOrNull { it.deepest }
+            val named = report.log.mapNotNull { it.file } + report.warnings.mapNotNull { it.file }
+            val failedSubtests = if (kind.failed && report.frames.isEmpty() && report.exception == null) {
+                proxy.children.filter { it.isDefect && !it.isIgnored && ByTestKeys.isSubtest(it.locationUrl) }
+            } else {
+                emptyList()
+            }
+            return ByTestCardModel(
+                name = proxy.name,
+                kind = kind,
+                chips = chips(report),
+                durationMs = report.durationMs ?: proxy.duration,
+                said = said(kind, capture, proxy),
+                raised = report.exception,
+                failing = failing,
+                frames = frames,
+                causes = causes,
+                captured = captured(report, capture),
+                failedSubtests = failedSubtests,
+                snippet = failing?.let(::snippet),
+                files = named.distinct().mapNotNull { path -> place(path)?.let { path to it } }.toMap(),
+            )
+        }
+
+        /** The lines around [frame]'s, [CONTEXT_LINES] on each side, as its file's text is now. */
+        @RequiresReadLock
+        private fun snippet(frame: Frame): Snippet? {
+            val file = frame.file ?: return null
+            val document = FileDocumentManager.getInstance().getDocument(file) ?: return null
+            if (frame.line < 1 || frame.line > document.lineCount) return null
+            val first = (frame.line - 1 - CONTEXT_LINES).coerceAtLeast(0)
+            val last = (frame.line - 1 + CONTEXT_LINES).coerceAtMost(document.lineCount - 1)
+            return Snippet(file, first, document.charsSequence.subSequence(document.getLineStartOffset(first), document.getLineEndOffset(last)).toString())
+        }
+
+        /** How [proxy], whose report is [report], came out. */
+        fun kindOf(report: ByTestReport, proxy: SMTestProxy): Kind = when (report.outcome) {
+            ByTestReport.Outcome.PASSED -> Kind.PASSED
+            ByTestReport.Outcome.FAILED -> Kind.FAILED
+            ByTestReport.Outcome.ERROR -> when (report.phase) {
+                "setup" -> Kind.ERROR_SETUP
+                "teardown" -> Kind.ERROR_TEARDOWN
+                else -> Kind.ERROR
+            }
+            ByTestReport.Outcome.SKIPPED -> Kind.SKIPPED
+            ByTestReport.Outcome.XFAILED -> Kind.XFAILED
+            // a strict xpass is a failure, and the only xpass the tree shows as one
+            ByTestReport.Outcome.XPASSED -> if (proxy.isDefect) Kind.XPASSED_STRICT else Kind.XPASSED
+            // an outcome of a later `by`: what the tree shows
+            null -> when {
+                proxy.isIgnored -> Kind.SKIPPED
+                proxy.isDefect -> Kind.FAILED
+                else -> Kind.PASSED
+            }
+        }
+
+        private fun chips(report: ByTestReport): List<String> = report.params.orEmpty().flatMap { param ->
+            val values = param.names.map { name -> report.paramReprs[name]?.let { "$name=$it" } }
+            if (values.all { it != null }) values.filterNotNull() else listOf(param.id)
+        }
+
+        private fun said(kind: Kind, capture: ByTestCapture, proxy: SMTestProxy): String? = when (kind) {
+            Kind.XPASSED -> capture.said?.let { BasedPythonBundle.message("card.xpassed.reason", it) } ?: BasedPythonBundle.message("card.xpassed")
+            Kind.XPASSED_STRICT -> proxy.errorMessage
+            Kind.XFAILED, Kind.SKIPPED -> capture.said
+            else -> null
+        }
+
+        @RequiresReadLock
+        private fun frames(frames: List<ByTestReport.Frame>, place: (String) -> VirtualFile?): List<Frame> {
+            val deepest = frames.indexOfLast { !it.library }
+            return frames.mapIndexed { index, frame ->
+                val file = place(frame.file)
+                Frame(
+                    function = frame.function,
+                    path = frame.file,
+                    line = frame.line,
+                    file = file,
+                    source = file?.let { line(it, frame.line) },
+                    library = frame.library,
+                    test = frame.test,
+                    deepest = index == deepest,
+                    raised = index == frames.lastIndex,
+                    args = frame.args,
+                    locals = frame.locals,
+                )
+            }
+        }
+
+        /** The 1-based [line] of [file]'s text, or null where it has none. */
+        @RequiresReadLock
+        private fun line(file: VirtualFile, line: Int): String? {
+            val document = FileDocumentManager.getInstance().getDocument(file) ?: return null
+            if (line < 1 || line > document.lineCount) return null
+            return document.charsSequence.subSequence(document.getLineStartOffset(line - 1), document.getLineEndOffset(line - 1)).toString()
+        }
+
+        /**
+         * What was captured of the test: its output, its standard error without `by`'s sections, its log
+         * and its warnings, as the report has them, and each other section `by` sent. A subtest's log is its
+         * section's text, as its report holds no record of it.
+         */
+        private fun captured(report: ByTestReport, capture: ByTestCapture): List<Captured> = buildList {
+            fun text(key: String, text: String) {
+                if (text.isNotBlank()) add(Captured.Text(BasedPythonBundle.message(key, text.trimEnd().lines().size), text))
+            }
+
+            // each section `by` sends starts with pytest's heading of it, but a live log record after the first of its phase
+            fun body(section: Section): String = section.text.takeIf { it.startsWith(HEADING) }?.substringAfter('\n', "") ?: section.text
+            text("card.captured.stdout", capture.stdout)
+            text("card.captured.stderr", capture.stderr)
+            val sections = capture.sections
+            if (report.log.isNotEmpty()) {
+                add(Captured.Log(report.log))
+            } else {
+                text("card.captured.logText", sections.filter { it.key == Section.LOG || it.key == Section.LIVE_LOG }.joinToString("") { body(it) })
+            }
+            if (report.warnings.isNotEmpty()) add(Captured.Warnings(report.warnings))
+            for ((key, of) in sections.filter { it.key != Section.LOG && it.key != Section.LIVE_LOG && it.key != Section.WARNINGS }.groupBy { it.key }) {
+                val text = of.joinToString("") { body(it) }
+                if (text.isNotBlank()) add(Captured.Text(BasedPythonBundle.message("card.captured.section", key, text.trimEnd().lines().size), text))
+            }
+        }
+    }
+}

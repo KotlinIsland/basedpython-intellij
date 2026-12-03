@@ -85,6 +85,9 @@ class ByTestEventsConverter internal constructor(
     /** Whether the run's own reporter has said it speaks for the run; see the class comment. */
     private var reported = false
 
+    /** Whether the reporter has started a suite or a test, after which pytest's header is over. */
+    private var tested = false
+
     override fun processConsistentText(text: String, outputType: Key<*>) {
         if (!reported && text.trimStart().startsWith(ENTERED_THE_MATRIX)) {
             reported = true
@@ -92,6 +95,8 @@ class ByTestEventsConverter internal constructor(
             for (event in parser.finish()) emit(event, outputType)
         }
         if (reported) {
+            // pytest's header, before the first test: the root's summary shows it
+            if (!tested && !text.startsWith(SERVICE_MESSAGE)) reports?.header(text)
             super.processConsistentText(text, outputType)
             return
         }
@@ -141,8 +146,11 @@ class ByTestEventsConverter internal constructor(
     private fun record(message: ServiceMessage) {
         val reports = reports ?: return
         val attributes = message.attributes
+        if (message.messageName == ServiceMessageTypes.TEST_SUITE_STARTED || message.messageName == ServiceMessageTypes.TEST_STARTED) tested = true
         val nodeId = attributes[NODE_ID] ?: return
         when (message.messageName) {
+            ServiceMessageTypes.TEST_IGNORED -> attributes[MESSAGE]?.let { reports.recorder(nodeId).said = it }
+            ServiceMessageTypes.TEST_FINISHED -> if (attributes[OUTCOME] == XPASSED) attributes[MESSAGE]?.let { reports.recorder(nodeId).said = it }
             ServiceMessageTypes.TEST_STD_OUT -> attributes[OUT]?.let { reports.recorder(nodeId).stdout(it) }
             ServiceMessageTypes.TEST_STD_ERR -> {
                 val text = attributes[OUT] ?: return
@@ -207,6 +215,9 @@ class ByTestEventsConverter internal constructor(
 
         /** The message a TeamCity reporter starts with, before its first test. */
         const val ENTERED_THE_MATRIX = "##teamcity[enteredTheMatrix"
+
+        /** What a line of a service message starts with. */
+        const val SERVICE_MESSAGE = "##teamcity["
 
         const val NAME = "name"
         const val NODE_ID = "nodeId"

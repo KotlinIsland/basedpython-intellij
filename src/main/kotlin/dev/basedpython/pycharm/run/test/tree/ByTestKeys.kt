@@ -66,6 +66,9 @@ internal object ByTestKeys {
     /** The location URL of a subtest of the test whose key is [testKey], a location URL as [of] writes it. */
     fun subtestOf(testKey: String): String = SUBTEST_PREFIX + testKey.removePrefix(PREFIX)
 
+    /** Whether [url] is a subtest's location, as [subtestOf] writes it. */
+    fun isSubtest(url: String?): Boolean = url?.startsWith(SUBTEST_PREFIX) == true
+
     /** A location URL taken apart, or null when it is not a key. */
     fun parseUrl(url: String): Key? = url.takeIf { it.startsWith(PREFIX) }?.let { parse(it.substring(PREFIX.length)) }
 
