@@ -1,12 +1,15 @@
 ## [Unreleased]
 
+## [0.0.8.2]
+
 ### Fixed
 
 - Debugging a program no longer ends at once with *Process finished with exit code 143*. Bundles
-  `bpd` from basedpython-debugger 0.0.1a6, which reads the `_by_project.py` basedpython 0.0.4 writes
-  for every run; 0.0.8 and 0.0.8.1 bundled 0.0.1a5, which refused to launch any of them. A `bpd`
-  installed in the project's environment beside `by` is used before the bundled one, so one at
-  0.0.1a5 there needs upgrading too.
+  `bpd` from basedpython-debugger 0.0.1a7, which reads the `_by_project.py` basedpython 0.0.4 writes
+  for every run; 0.0.8 and 0.0.8.1 bundled 0.0.1a5, which refused to launch any of them. A child
+  process the program starts is also taken up at once while the program waits for it, where on Linux
+  it could take a minute. A `bpd` installed in the project's environment beside `by` is used before
+  the bundled one, so one at 0.0.1a5 there needs upgrading too.
 
 ## [0.0.8.1]
 
