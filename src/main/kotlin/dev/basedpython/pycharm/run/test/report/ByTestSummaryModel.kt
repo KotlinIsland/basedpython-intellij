@@ -31,6 +31,8 @@ internal class ByTestSummaryModel(
     val skips: List<Skip> = emptyList(),
     /** The session, at the root only. */
     val session: ByTestSession? = null,
+    /** The workers pytest-xdist started, at the root only, where `by` told of them. */
+    val workers: ByTestWorkers? = null,
 ) {
 
     /** The summary as text: what Copy as Text copies. */
@@ -53,7 +55,7 @@ internal class ByTestSummaryModel(
         }
         session?.let { session ->
             append('\n').append(BasedPythonBundle.message("card.session")).append('\n')
-            for ((title, value) in sessionRows(session)) append(title).append(": ").append(value).append('\n')
+            for ((title, value) in sessionRows(session, workers)) append(title).append(": ").append(value).append('\n')
         }
         if (header.isNotEmpty()) append('\n').append(header.joinToString("\n")).append('\n')
     }
@@ -84,14 +86,25 @@ internal class ByTestSummaryModel(
         /** [session]'s arguments as a command line writes them, each quoted where it has to be. */
         fun args(session: ByTestSession): String = ParametersListUtil.join(session.args)
 
-        /** What the summary says of [session], each line a title and its value, as Copy as Text writes them. */
-        fun sessionRows(session: ByTestSession): List<Pair<String, String>> = buildList {
+        /**
+         * What the Workers row says, where pytest-xdist runs the tests: how many it started, [workers], and how
+         * many `-n` asked for where that differs, as `--maxprocesses` cuts it; that it runs them in workers
+         * alone where `by` told of none. Null where it runs them in none.
+         */
+        fun workers(session: ByTestSession, workers: ByTestWorkers?): String? = when {
+            workers == null -> if (session.xdist) BasedPythonBundle.message("card.session.xdist.workers") else null
+            workers.asked != null && workers.asked != workers.workers -> BasedPythonBundle.message("card.session.xdist.asked", workers.workers, workers.asked)
+            else -> workers.workers.toString()
+        }
+
+        /** What the summary says of [session] and its [workers], each line a title and its value, as Copy as Text writes them. */
+        fun sessionRows(session: ByTestSession, workers: ByTestWorkers? = null): List<Pair<String, String>> = buildList {
             add(BasedPythonBundle.message("card.session.python") to "${python(session)} (${session.python.executable})")
             add(BasedPythonBundle.message("card.session.pytest") to session.pytest)
             add(BasedPythonBundle.message("card.session.rootdir") to session.rootdir)
             add(BasedPythonBundle.message("card.session.configfile") to (session.configfile ?: BasedPythonBundle.message("card.session.none")))
             if (session.shownPlugins.isNotEmpty()) add(BasedPythonBundle.message("card.session.plugins") to session.shownPlugins.joinToString(", ", transform = ::plugin))
-            if (session.xdist) add(BasedPythonBundle.message("card.session.xdist") to BasedPythonBundle.message("card.session.xdist.workers"))
+            workers(session, workers)?.let { add(BasedPythonBundle.message("card.session.xdist") to it) }
             if (session.args.isNotEmpty()) add(BasedPythonBundle.message("card.session.args") to args(session))
         }
 
@@ -150,6 +163,7 @@ internal class ByTestSummaryModel(
                 files = files.toMap(),
                 skips = skips,
                 session = session,
+                workers = reports.workers?.takeIf { root },
             )
         }
     }

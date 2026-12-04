@@ -15,6 +15,7 @@ import dev.basedpython.pycharm.run.model.ByProgramModel
 import dev.basedpython.pycharm.run.test.report.ByTestReport
 import dev.basedpython.pycharm.run.test.report.ByTestRunReports
 import dev.basedpython.pycharm.run.test.report.ByTestSession
+import dev.basedpython.pycharm.run.test.report.ByTestWorkers
 import dev.basedpython.pycharm.util.BasedPythonBundle
 
 /**
@@ -47,7 +48,7 @@ import dev.basedpython.pycharm.util.BasedPythonBundle
  * the reason `xfail` gave.
  *
  * What the reporter says beyond the standard messages is kept in [reports], and only there: each test's
- * `byTestReport` and the run's `bySession`, which the platform would print, unconsumed, and warn of, and
+ * `byTestReport`, and the run's `bySession` and `byWorkers`, which the platform would print, unconsumed, and warn of, and
  * each test's output taken apart, `by`'s report sections from what the test wrote to its standard error,
  * while every output message still reaches the console as it came.
  *
@@ -141,6 +142,12 @@ class ByTestEventsConverter internal constructor(
             // the summary's alone: the platform knows no such message, and would print it and log a warning
             val data = message.attributes[DATA] ?: return
             reports?.session = ByTestSession.parse(data)
+            return
+        }
+        if (message.messageName == ByTestWorkers.MESSAGE) {
+            // the summary's alone, as bySession is
+            val data = message.attributes[DATA] ?: return
+            reports?.workers = ByTestWorkers.parse(data)
             return
         }
         val keyed = keys.keyed(ids.identified(message))

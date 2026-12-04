@@ -20,6 +20,8 @@ import com.intellij.testFramework.junit5.fixture.TestFixtures
 import com.intellij.util.LineSeparator
 import dev.basedpython.pycharm.run.model.ByReplies
 import dev.basedpython.pycharm.run.test.failure.ByTestFailedLines
+import dev.basedpython.pycharm.run.test.report.ByRecordedConsole.Companion.drawnLabels
+import dev.basedpython.pycharm.run.test.report.ByRecordedConsole.Companion.drawnLinks
 import dev.basedpython.pycharm.run.test.report.ByRecordedConsole.Companion.drawnTexts
 import dev.basedpython.pycharm.run.test.report.ByRecordedConsole.Companion.find
 import dev.basedpython.pycharm.run.test.tree.ByTestKeys
@@ -122,17 +124,19 @@ class ByAcceptActualTest {
             "test_none", "test_bytes_value", "test_tuple", "test_list_value", "test_dict_value", "test_set", "test_nested",
             "test_multiline_dict", "test_chain_last", "test_loop_else", "test_surrogate_pair", "test_nested_function",
             "test_class_in_test", "test_decorated", "test_by_trailing_lambda", "test_by_once_block", "test_by_helper",
+            "test_by_init", "test_by_private", "test_by_extension", "test_by_once_in_helper", "test_by_property_get",
+            "test_by_decorated",
         )
         // no actualLiteral (an object, an empty set, a frozenset, a nan); a right side that is no literal (a name, a call,
         // an f-string, a .by's call whose enum the transpile qualified, a chain's middle pair, which by says nothing of);
         // no rightRange (a helper of another module, a walrus, a .by's triple-quoted string and its ?? the transpile
         // wrote, a file the test changed); a € the latin-1 file cannot hold; and those other values reach, other cases,
-        // subtests, tests and passes of a loop
+        // subtests, tests (two of a .by's decorator def, checked) and passes of a loop
         val refused = listOf(
             "test_object", "test_empty_set", "test_frozenset", "test_nan", "test_name", "test_name_right", "test_call_right",
             "test_fstring", "test_by_qualified", "test_chain_middle", "test_other_file", "test_walrus", "test_by_triple",
             "test_by_right_written", "test_edited", "test_euro", "test_double[2]", "(i=1)", "test_square_three", "test_square_five",
-            "test_loop", "test_while", "test_function_in_loop",
+            "test_loop", "test_while", "test_function_in_loop", "test_by_decorator_def", "test_by_decorator_parens",
         )
         assertEquals(emptyList<String>(), intoLiteral.filter { target(tree, it)?.literal == null }, "should be written into the literal")
         assertEquals(emptyList<String>(), overRange.filter { target(tree, it).let { it == null || it.literal != null } }, "should be written over")
@@ -256,13 +260,16 @@ class ByAcceptActualTest {
 
     @Test
     fun `an assertion other values reach is not offered, and one in a helper says so`() = recorded { tree ->
-        // each case of a parametrized test runs it, a subtest's test may with each subtest, two tests failed square()'s,
+        // each case of a parametrized test runs it, a subtest's test may with each subtest, two tests failed square()'s, two
+        // a .by decorator def's (checked, bare and called),
         // and each pass of a loop runs it, of a for, of a while and of a function defined in a for's body, as by says
         val refusals = mapOf(
             "test_double[2]" to ByAcceptActual.Refusal.PARAMETRIZED,
             "(i=1)" to ByAcceptActual.Refusal.SUBTEST,
             "test_square_three" to ByAcceptActual.Refusal.SHARED,
             "test_square_five" to ByAcceptActual.Refusal.SHARED,
+            "test_by_decorator_def" to ByAcceptActual.Refusal.SHARED,
+            "test_by_decorator_parens" to ByAcceptActual.Refusal.SHARED,
             "test_loop" to ByAcceptActual.Refusal.REPEATED,
             "test_while" to ByAcceptActual.Refusal.REPEATED,
             "test_function_in_loop" to ByAcceptActual.Refusal.REPEATED,
@@ -286,8 +293,24 @@ class ByAcceptActualTest {
         val helpers = mapOf("test_helper" to "check", "test_by_helper" to "by_check", "test_decorated" to "test_decorated")
         for ((test, helper) in helpers) {
             assertEquals(helper, checkNotNull(target(tree, test)).helper, test)
-            assertEquals(helper, card(tree, test).acceptHelper, test)
+            assertEquals("$helper()", card(tree, test).acceptHelper, test)
         }
+        // the decorated def is the one the test is named by, and pytest runs the decorator's run() in its place, the frame
+        // marked test; a helper's test is run as the def it is named by, which called the helper
+        assertEquals(mapOf("test_helper" to null, "test_by_helper" to null, "test_decorated" to "run()"), helpers.keys.associateWith { card(tree, it).acceptWrapper })
+        // a .by's helpers the transpiler renamed or wrote as blocks, named as the .by names them, where python's are
+        // __init__, __check, _by_ext__int__must_be_seven, _trailing_lambda_2 and level; and a .by's decorated def
+        val byHelpers = mapOf(
+            "test_by_init" to "init()", "test_by_private" to "check()", "test_by_extension" to "must_be_seven()",
+            "test_by_once_in_helper" to "run_once block in by_check_once()", "test_by_property_get" to "level block",
+            "test_by_decorated" to "test_by_decorated()",
+        )
+        assertEquals(byHelpers, byHelpers.keys.associateWith { card(tree, it).acceptHelper })
+        assertEquals(
+            listOf("__init__", "__check", "_by_ext__int__must_be_seven", "_trailing_lambda_2", "level"),
+            listOf("test_by_init", "test_by_private", "test_by_extension", "test_by_once_in_helper", "test_by_property_get").map { checkNotNull(target(tree, it)).helper },
+        )
+        assertEquals("run_wrapped()", card(tree, "test_by_decorated").acceptWrapper)
         // the test's own assertion, in a loop's else, in a function and a class's method defined in the test, and in a
         // .by trailing lambda's block, once or not, which the transpile writes as a function of its own: no word of it
         val own = listOf("test_loop_else", "test_str", "test_nested_function", "test_class_in_test", "test_by_trailing_lambda", "test_by_once_block")
@@ -318,16 +341,100 @@ class ByAcceptActualTest {
         val panel = checkNotNull((run.console as ByTestConsoleView).reportPanel)
         for ((test, helper) in listOf("test_helper" to "check", "test_by_helper" to "by_check")) {
             run.select(tree.find(test)) { panel.shownText?.startsWith("Failed: $test") == true }
-            val said = BasedPythonBundle.message("card.acceptActual.helper", helper)
+            val said = BasedPythonBundle.message("card.acceptActual.helper", "$helper()")
             PlatformTestUtil.waitWithEventsDispatching("the card should say $said", { said in panel.drawnTexts() }, 10)
         }
-        assertEquals("This assertion is in check(), which other tests may run with other values", BasedPythonBundle.message("card.acceptActual.helper", "check"))
+        assertEquals("This assertion is in check(), which other tests may run with other values", BasedPythonBundle.message("card.acceptActual.helper", "check()"))
+        // the decorated def, which pytest does not run as the test: where the assertion is, and the function pytest runs, as the frames say
+        run.select(tree.find("test_decorated")) { panel.shownText?.startsWith("Failed: test_decorated") == true }
+        val wrapped = "This assertion is in test_decorated(), not in run(), the function pytest runs as the test"
+        PlatformTestUtil.waitWithEventsDispatching("the card should say $wrapped", { wrapped in panel.drawnTexts() }, 10)
+        assertTrue(panel.drawnTexts().none { "other tests may run" in it }, panel.drawnTexts().toString())
         for (test in listOf("test_nested_function", "test_class_in_test", "test_by_trailing_lambda", "test_by_once_block")) {
             run.select(tree.find(test)) { panel.shownText?.startsWith("Failed: $test") == true }
             PlatformTestUtil.waitWithEventsDispatching("$test's card should offer Accept Actual", { card(tree, test).acceptable }, 10)
             val drawn = panel.drawnTexts()
             assertTrue(drawn.none { it.startsWith("This assertion is in") || it.startsWith("Accept Actual is not offered") }, "$test: $drawn")
         }
+    }
+
+    /**
+     * The card names each function of a `.by` the transpiler wrote or renamed as the `.by` does, from what `by`
+     * says it stands for: a renamed function by the name the `.by` gave it, `init`, `check` of a `private def`
+     * and an extension's `must_be_seven`, a block as the block of its call or construct in the function around
+     * it, and the transpiler's own helper under python's name, marked as such; in Where, in the helper's note,
+     * and in a skip's link. Nothing transpiler-written is shown where `by` gave the `.by`'s name.
+     */
+    @Test
+    fun `the card names a by module's functions as the by does`() = recorded { tree ->
+        fun where(test: String) = card(tree, test).frames.map { it.function }
+        assertEquals(
+            mapOf(
+                "test_by_trailing_lambda" to listOf("test_by_trailing_lambda", "run", "run block in test_by_trailing_lambda()"),
+                "test_by_once_block" to listOf("test_by_once_block", "run_once", "run_once block in test_by_once_block()"),
+                "test_by_init" to listOf("test_by_init", "init"),
+                "test_by_private" to listOf("test_by_private", "open", "check"),
+                "test_by_extension" to listOf("test_by_extension", "must_be_seven"),
+                "test_by_once_in_helper" to listOf("test_by_once_in_helper", "by_check_once", "run_once", "run_once block in by_check_once()"),
+                "test_by_property_get" to listOf("test_by_property_get", "level block"),
+                "test_by_decorator_parens" to listOf("test_by_decorator_parens", "inner", "checked"),
+                "test_by_decorated" to listOf("run_wrapped", "test_by_decorated"),
+            ),
+            listOf(
+                "test_by_trailing_lambda", "test_by_once_block", "test_by_init", "test_by_private", "test_by_extension", "test_by_once_in_helper",
+                "test_by_property_get", "test_by_decorator_parens", "test_by_decorated",
+            ).associateWith(::where),
+        )
+        // the function a decorator def hands back is the transpiler's own, which the .by names nothing of
+        assertEquals(listOf(false, true, false), card(tree, "test_by_decorator_parens").frames.map { it.helper })
+        val parens = card(tree, "test_by_decorator_parens").text()
+        assertTrue(parens.contains(" in inner (transpiler helper)\n"), parens)
+        // a skip raised in a trailing lambda's block: where it came from, the frame it was raised from, once, as the .by names it
+        val skipped = card(tree, "test_by_skip_in_block")
+        assertEquals("run block in test_by_skip_in_block()" to 134, skipped.skippedAt?.let { it.function to it.line })
+        assertNull(skipped.skipRaisedAt)
+        val panel = checkNotNull((run.console as ByTestConsoleView).reportPanel)
+        run.select(tree.find("test_by_skip_in_block")) { panel.shownText?.startsWith("Skipped: test_by_skip_in_block") == true }
+        assertEquals(listOf("run block in test_by_skip_in_block()"), panel.drawnLinks())
+        // drawn: Where's links and the helper chip, and each note, none of python's names among them; checked()'s
+        // assertion two tests failed, refused as square()'s is
+        run.select(tree.find("test_by_decorator_parens")) { panel.shownText?.startsWith("Failed: test_by_decorator_parens") == true }
+        PlatformTestUtil.waitWithEventsDispatching("the card should refuse it", { ByAcceptActual.Refusal.SHARED.text in panel.drawnTexts() }, 10)
+        assertTrue(panel.drawnLinks().containsAll(listOf("test_by_decorator_parens", "inner", "checked")), panel.drawnLinks().toString())
+        assertTrue(panel.drawnLabels().contains("transpiler helper"), panel.drawnLabels().toString())
+        for ((test, said) in listOf(
+            "test_by_once_in_helper" to "This assertion is in run_once block in by_check_once(), which other tests may run with other values",
+            "test_by_extension" to "This assertion is in must_be_seven(), which other tests may run with other values",
+            "test_by_decorated" to "This assertion is in test_by_decorated(), not in run_wrapped(), the function pytest runs as the test",
+        )) {
+            run.select(tree.find(test)) { panel.shownText?.startsWith("Failed: $test") == true }
+            PlatformTestUtil.waitWithEventsDispatching("the card should say $said", { said in panel.drawnTexts() }, 10)
+            val links = panel.drawnLinks()
+            assertTrue(links.none { it.startsWith("_") }, "$test: $links")
+        }
+    }
+
+    /**
+     * When the card names the function pytest runs in place of the def a helper's assertion is in: where that
+     * def is the one the test is named by, `test_x` of `test_x[1]` too, and the frame marked `test` is another,
+     * as a decorator's `run`. A helper a decorated test calls is still a helper, and so is a function of the
+     * test's own name that a test method of that name calls, which pytest runs as the test.
+     */
+    @Test
+    fun `the function pytest runs in place of the decorated def is named only where the assertion is in that def`() {
+        fun frame(function: String, test: Boolean = false) =
+            ByTestReport.Frame("tests/test_x.py", 1, function, library = false, test = test, args = emptyMap(), locals = emptyMap())
+        fun report(vararg frames: ByTestReport.Frame) = ByTestReport(
+            outcome = ByTestReport.Outcome.FAILED, phase = "call", durationMs = null, params = emptyList(), paramReprs = emptyMap(),
+            exception = null, causes = emptyList(), frames = frames.toList(), log = emptyList(), warnings = emptyList(),
+        )
+        assertEquals("run", ByTestCardModel.wrapper(report(frame("run", test = true), frame("test_x")), "test_x", "test_x")?.function)
+        assertEquals("run", ByTestCardModel.wrapper(report(frame("run", test = true), frame("test_x")), "test_x[1]", "test_x")?.function)
+        assertNull(ByTestCardModel.wrapper(report(frame("run", test = true), frame("test_x"), frame("check")), "test_x", "check"))
+        assertNull(ByTestCardModel.wrapper(report(frame("test_x", test = true), frame("test_x")), "test_x", "test_x"))
+        assertNull(ByTestCardModel.wrapper(report(frame("test_x", test = true), frame("check")), "test_x", "check"))
+        // no frame marked test, as of a by that marks none
+        assertNull(ByTestCardModel.wrapper(report(frame("run"), frame("test_x")), "test_x", "test_x"))
     }
 
     @Test

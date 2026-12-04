@@ -45,8 +45,9 @@ class ByReportedRunTest {
         run.addProbe()
         val tree = run.run()
         val file = tree.children.single()
-        val tests = tree.allTests.filterIsInstance<SMTestProxy>().filter { it !== tree && it !== file }
-        assertEquals(48, tests.size)
+        // the file's tests and the class's, TestSkipClass a suite in the file
+        val tests = tree.allTests.filterIsInstance<SMTestProxy>().filter { it !== tree && it !== file && !it.isSuite }
+        assertEquals(52, tests.size)
         for (test in tests) assertNotNull(run.reports.of(test)?.report, test.name)
         assertEquals(ByTestReport.Outcome.FAILED, run.reports.of(tree.find("[item] (i=1)"))?.report?.outcome)
         assertFalse(tree.printed().contains("byTestReport"), tree.printed())
@@ -81,6 +82,29 @@ class ByReportedRunTest {
         assertFalse(printed.contains("bySession"), printed)
         // pytest's own header is the run's output, as it always was
         assertTrue(printed.contains("test session starts"), printed)
+    }
+
+    /**
+     * The workers pytest-xdist started, as `by` tells of them in `byWorkers`, after `bySession` and before the
+     * first test, are kept with the run's reports and never printed: the platform printed the message as the
+     * run's output, between pytest's `created: 2/2 workers` and `2 workers [2 items]`, and warned of an
+     * unexpected service message. `-n auto` is the number pytest-xdist made of it, 16, cut to 2 by
+     * `--maxprocesses`; a run that names its tests asked for as many as `by` cut `-n` to; a run without
+     * workers sends none.
+     */
+    @Test
+    fun `the workers are kept, and never printed`() = onEdt {
+        run.addProbe()
+        val auto = run.run(output = { run.recording.output("xdistAuto", it) }, last = "test_sub_kinds")
+        assertEquals(ByTestWorkers(workers = 2, asked = 16), run.reports.workers)
+        val printed = auto.printed()
+        assertFalse(printed.contains("byWorkers"), printed)
+        // pytest-xdist's own lines are the run's output, as they always were
+        assertTrue(printed.contains("created: 2/2 workers\n2 workers [2 items]\n"), printed)
+        run.run(output = { run.recording.output("xdist", it) }, last = "test_sub_kinds")
+        assertEquals(ByTestWorkers(workers = 2, asked = 2), run.reports.workers)
+        run.run()
+        assertNull(run.reports.workers)
     }
 
     @Test

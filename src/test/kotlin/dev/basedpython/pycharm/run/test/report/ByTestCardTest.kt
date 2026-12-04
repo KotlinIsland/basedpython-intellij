@@ -133,22 +133,61 @@ class ByTestCardTest {
     fun `a skip says why and links where it came from, an xfail says why`() = onEdt {
         run.addProbe()
         val tree = run.run()
-        val skips = listOf("test_skip", "test_skip_call", "test_skipif", "test_skip_fixture").associateWith { card(tree, it) }
+        val skips = listOf(
+            "test_skip", "test_skip_call", "test_skipif", "test_skip_fixture", "test_skip_teardown", "test_skip_helper", "test_importorskip", "test_in_class",
+        ).associateWith { card(tree, it) }
         assertEquals(
             mapOf(
                 "test_skip" to Triple("not here", 97, "@pytest.mark.skip(reason=\"not here\")"),
                 "test_skip_call" to Triple("not today", 235, "    pytest.skip(\"not today\")"),
                 "test_skipif" to Triple("python 3 has it", 238, "@pytest.mark.skipif(sys.version_info > (3,), reason=\"python 3 has it\")"),
                 "test_skip_fixture" to Triple("no database here", 248, "def test_skip_fixture(no_db):"),
+                "test_skip_teardown" to Triple("cleaned up elsewhere", 276, "    pytest.skip(\"cleaned up elsewhere\")"),
+                "test_skip_helper" to Triple("not ready yet", 284, "    pytest.skip(\"not ready yet\")"),
+                "test_importorskip" to Triple(
+                    "could not import 'a_module_that_does_not_exist': No module named 'a_module_that_does_not_exist'",
+                    292,
+                    "    pytest.importorskip(\"a_module_that_does_not_exist\")",
+                ),
+                "test_in_class" to Triple("class not set up", 300, "    def test_in_class(self):"),
             ),
             skips.mapValues { (_, card) -> Triple(card.said, card.skippedAt?.line, card.skippedAt?.source) },
+        )
+        // each place named by the function by says it is of, a frame's link: the test's where pytest put the skip at its def
+        assertEquals(
+            mapOf(
+                "test_skip" to "test_skip", "test_skip_call" to "test_skip_call", "test_skipif" to "test_skipif", "test_skip_fixture" to "test_skip_fixture",
+                "test_skip_teardown" to "skip_after", "test_skip_helper" to "skip_unless_ready", "test_importorskip" to "test_importorskip",
+                "test_in_class" to "test_in_class",
+            ),
+            skips.mapValues { (_, card) -> card.skippedAt?.function },
+        )
+        // where it was raised from, where pytest put the skip elsewhere: a fixture's setup and setup_class, which it puts at the test's def;
+        // once, as where it came from, of a skip in the test, a helper, importorskip and a fixture's teardown, the test's frame marked so;
+        // none of a mark's, which pytest raised itself
+        assertEquals(
+            mapOf("test_skip_fixture" to Triple("no_db", 245, "    pytest.skip(\"no database here\")"), "test_in_class" to Triple("setup_class", 298, "        pytest.skip(\"class not set up\")")),
+            skips.filterValues { it.skipRaisedAt != null }.mapValues { (_, card) -> card.skipRaisedAt!!.let { Triple(it.function, it.line, it.source) } },
+        )
+        assertEquals(
+            listOf("test_skip_call", "test_importorskip"),
+            skips.filterValues { it.skippedAt?.test == true }.keys.toList(),
         )
         for ((name, card) in skips) {
             assertEquals(Kind.SKIPPED, card.kind, name)
             assertEquals(run.testFile, card.skippedAt?.file, name)
+            card.skipRaisedAt?.let { assertEquals(run.testFile to false, it.file to it.test, name) }
             assertNull(card.raised, name)
         }
-        assertEquals("Skipped: test_skip_call · 0 ms\nnot today\n\nSkipped at\n  tests/test_report.py:235\n    pytest.skip(\"not today\")\n", skips.getValue("test_skip_call").text())
+        assertEquals(
+            "Skipped: test_skip_call · 0 ms\nnot today\n\nSkipped at\n  tests/test_report.py:235 in test_skip_call\n    pytest.skip(\"not today\")\n",
+            skips.getValue("test_skip_call").text(),
+        )
+        assertEquals(
+            "Skipped: test_skip_fixture · 0 ms\nno database here\n\nSkipped at\n  tests/test_report.py:248 in test_skip_fixture\n    def test_skip_fixture(no_db):\n" +
+                "\nRaised at\n  tests/test_report.py:245 in no_db\n    pytest.skip(\"no database here\")\n",
+            skips.getValue("test_skip_fixture").text(),
+        )
         val notRun = card(tree, "test_xfail_not_run")
         assertEquals(Kind.XFAILED to "hangs", notRun.kind to notRun.said)
         assertEquals("_pytest.outcomes.XFailed: [NOTRUN] hangs", notRun.raised?.let { ByTestCardModel.title(it.type, it.message) })
@@ -159,8 +198,16 @@ class ByTestCardTest {
         val panel = checkNotNull((run.console as ByTestConsoleView).reportPanel)
         select(tree.find("test_skip_call")) { panel.shownText?.startsWith("Skipped: test_skip_call") == true }
         assertTrue(panel.drawnTexts().contains("not today"), panel.drawnTexts().toString())
-        assertTrue(panel.drawnLinks().contains("test_report.py"), panel.drawnLinks().toString())
-        assertTrue(panel.drawnLabels().contains("tests/test_report.py:235"), panel.drawnLabels().toString())
+        assertEquals(listOf("test_skip_call"), panel.drawnLinks())
+        assertTrue(panel.drawnLabels().containsAll(listOf("tests/test_report.py:235", "test")), panel.drawnLabels().toString())
+        assertFalse(panel.drawnLabels().contains("Raised at"), panel.drawnLabels().toString())
+        // a fixture's skip: where pytest put it, the test's def, and the line of the fixture that raised it, each a link
+        select(tree.find("test_skip_fixture")) { panel.shownText?.startsWith("Skipped: test_skip_fixture") == true }
+        assertEquals(listOf("test_skip_fixture", "no_db"), panel.drawnLinks())
+        assertTrue(
+            panel.drawnLabels().containsAll(listOf("Skipped at", "tests/test_report.py:248", "def test_skip_fixture(no_db):", "Raised at", "tests/test_report.py:245", "pytest.skip(\"no database here\")")),
+            panel.drawnLabels().toString(),
+        )
     }
 
     /** A subtest's card has a chip of its message and one of each keyword it was given, as `by` read them off its heading; its name is the heading. */
@@ -198,10 +245,36 @@ class ByTestCardTest {
         val panel = checkNotNull((run.console as ByTestConsoleView).reportPanel)
         select(tree) { panel.shownText?.startsWith("Test Results") == true }
         val text = panel.shownText!!
-        assertTrue(text.contains("Plugins: pytest-xdist 3.8.0, pytest-timeout 2.4.0, pytest-mock 3.17.0, pytest-rerunfailures 16.7\nWorkers: pytest-xdist runs the tests in workers\nArguments: -v -n 2 tests/test_report.py::test_skip_call tests/test_report.py::test_sub_kinds\n"), text)
+        assertTrue(text.contains("Plugins: pytest-xdist 3.8.0, pytest-timeout 2.4.0, pytest-mock 3.17.0, pytest-rerunfailures 16.7\nWorkers: 2\nArguments: -v -n 2 tests/test_report.py::test_skip_call tests/test_report.py::test_sub_kinds\n"), text)
         assertFalse(text.contains("by-pytest"), text)
         assertTrue(panel.drawnLabels().contains("Plugins (4): pytest-xdist, pytest-timeout, pytest-mock, pytest-rerunfailures"), panel.drawnLabels().toString())
-        assertTrue(panel.drawnLabels().contains("pytest-xdist runs the tests in workers"), panel.drawnLabels().toString())
+        // as many workers as -n asked for, byWorkers's count
+        assertTrue(panel.drawnLabels().containsAll(listOf("Workers", "2")), panel.drawnLabels().toString())
+        assertFalse(panel.drawnLabels().contains("pytest-xdist runs the tests in workers"), panel.drawnLabels().toString())
+    }
+
+    /**
+     * The Workers row says how many workers pytest-xdist started, as `byWorkers` counts them, and how many `-n`
+     * asked for where that differs: `-n auto`, 16 here, cut to 2 by `--maxprocesses`. A run whose `byWorkers`
+     * is taken out, as of a `by` that sent none, says that pytest-xdist runs the tests in workers alone, as
+     * `bySession` says.
+     */
+    @Test
+    fun `the session's workers are counted, with what -n asked for where it differs`() = onEdt {
+        run.addProbe()
+        val panel = { checkNotNull((run.console as ByTestConsoleView).reportPanel) }
+        val tree = run.run(output = { run.recording.output("xdistAuto", it) }, last = "test_sub_kinds")
+        assertEquals("2 of 16 asked for", ByTestSummaryModel.of(tree, run.reports).let { ByTestSummaryModel.workers(checkNotNull(it.session), it.workers) })
+        select(tree) { panel().shownText?.startsWith("Test Results") == true }
+        assertTrue(panel().shownText!!.contains("\nWorkers: 2 of 16 asked for\nArguments: -v -n auto --maxprocesses 2 -k \"test_skip_call or test_sub_kinds\"\n"), panel().shownText)
+        assertTrue(panel().drawnLabels().containsAll(listOf("Workers", "2 of 16 asked for")), panel().drawnLabels().toString())
+        // a suite has none of the run's
+        assertNull(ByTestSummaryModel.of(tree.children.single(), run.reports).workers)
+        val unknown = run.run(output = { run.recording.output("xdistAuto", it) }, last = "test_sub_kinds", edit = { if (it.startsWith("##teamcity[byWorkers ")) "" else it })
+        assertNull(run.reports.workers)
+        select(unknown) { panel().shownText?.startsWith("Test Results") == true }
+        assertTrue(panel().shownText!!.contains("\nWorkers: pytest-xdist runs the tests in workers\n"), panel().shownText)
+        assertTrue(panel().drawnLabels().contains("pytest-xdist runs the tests in workers"), panel().drawnLabels().toString())
     }
 
     @Test
@@ -225,16 +298,24 @@ class ByTestCardTest {
         val tree = run.run()
         val summary = ByTestSummaryModel.of(tree, run.reports)
         assertEquals(
-            mapOf(Kind.PASSED to 6, Kind.FAILED to 22, Kind.ERROR_SETUP to 2, Kind.ERROR_TEARDOWN to 1, Kind.SKIPPED to 4, Kind.XFAILED to 3, Kind.XPASSED to 1, Kind.XPASSED_STRICT to 1)
+            mapOf(Kind.PASSED to 6, Kind.FAILED to 22, Kind.ERROR_SETUP to 2, Kind.ERROR_TEARDOWN to 1, Kind.SKIPPED to 8, Kind.XFAILED to 3, Kind.XPASSED to 1, Kind.XPASSED_STRICT to 1)
                 .filterValues { it > 0 },
             summary.counts,
         )
         assertEquals(mapOf(Kind.PASSED to 6, Kind.FAILED to 2), summary.subtests)
         // each skip by the reason by sent
         assertEquals(
-            listOf("not here" to listOf("test_skip"), "not today" to listOf("test_skip_call"), "python 3 has it" to listOf("test_skipif"), "no database here" to listOf("test_skip_fixture")),
+            listOf(
+                "not here" to listOf("test_skip"), "not today" to listOf("test_skip_call"), "python 3 has it" to listOf("test_skipif"),
+                "no database here" to listOf("test_skip_fixture"), "cleaned up elsewhere" to listOf("test_skip_teardown"),
+                "not ready yet" to listOf("test_skip_helper"),
+                "could not import 'a_module_that_does_not_exist': No module named 'a_module_that_does_not_exist'" to listOf("test_importorskip"),
+                "class not set up" to listOf("test_in_class"),
+            ),
             summary.skips.map { skip -> skip.reason to skip.tests.map { it.name } },
         )
+        // no workers of a run without them
+        assertNull(summary.workers)
         // the session as by told of it, in place of pytest's header
         assertEquals(run.reports.session, summary.session)
         assertEquals(emptyList<String>(), summary.header)

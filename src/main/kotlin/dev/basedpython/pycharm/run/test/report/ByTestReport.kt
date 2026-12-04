@@ -28,6 +28,10 @@ import com.intellij.openapi.diagnostic.logger
  *   reason pytest holds of it, without what pytest writes before what it was given (`Skipped: `, `reason: `,
  *   `[NOTRUN] `), and a plugin's own as it wrote it; null where pytest holds none
  * @property skippedAt of a skipped test: where pytest says the skip came from
+ * @property skipRaisedAt of a skipped test: the frame its skip was raised from, as pytest says, without
+ *   `args` or `locals`; where [skippedAt] is, but for a skip pytest puts at the test's `def`, as of a
+ *   fixture as it is set up or a class's `setup_class`. Null where pytest raised the skip itself, as of a
+ *   mark, and where `by` could not tell it
  * @property subtest of a subtest: what it was given, as its heading writes it
  */
 internal data class ByTestReport(
@@ -45,6 +49,7 @@ internal data class ByTestReport(
     val reason: String? = null,
     val skippedAt: Place? = null,
     val subtest: Subtest? = null,
+    val skipRaisedAt: Frame? = null,
 ) {
 
     enum class Outcome(val wire: String) {
@@ -162,7 +167,16 @@ internal data class ByTestReport(
 
     /**
      * A frame: its [file], relative to the project when it is in it, else absolute, its 1-based [line],
-     * whether it is a [library]'s and the [test] function's, and the [args] and [locals] pytest wrote of it.
+     * python's name of its [function], whether it is a [library]'s and the [test] function's, and the
+     * [args] and [locals] pytest wrote of it.
+     *
+     * Of a function the transpiler wrote or renamed in a `.by` module, what it stands for in the `.by`, each
+     * null where `by` could not tell it exactly or the `.by` writes no text of it:
+     *
+     * @property generated what the transpiler wrote it for
+     * @property byBlockOf of a block, the `.by`'s text of the call or construct it belongs to, `run` of `run:`
+     * @property byName of a renamed function, the name the `.by` gave it, `init` of `__init__`
+     * @property byFunction the nearest function around it whose name the `.by` wrote, as the `.by` spells it
      */
     data class Frame(
         val file: String,
@@ -172,10 +186,34 @@ internal data class ByTestReport(
         val test: Boolean,
         val args: Map<String, String>,
         val locals: Map<String, String>,
+        val generated: Generated? = null,
+        val byBlockOf: String? = null,
+        val byName: String? = null,
+        val byFunction: String? = null,
     )
 
-    /** A line of a file: [file], named as a frame's is, the `.by` of a `.by` test, and its 1-based [line]. */
-    data class Place(val file: String, val line: Int)
+    /** What the transpiler wrote a function of a `.by` module for, as `by` says (`generated`). */
+    enum class Generated(val wire: String) {
+        /** A block the `.by` wrote that runs as a function of its own: a trailing lambda's, a property's `get` or `set`. */
+        BLOCK("block"),
+
+        /** A function the `.by` wrote that the transpiler writes again: `init`, a `private` method, an extension's member, a `decorator def`. */
+        RENAMED("renamed"),
+
+        /** One of the transpiler's own, as the function a `decorator def` hands back. */
+        HELPER("helper"),
+        ;
+
+        companion object {
+            fun of(wire: String?): Generated? = entries.firstOrNull { it.wire == wire }
+        }
+    }
+
+    /**
+     * A line of a file: [file], named as a frame's is, the `.by` of a `.by` test, its 1-based [line], and the
+     * [function] it is of, named as a frame's is, where `by` could tell it exactly.
+     */
+    data class Place(val file: String, val line: Int, val function: String? = null)
 
     /**
      * What a subtest was given, as its heading writes it: [msg], its message, null where it was given
@@ -236,8 +274,9 @@ internal data class ByTestReport(
                 }.orEmpty(),
                 teardown = json.objectOrNull("teardown")?.let { Teardown(it.raised(), it.frames(), it.causes()) },
                 reason = json.stringOrNull("reason"),
-                skippedAt = json.objectOrNull("skippedAt")?.let { Place(it.string("file"), it.get("line").asInt) },
+                skippedAt = json.objectOrNull("skippedAt")?.let { Place(it.string("file"), it.get("line").asInt, it.stringOrNull("function")) },
                 subtest = json.objectOrNull("subtest")?.let { Subtest(it.stringOrNull("msg"), it.objectOrNull("params")?.strings()) },
+                skipRaisedAt = json.objectOrNull("skipRaisedAt")?.frame(),
             )
         }
 
@@ -301,18 +340,21 @@ internal data class ByTestReport(
             fixture = get("fixture")?.takeUnless { it.isJsonNull }?.asBoolean == true,
         )
 
-        private fun JsonObject.frames(): List<Frame> = arrayOrNull("frames")?.map { element ->
-            val frame = element.asJsonObject
-            Frame(
-                file = frame.string("file"),
-                line = frame.get("line").asInt,
-                function = frame.stringOrNull("function"),
-                library = frame.get("library")?.takeUnless { it.isJsonNull }?.asBoolean == true,
-                test = frame.get("test")?.takeUnless { it.isJsonNull }?.asBoolean == true,
-                args = frame.objectOrNull("args").strings(),
-                locals = frame.objectOrNull("locals").strings(),
-            )
-        }.orEmpty()
+        private fun JsonObject.frames(): List<Frame> = arrayOrNull("frames")?.map { it.asJsonObject.frame() }.orEmpty()
+
+        private fun JsonObject.frame() = Frame(
+            file = string("file"),
+            line = get("line").asInt,
+            function = stringOrNull("function"),
+            library = get("library")?.takeUnless { it.isJsonNull }?.asBoolean == true,
+            test = get("test")?.takeUnless { it.isJsonNull }?.asBoolean == true,
+            args = objectOrNull("args").strings(),
+            locals = objectOrNull("locals").strings(),
+            generated = Generated.of(stringOrNull("generated")),
+            byBlockOf = stringOrNull("byBlockOf"),
+            byName = stringOrNull("byName"),
+            byFunction = stringOrNull("byFunction"),
+        )
 
         private fun JsonObject?.strings(): Map<String, String> =
             this?.entrySet()?.associate { (name, value) -> name to value.asString }.orEmpty()

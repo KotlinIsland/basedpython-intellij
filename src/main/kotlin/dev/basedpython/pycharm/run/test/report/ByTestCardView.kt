@@ -100,6 +100,8 @@ internal class ByTestCardView(
         model.said?.let { said -> row { cell(textArea(said, monospaced = false)).align(AlignX.FILL) } }
         // where pytest says the skip came from, a link as a frame is
         model.skippedAt?.let { at -> group(BasedPythonBundle.message("card.skippedAt")) { frame(at) } }
+        // and the frame it was raised from, where pytest put the skip elsewhere, a library's folded as among a failure's frames
+        model.skipRaisedAt?.let { at -> group(BasedPythonBundle.message("card.raisedAt")) { frames(listOf(at)) } }
         model.raised?.let { raised ->
             group(BasedPythonBundle.message("card.whatFailed")) {
                 row {
@@ -134,8 +136,11 @@ internal class ByTestCardView(
                         }
                     }
                     // what other values reach the same ==, where it can be told: they would fail the one accepted
-                    val said = model.acceptHelper?.takeIf { model.acceptable }?.let { BasedPythonBundle.message("card.acceptActual.helper", it) }
-                        ?: model.acceptRefusal?.text
+                    val said = model.acceptHelper?.takeIf { model.acceptable }?.let { helper ->
+                        // the decorated def pytest does not run as the test, where it runs a decorator's function in its place
+                        model.acceptWrapper?.let { BasedPythonBundle.message("card.acceptActual.wrapped", helper, it) }
+                            ?: BasedPythonBundle.message("card.acceptActual.helper", helper)
+                    } ?: model.acceptRefusal?.text
                     said?.let { row { comment(StringUtil.escapeXmlEntities(it)) } }
                 }
             }
@@ -285,7 +290,7 @@ internal class ByTestCardView(
                 }
             }
         }
-        model.session?.let { session -> group(BasedPythonBundle.message("card.session")) { session(session, model.files) } }
+        model.session?.let { session -> group(BasedPythonBundle.message("card.session")) { session(session, model.workers, model.files) } }
         if (model.header.isNotEmpty()) {
             // pytest's line naming the platform, python, pytest and pluggy, without the interpreter's path after them
             val first = model.header.firstOrNull { !it.startsWith("=") }?.substringBefore(" -- /")?.trim() ?: model.header.first()
@@ -298,10 +303,10 @@ internal class ByTestCardView(
     /**
      * What `by` told of the session, as data: the python, its executable a tooltip, pytest, the rootdir and
      * the configuration file, each a link where the project holds it, [files], the plugins but `by`'s own,
-     * folded where there are more than [ByTestSummaryModel.PLUGINS_SHOWN], whether pytest-xdist runs the
-     * tests in workers, and the arguments.
+     * folded where there are more than [ByTestSummaryModel.PLUGINS_SHOWN], the workers pytest-xdist runs the
+     * tests in, as `by`'s `byWorkers` counts them, [workers], and the arguments.
      */
-    private fun Panel.session(session: ByTestSession, files: Map<String, VirtualFile>) {
+    private fun Panel.session(session: ByTestSession, workers: ByTestWorkers?, files: Map<String, VirtualFile>) {
         row(BasedPythonBundle.message("card.session.python")) {
             label(ByTestSummaryModel.python(session)).applyToComponent {
                 setToolTipText(HtmlChunk.text(session.python.executable))
@@ -328,7 +333,7 @@ internal class ByTestCardView(
         } else if (plugins.isNotEmpty()) {
             row(BasedPythonBundle.message("card.session.plugins")) { label(plugins.joinToString(", ", transform = ByTestSummaryModel::plugin)) }
         }
-        if (session.xdist) row(BasedPythonBundle.message("card.session.xdist")) { label(BasedPythonBundle.message("card.session.xdist.workers")) }
+        ByTestSummaryModel.workers(session, workers)?.let { said -> row(BasedPythonBundle.message("card.session.xdist")) { label(said) } }
         if (session.args.isNotEmpty()) {
             row(BasedPythonBundle.message("card.session.args")) { label(ByTestSummaryModel.args(session)).applyToComponent { font = monospace() } }
         }
@@ -415,6 +420,8 @@ internal class ByTestCardView(
             if (frame.file != null) link(name) { open(frame.file, frame.line) } else label(name)
             label("${frame.path}:${frame.line}").applyToComponent { foreground = UIUtil.getContextHelpForeground() }
             if (frame.test) cell(chip(BasedPythonBundle.message("card.frame.test")))
+            // a function of the transpiler's own, which the .by writes no text of, under python's name
+            if (frame.helper) cell(chip(BasedPythonBundle.message("card.frame.helper")))
             when {
                 frame.raised && !frame.library -> cell(chip(BasedPythonBundle.message("card.frame.raised")))
                 frame.deepest -> cell(chip(BasedPythonBundle.message("card.frame.intoLibrary")))

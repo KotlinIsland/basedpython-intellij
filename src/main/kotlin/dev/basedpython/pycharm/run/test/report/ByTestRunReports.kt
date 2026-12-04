@@ -88,6 +88,10 @@ internal class ByTestRunReports(private val place: ((String) -> VirtualFile?)? =
     @Volatile
     var session: ByTestSession? = null
 
+    /** The workers pytest-xdist started, as `by`'s `byWorkers` told of them, which the root's summary shows; null until it does, and where it never does. */
+    @Volatile
+    var workers: ByTestWorkers? = null
+
     private val headerText = StringBuffer()
 
     /**
@@ -121,6 +125,7 @@ internal class ByTestRunReports(private val place: ((String) -> VirtualFile?)? =
         byNodeId.clear()
         byProxy.clear()
         session = null
+        workers = null
         headerText.setLength(0)
     }
 }

@@ -59,12 +59,51 @@ class ByTestReportTest {
         assertNull(inTest["test_other_file"])
     }
 
+    /**
+     * A frame of a function the transpiler wrote or renamed in a `.by` module keeps python's name, and says what
+     * it stands for: a block, of the call or construct it belongs to and in the function around it, a renamed
+     * function with the name the `.by` gave it, and a helper of the transpiler's own; a frame whose name the
+     * `.by` wrote, and any of a `.py`, says nothing.
+     */
+    @Test
+    fun `a by module's frames say what the transpiler wrote them for`() {
+        val accept = ByReplies.pytestAccept().output("/p").lineSequence()
+            .mapNotNull { ServiceMessage.parse(it) }
+            .filter { it.messageName == ByTestReport.MESSAGE }
+            .associate { it.attributes.getValue("nodeId").substringAfter("::") to checkNotNull(ByTestReport.parse(it.attributes.getValue("data"))) }
+        fun told(test: String) = accept.getValue(test).frames.map { listOf(it.function, it.generated?.wire, it.byBlockOf, it.byName, it.byFunction) }
+        assertEquals(
+            listOf(listOf("test_by_trailing_lambda", null, null, null, null), listOf("run", null, null, null, null), listOf("_trailing_lambda_0", "block", "run", null, "test_by_trailing_lambda")),
+            told("test_by_trailing_lambda"),
+        )
+        assertEquals(listOf("__init__", "renamed", null, "init", null), told("test_by_init").last())
+        assertEquals(listOf("__check", "renamed", null, "check", null), told("test_by_private").last())
+        assertEquals(listOf("_by_ext__int__must_be_seven", "renamed", null, "must_be_seven", null), told("test_by_extension").last())
+        assertEquals(listOf("_trailing_lambda_2", "block", "run_once", null, "by_check_once"), told("test_by_once_in_helper").last())
+        assertEquals(listOf("level", "block", "level", null, null), told("test_by_property_get").last())
+        assertEquals(
+            listOf(listOf("inner", "helper", null, null, "checked"), listOf("checked", "renamed", null, "checked", null)),
+            told("test_by_decorator_parens").drop(1),
+        )
+        // a skip in a block: skippedAt's function is python's, and skipRaisedAt says what it stands for
+        val skipped = accept.getValue("test_by_skip_in_block")
+        assertEquals(ByTestReport.Place("tests/test_by.by", 134, "_trailing_lambda_3"), skipped.skippedAt)
+        assertEquals(
+            ByTestReport.Frame(
+                "tests/test_by.by", 134, "_trailing_lambda_3", library = false, test = false, args = emptyMap(), locals = emptyMap(),
+                generated = ByTestReport.Generated.BLOCK, byBlockOf = "run", byFunction = "test_by_skip_in_block",
+            ),
+            skipped.skipRaisedAt,
+        )
+        assertTrue(accept.values.flatMap { it.frames }.filter { !it.file.endsWith(".by") }.all { it.generated == null && it.byFunction == null })
+    }
+
     @Test
     fun `every finished test and subtest is reported`() {
-        // 40 tests, the 3 subtests of one, the subtest of another and the 4 of a third
-        assertEquals(48, reports.size)
+        // 44 tests, the 3 subtests of one, the subtest of another and the 4 of a third
+        assertEquals(52, reports.size)
         assertEquals(
-            mapOf(Outcome.FAILED to 24, Outcome.PASSED to 12, Outcome.ERROR to 3, Outcome.XPASSED to 2, Outcome.XFAILED to 3, Outcome.SKIPPED to 4),
+            mapOf(Outcome.FAILED to 24, Outcome.PASSED to 12, Outcome.ERROR to 3, Outcome.XPASSED to 2, Outcome.XFAILED to 3, Outcome.SKIPPED to 8),
             reports.values.groupingBy { it.outcome }.eachCount(),
         )
     }
@@ -76,12 +115,16 @@ class ByTestReportTest {
      */
     @Test
     fun `a skip, an xfail and an xpass have their reason, and a skip where it came from`() {
-        fun place(line: Int) = ByTestReport.Place("tests/test_report.py", line)
+        fun place(line: Int, function: String) = ByTestReport.Place("tests/test_report.py", line, function)
         val expected = mapOf(
-            "test_skip" to ("not here" to place(97)),
-            "test_skip_call" to ("not today" to place(235)),
-            "test_skipif" to ("python 3 has it" to place(238)),
-            "test_skip_fixture" to ("no database here" to place(248)),
+            "test_skip" to ("not here" to place(97, "test_skip")),
+            "test_skip_call" to ("not today" to place(235, "test_skip_call")),
+            "test_skipif" to ("python 3 has it" to place(238, "test_skipif")),
+            "test_skip_fixture" to ("no database here" to place(248, "test_skip_fixture")),
+            "test_skip_teardown" to ("cleaned up elsewhere" to place(276, "skip_after")),
+            "test_skip_helper" to ("not ready yet" to place(284, "skip_unless_ready")),
+            "test_importorskip" to ("could not import 'a_module_that_does_not_exist': No module named 'a_module_that_does_not_exist'" to place(292, "test_importorskip")),
+            "TestSkipClass::test_in_class" to ("class not set up" to place(300, "test_in_class")),
             "test_xfail" to ("known bug" to null),
             "test_xfail_not_run" to ("hangs" to null),
             "test_xfail_call" to ("not ready" to null),
@@ -93,6 +136,36 @@ class ByTestReportTest {
         assertEquals("_pytest.outcomes.XFailed" to "[NOTRUN] hangs", reports.getValue("test_xfail_not_run").exception?.let { it.type to it.message })
         // nor have a pass or a failure any
         for (test in listOf("test_output", "test_dict")) assertEquals(null to null, reports.getValue(test).let { it.reason to it.skippedAt }, test)
+    }
+
+    /**
+     * The frame a skip was raised from, as a frame of `frames` is told, where pytest says: where it came from,
+     * of a skip in the test, a helper, `pytest.importorskip()` and a fixture's teardown, and elsewhere where
+     * pytest puts the skip at the test's `def`, of a fixture's setup and a class's `setup_class`; none where
+     * pytest raised it itself, of a mark.
+     */
+    @Test
+    fun `a skip has the frame it was raised from`() {
+        fun frame(line: Int, function: String, test: Boolean = false) =
+            ByTestReport.Frame("tests/test_report.py", line, function, library = false, test = test, args = emptyMap(), locals = emptyMap())
+        assertEquals(
+            mapOf(
+                "test_skip" to null,
+                "test_skipif" to null,
+                "test_skip_call" to frame(235, "test_skip_call", test = true),
+                "test_skip_fixture" to frame(245, "no_db"),
+                "test_skip_teardown" to frame(276, "skip_after"),
+                "test_skip_helper" to frame(284, "skip_unless_ready"),
+                "test_importorskip" to frame(292, "test_importorskip", test = true),
+                "TestSkipClass::test_in_class" to frame(298, "setup_class"),
+            ),
+            listOf(
+                "test_skip", "test_skipif", "test_skip_call", "test_skip_fixture", "test_skip_teardown", "test_skip_helper", "test_importorskip",
+                "TestSkipClass::test_in_class",
+            ).associateWith { reports.getValue(it).skipRaisedAt },
+        )
+        // nor has anything but a skip one
+        for (test in listOf("test_output", "test_dict", "test_xfail")) assertNull(reports.getValue(test).skipRaisedAt, test)
     }
 
     /** What each subtest was given, as its heading writes it, as `by` read it: its keywords left out where they read more than one way. */
@@ -133,6 +206,24 @@ class ByTestReportTest {
         assertFalse(plain.xdist)
         assertEquals("/p/pyproject.toml" to "/p", plain.configfile to plain.rootdir)
         assertNull(ByTestSession.parse("""{"python": {}}"""))
+    }
+
+    /**
+     * The workers pytest-xdist started, as `by` sent them once it started them: as many as `-n` asked for, and
+     * where `--maxprocesses` cut `-n auto`, the 16 pytest-xdist made of it beside the 2 it started; none of a
+     * run without workers.
+     */
+    @Test
+    fun `the workers are read as by sent them`() {
+        fun workers(output: String) = output.lineSequence().mapNotNull { ServiceMessage.parse(it) }
+            .filter { it.messageName == ByTestWorkers.MESSAGE }.map { checkNotNull(ByTestWorkers.parse(it.attributes.getValue("data"))) }.toList()
+        val recording = ByReplies.pytestReport()
+        assertEquals(listOf(ByTestWorkers(2, 2)), workers(recording.output("xdist", "/p")))
+        assertEquals(listOf(ByTestWorkers(2, 16)), workers(recording.output("xdistAuto", "/p")))
+        assertEquals(emptyList<ByTestWorkers>(), workers(recording.output("/p")))
+        // a run of --tx alone, which asks for none with -n
+        assertEquals(ByTestWorkers(2, null), ByTestWorkers.parse("""{"workers": 2}"""))
+        assertNull(ByTestWorkers.parse("""{"asked": 2}"""))
     }
 
     @Test
@@ -202,6 +293,8 @@ class ByTestReportTest {
         assertEquals(Outcome.ERROR to "setup", reports.getValue("test_setup_error").let { it.outcome to it.phase })
         assertEquals(Outcome.ERROR to "teardown", reports.getValue("test_teardown_error").let { it.outcome to it.phase })
         assertEquals(Outcome.SKIPPED to "setup", reports.getValue("test_skip").let { it.outcome to it.phase })
+        // a skip in a fixture's teardown, after the test passed
+        assertEquals(Outcome.SKIPPED to "teardown", reports.getValue("test_skip_teardown").let { it.outcome to it.phase })
     }
 
     @Test

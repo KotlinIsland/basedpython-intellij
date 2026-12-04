@@ -41,7 +41,10 @@ internal class ByTestCardModel(
     val acceptable: Boolean = false,
     /** Whether it has been. */
     val accepted: Boolean = false,
-    /** Where it can be, the function the assertion is in where it is a helper of the test's, which other tests may call. */
+    /**
+     * Where it can be, the function the assertion is in where it is a helper of the test's, which other tests
+     * may call, as a sentence names it ([called]): `check()`.
+     */
     val acceptHelper: String? = null,
     /** Why it is not offered, where it would be but for the other values that reach its `==`. */
     val acceptRefusal: ByAcceptActual.Refusal? = null,
@@ -51,8 +54,19 @@ internal class ByTestCardModel(
     val group: Members? = null,
     /** What its teardown raised after its call or setup had failed. */
     val teardown: Teardown? = null,
-    /** Of a skipped test, where pytest says the skip came from, as a frame. */
+    /**
+     * Of a skipped test, where pytest says the skip came from, as a frame: the frame the skip was raised
+     * from, where that is the same place.
+     */
     val skippedAt: Frame? = null,
+    /** Of a skipped test, the frame its skip was raised from, where pytest says it came from another place, its `def`. */
+    val skipRaisedAt: Frame? = null,
+    /**
+     * Of a helper's assertion ([acceptHelper]), the function pytest runs as the test, the frame `frames`
+     * marks `test`, where the assertion is in the `def` the test is named by and that function is not it,
+     * as of a decorator that sets no `__wrapped__`, as a sentence names it ([called]): `run()`; see [wrapper].
+     */
+    val acceptWrapper: String? = null,
 ) {
 
     /** The lines of a file from its 0-based line [first], as its text was when the card was read. */
@@ -78,9 +92,10 @@ internal class ByTestCardModel(
     }
 
     /**
-     * A frame as the card draws it: [file] where the project holds it, its [source] line, whether it is
-     * a [library]'s, the [test]'s, or the deepest of the project's own, [deepest], and whether it is
-     * where the exception was [raised], the last of its frames.
+     * A frame as the card draws it: its [function] as the `.by` names it ([named]), [file] where the project
+     * holds it, its [source] line, whether it is a [library]'s, the [test]'s, or the deepest of the project's
+     * own, [deepest], whether it is where the exception was [raised], the last of its frames, and whether it is
+     * a [helper] of the transpiler's own, which the `.by` writes no text of.
      */
     data class Frame(
         val function: String?,
@@ -94,6 +109,7 @@ internal class ByTestCardModel(
         val raised: Boolean,
         val args: Map<String, String>,
         val locals: Map<String, String>,
+        val helper: Boolean = false,
     )
 
     /** An exception chained to the one before it on the card: its [relation] to it, its frames, and of a group its members. */
@@ -168,6 +184,10 @@ internal class ByTestCardModel(
             append('\n').append(BasedPythonBundle.message("card.skippedAt")).append('\n')
             frames(listOf(at), "")
         }
+        skipRaisedAt?.let { at ->
+            append('\n').append(BasedPythonBundle.message("card.raisedAt")).append('\n')
+            frames(listOf(at), "")
+        }
         raised?.let { raised ->
             append('\n').append(title(raised.type, raised.message)).append('\n')
             explanation.forEach { append("    ").append(it).append('\n') }
@@ -213,6 +233,7 @@ internal class ByTestCardModel(
     private fun StringBuilder.frames(frames: List<Frame>, indent: String) = frames.forEach { frame ->
         append(indent).append("  ").append(frame.path).append(':').append(frame.line)
         frame.function?.let { append(" in ").append(it) }
+        if (frame.helper) append(" (").append(BasedPythonBundle.message("card.frame.helper")).append(')')
         append('\n')
         frame.source?.let { append(indent).append("    ").append(it.trim()).append('\n') }
         frame.args.forEach { (name, value) -> append(indent).append("      ").append(name).append(" = ").append(value).append('\n') }
@@ -344,7 +365,9 @@ internal class ByTestCardModel(
                 files = named.distinct().mapNotNull { path -> place(path)?.let { path to it } }.toMap(),
                 acceptable = target != null,
                 accepted = capture.accepted,
-                acceptHelper = target?.helper,
+                // named as the .by names them, where by told what the transpiler wrote them for
+                acceptHelper = target?.helper?.let { report.frames.lastOrNull()?.let(::called) },
+                acceptWrapper = target?.helper?.let { helper -> wrapper(report, proxy.name, helper)?.let(::called) },
                 acceptRefusal = if (target == null) accept?.refusal(capture) else null,
                 diff = proxy.diffViewerProviders.firstOrNull(),
                 group = group,
@@ -358,10 +381,35 @@ internal class ByTestCardModel(
                     )
                 },
                 skippedAt = report.skippedAt?.let { at ->
-                    frames(listOf(ByTestReport.Frame(at.file, at.line, null, library = false, test = false, args = emptyMap(), locals = emptyMap())), place, line)
-                        .single().copy(deepest = false, raised = false)
+                    // where the skip was raised from is where pytest says it came from: one frame, as by told of it
+                    val frame = report.skipRaisedAt?.takeIf { it.file == at.file && it.line == at.line }
+                        ?: ByTestReport.Frame(at.file, at.line, at.function, library = false, test = false, args = emptyMap(), locals = emptyMap())
+                    single(frame, place, line)
                 },
+                skipRaisedAt = report.skipRaisedAt
+                    ?.takeIf { raised -> report.skippedAt.let { at -> at == null || at.file != raised.file || at.line != raised.line } }
+                    ?.let { single(it, place, line) },
             )
+        }
+
+        /** [frame] alone, as the card draws a place of a skip: neither the deepest of a failure nor where it raised. */
+        @RequiresReadLock
+        private fun single(frame: ByTestReport.Frame, place: (String) -> VirtualFile?, line: (String, Int) -> Int): Frame =
+            frames(listOf(frame), place, line).single().copy(deepest = false, raised = false)
+
+        /**
+         * Of an assertion `by` says is in [helper], not in the test's own function (`rightRange.inTest`), the
+         * function pytest runs as the test, where [helper] is the `def` the test is named by, [name] (`test_x`
+         * of `test_x[1]`), and the function pytest runs is another, the frame `frames` marks `test`: as of a
+         * decorator that sets no `__wrapped__`, whose `run` pytest runs in place of the decorated `def`. Null
+         * where pytest runs the `def` the test is named by, which called [helper] as a helper of its file, and
+         * where the assertion is in another function than that `def`. Names alone, of this test, as `by` and
+         * pytest gave them: python's names of the frames' functions and the one pytest collected the test by.
+         */
+        fun wrapper(report: ByTestReport, name: String, helper: String): ByTestReport.Frame? {
+            val test = report.frames.firstOrNull { it.test } ?: return null
+            val collected = name.substringBefore('[')
+            return test.takeIf { helper == collected && test.function != null && test.function != collected }
         }
 
         /** [causes], the innermost first as `by` sends them, the nearest to the exception first, as the card shows them. */
@@ -444,7 +492,7 @@ internal class ByTestCardModel(
                 val file = place(frame.file)
                 val at = lineNow(frame.file, frame.line)
                 Frame(
-                    function = frame.function,
+                    function = named(frame),
                     path = frame.file,
                     line = at,
                     file = file,
@@ -455,7 +503,38 @@ internal class ByTestCardModel(
                     raised = index == frames.lastIndex,
                     args = frame.args,
                     locals = frame.locals,
+                    helper = frame.generated == ByTestReport.Generated.HELPER,
                 )
+            }
+        }
+
+        /**
+         * What the card calls [frame]'s function: as the `.by` names it where the transpiler wrote or renamed
+         * it and `by` told what it stands for, a renamed function by its `.by` name, `init` of `__init__`, and a
+         * block as the block of the call or construct it belongs to in the function around it, `run block in
+         * test_x()`; python's name where `by` told none, as of a transpiler's helper, which the card marks.
+         */
+        fun named(frame: ByTestReport.Frame): String? = when (frame.generated) {
+            ByTestReport.Generated.RENAMED -> frame.byName ?: frame.function
+            ByTestReport.Generated.BLOCK -> block(frame) ?: frame.function
+            ByTestReport.Generated.HELPER, null -> frame.function
+        }
+
+        /** [frame]'s function as a sentence of the card names it: `check()`, or a block as [named] says it. */
+        fun called(frame: ByTestReport.Frame): String? {
+            if (frame.generated == ByTestReport.Generated.BLOCK) block(frame)?.let { return it }
+            return named(frame)?.let { "$it()" }
+        }
+
+        /** A block, as of the call or construct it belongs to and the function around it, where `by` told either. */
+        private fun block(frame: ByTestReport.Frame): String? {
+            val of = frame.byBlockOf
+            val around = frame.byFunction
+            return when {
+                of != null && around != null -> BasedPythonBundle.message("card.frame.block", of, around)
+                of != null -> BasedPythonBundle.message("card.frame.blockOf", of)
+                around != null -> BasedPythonBundle.message("card.frame.blockIn", around)
+                else -> null
             }
         }
 
