@@ -1,72 +1,4 @@
-# Changelog
-
 ## [Unreleased]
-
-## [0.0.8.2] - 2026-12-04
-
-### Added
-
-- A right click on a scope end, the dimmed `╰ if x` line after a block, offers going to its header,
-  hiding scope ends, and their settings. *Settings | basedpython | Inlay Hints* has *Show scope ends*,
-  the same switch as *Other | basedpython | Scope ends* under *Settings | Editor | Inlay Hints*, until
-  now the only place to turn them off.
-- A test's gutter icon shows how it last ran, red or green, as in Java and Kotlin; a test class, and a
-  parametrized test, shows the worst of the tests under it. The result is found again after the lines
-  above the test have changed, and whether the run was in place, staged or on a run target.
-- Each case of a parametrized test has a run icon on its row, which runs that case alone, and is a node
-  under its test in the *basedpython Tests* window.
-- The line a test failed on is marked, as in Java and Kotlin: the assert in the test, or its call
-  that failed further down, with the failure's first line on it and all of it on hover, and fixes to
-  run or debug the test again. The deepest line of the project's own code it failed in, an assert in
-  a helper or a fixture that raised, is marked too while its file is open. The mark stays on its
-  statement as lines are typed above it, and goes once the test passes. It is the *Failed test line*
-  inspection, under basedpython.
-- Above each test that has run in the IDE, how long its last run took and how long ago, *12 ms, 2 min
-  ago*; a click selects it in that run's tab, or lists its recent runs when the tab is gone or hides
-  passed tests. A test whose last ten runs both passed and failed says *failed 3 of last 10 · run until
-  it fails*, and a click runs it again and again, up to 100 times, until a run fails, showing which run
-  it is on; a click on that, or the progress's cancel, stops it. A parametrized test sums its cases.
-  Both are under *Test run history* in the code vision settings.
-
-### Changed
-
-- Bundles `by` and `buff` from basedpython 0.0.4, where 0.0.7.2 bundled basedpython 0.0.3, and
-  still `bpd` from basedpython-debugger 0.0.1a5. basedpython 0.0.3 names neither the cases of a
-  parametrized test nor the tests a pytest-xdist worker runs, so those had no node in the tree, and
-  gives no summary of an error pytest raised collecting a file.
-- `buff` is part of `by` as far as the IDE shows: it runs whenever `by` does, from the `buff` beside
-  the `by` that runs (or `uv run buff` where `by` is run by uv), and it has no section of its own on
-  the basedpython settings pages and no row in the Language Services widget. Its features —
-  formatting, lint fixes and their documentation — are among `by`'s. A `buff` path, switch or
-  arguments set before are no longer read, and a `by` with no `buff` beside it says so.
-- A `.py` or `.pyi` file basedpython treats as its own keeps the Python icon, in the project view,
-  editor tabs, file lists, *Go to* and *Find Usages*. It had basedpython's logo, which made a
-  project's Python modules look like its `.by` ones, though nothing transpiles them.
-
-### Fixed
-
-- The *basedpython Tests* window marks a file *unsaved* as soon as it is edited, while `by` collects
-  with pytest; the mark never came, as `by` says nothing of an edit then.
-- A test module made outside the IDE, by a shell or a tool, is in the *basedpython Tests* window once
-  `by` collects it, rather than only after the next change to the tests.
-- A test's run icon follows a change to its collection made in another file, such as a `conftest`
-  that parametrizes it: it offered to run the cases the collection had before.
-- A file pytest could not collect goes, from its node in the *basedpython Tests* window, to the line
-  the error was raised at, rather than to the top of the file.
-- *Collect tests with: static* stops `by` running pytest's collection in the background, and the tree
-  follows typing again; `by` still imported the test modules each time one changed.
-- `by` starts once a project opened untrusted is trusted; it started only once a file was opened.
-- Until `by` has listed the tests, the *basedpython Tests* window says it is waiting for `by` to start
-  or to list them, or why it cannot: the project is not trusted, with *Trust Project…*, `by` is
-  switched off or has no binary, with *Open Settings*, or `by` stopped, with *Restart by*. It said
-  *No tests found.*, and in a project not trusted it said so for good.
-- The window follows `by`'s word that the tests changed at once; it waited 300 ms after a file's word
-  and 500 ms after the project's before asking again, as well as what `by` waited itself.
-- `by` is no longer asked for the project's modules twice a second while it is working out the tests
-  for the first time.
-- A row of the *basedpython Tests* window for an error pytest gave has all of pytest's report as its
-  tooltip, and *Copy Error Report*, or Copy, copies it; the row shows the one-line summary `by` gives
-  of it, such as the exception that stopped the module importing.
 
 ## [0.0.8.1]
 
@@ -269,7 +201,6 @@
   `{% extends %}` or `{% include %}` resolves to, each with its own setting under
   *Settings | basedpython | Inlay Hints*.
 - Django template editing: *Comment with Line Comment* writes `{# … #}` and *Block Comment*
-
   `{% comment %}` … `{% endcomment %}` rather than an HTML comment django renders into the page,
   and typing `{%`, `{{` or `{#` closes the tag around the caret.
 - Line breakpoints in django templates, on the lines a tag or a variable starts on, for bpd to stop
@@ -494,12 +425,10 @@
 - Indentation in `.by` files follows the code: Enter after `return` leaves the suite, inside
   brackets it aligns or hangs, and *Auto-Indent Lines* works. Lines pasted at the start of a line
   keep their shape as a block. Ctrl+/ comments a line at its indent with `# `.
-
 - Folding comes from `by`'s ranges with real placeholder text, and *Fold by default* applies:
   imports, docstrings and method bodies under the platform's options, long strings, long
   collections, comment runs and type annotations under a basedpython section of *Code Folding*.
   `# region` is left to custom folding, so *Custom Folding* navigates to it.
-
 - Breadcrumbs show the classes, functions and control clauses the caret is in, and sticky lines
   pin classes, functions and `with` statements, as for `.py`, instead of every document symbol.
   basedpython is listed on the *Breadcrumbs* and *Sticky Lines* pages.
@@ -531,7 +460,6 @@
   multiple instances*, `.env` files, *Redirect input from* and *Emulate terminal in output console*.
 - Spellchecking checks a `.by` identifier only where it is defined, not at every use. A string is
   injected only where `by` says a `# language=` comment marks it, and a regular expression's error
-
   is reported once.
 - A line breakpoint can be set only on a line holding code, as in `.py`; one on a blank line used
   to move to the next `def` and stop at import time.
@@ -1063,7 +991,6 @@
 
   ```by
   # language=html
-
   page = "<div>hi</div>"
 
   def render(source: Annotated[str, "language=html"]) -> None: ...
@@ -1074,7 +1001,6 @@
       render(source)
 
   render_twice("<i>italic</i>")             # html, one call further out
-
   ```
 
   Which string and which language is `by`'s answer to `by/injections`, because it is a question
@@ -1166,27 +1092,36 @@
   document changed after they were asked for — `buff` now stamps each edit with the document
   version it was computed against. The commit-time fixes run as a suspending commit check and save
   only the files they rewrote.
+
 - *Show Transpiled Python* keeps one diff current in place while it is open and stops watching the
   source when it is closed; it used to open a new diff window on every refresh, and keep opening
   them after the first was closed.
+
 - *Convert .by → .py* / *.py → .by* ask before replacing an existing file, write through the VFS,
   and are undone in one step.
+
 - Cancel stops the `by` / `buff` command an action is running. *Diff api.lock* reads the regenerated
   lockfile from `by generate-api-file --stdout`, so it no longer leaves a new `api.lock` behind or
   restores the old one behind open editors.
+
 - New projects get a `pyproject.toml` that uv and `buff` accept (`[dependency-groups]`,
   `[tool.ruff.lint]`, no build backend for an application) and a `src/main.by` `buff format`
   leaves alone.
+
 - *Explain Rule* works for every diagnostic that names its rule, `by`'s kebab-case codes included:
   it is a fix on the diagnostic, carrying the code the server sent.
+
 - A project stops costing a directory listing and a `pyproject.toml` read on every file created
   anywhere, and its `.py` files are retyped when editing `pyproject.toml`, adding or removing a
   marker, or importing settings changes whether it is basedpython.
+
 - The log tool window holds only the latest 2000 lines of server output until it is opened, and its
   console is disposed with the project. `pyproject.toml` completion offers each `buff` table only
   its own keys.
+
 - Projects that never chose follow the IDE-wide *Enable by / buff* defaults. The LSP trace level,
   minimum Python version and module facet settings, none of which reached anything, are gone.
+
 - Debugging a `.by` program on 2026.3 no longer ends in an `AbstractMethodError` the first time an
   adapter sends `invalidated`. 263 gave `DapEventConsumer` an `invalidated` method, and the consumer
   that publishes source maps wrapped the platform's with Kotlin's `by delegate`, which writes
@@ -1195,6 +1130,7 @@
   PY-263.4732.31 for it. The wrapper is now a proxy that forwards whatever the running IDE's
   interface declares and intercepts only `initialized`, so the next method the platform adds costs
   nothing.
+
 - A uv workspace no longer shows one `dependencies` heading per module with nothing to tell them
   apart, and *Add* / *Remove* no longer act on the wrong manifest. `uv tree` emits a root per list
   per workspace member, so a project with modules has a `dependencies` for each of them and can have
@@ -1209,6 +1145,7 @@
   the `dependency_groups` / `optional_dependencies` back-links on each member's entry, and is left
   unset for a project that is not a workspace, so a single-package project produces exactly the
   commands it always did.
+
 - Opening a `.by` file no longer arms a timer that restarts the daemon for nothing. The rendered-docs
   refresher looks again shortly after a file opens, because `by` cannot answer a document request
   until the client's `textDocument/didOpen` has landed and completion of that is not observable. Its
@@ -1225,6 +1162,7 @@
   run really executes: 4 failures in 6 runs before, 0 in 15 after. Its reuse assertion also compared
   *every* highlighter in the editor rather than the pass's own, which is not what it claims to check;
   it now compares the margin highlighters, by identity.
+
 - A workspace whose root is *virtual* — a `pyproject.toml` holding only `[tool.uv.workspace]`, with
   no `[project]` of its own — is managed like any other. Two things about it are unlike every other
   project and both were mishandled. Its `members` array has one entry that is *not* the root, so
@@ -1235,67 +1173,81 @@
   so requiring a name dropped those lists from the tree entirely: the project's `dev` group was not
   shown empty, it was not shown. The test is now that the one member *is* the root, and a name is
   required only of a row that is drawn with one. Both checked against uv 0.12.10.
+
 - The environment tree no longer discards the selection several hundred times during a sync. Every
   line uv prints notifies the view, and the view rebuilt itself for each one — `model.reload()` fires
   a structure change on the root, and `JTree` answers that by clearing the selection and every
   toggled path, so a row selected while 200 packages installed deselected itself as fast as uv could
   print. The rows do not change on a progress tick; only what the renderer draws on them does, so
   that path repaints and leaves the tree alone.
+
 - A refresh can no longer rebuild the tree underneath an open dialog. The view was notified with
   `ModalityState.any()` — the one modality that runs *during* a modal dialog — while both destructive
   gestures read the tree and then block: *Remove* computes what to remove and then asks for
   confirmation, and *Add* snapshots the lists and the module and then opens a dialog. A refresh
   landing in that window left *Yes* running a command derived from a selection the window no longer
   showed.
+
 - Expansion is restored by *which list* rather than by its name, so a member's `dependencies` and the
   root's are no longer one key — expanding one stopped re-expanding the other on every refresh.
+
 - *Add* and *Remove* now flush and refresh the manifest they actually edit. `uv add --package sub`
   rewrites `sub/pyproject.toml`, which the backend's own managed-files list cannot name; without it
   an unsaved editor buffer for that file survived the command and the user's next save deleted what
   uv had just written. The parameter for this existed and said so; the two callers that gained
   `--package` were not passing it.
+
 - *Add* offers a workspace's modules even before it has a lock file. With no tree to read them from
   it offered none and wrote to the root manifest with no `--package` — an error on a virtual-root
   workspace, and a dependency silently declared on the wrong project on any other.
+
 - The Add dialog stopped offering one module's dependency group in another module. Opening it on
   `docs` in the root and switching the module combo to a member that has no `docs` left `docs` in the
   drop-down *and selected*, one *OK* away from creating a second group of that name in a second file.
+
 - The environment tool window's ⋮ menu no longer keeps the panel alive after the panel is disposed.
   `setAdditionalGearActions` stores the group on the tool window, which outlives the content inside
   it, and the group holds actions that hold the panel, its project and its service. It is now cleared
   with the panel.
+
 - Two tooltips and one notification no longer render `''` where an apostrophe belongs — *Upgrade
   All*'s description, *Open pyproject.toml*'s, and the "by binary not found" notification's body.
   `BundleBase.format` runs `MessageFormat` only when arguments are passed *and* the value contains a
   `{`, so the doubling that correctly escapes an apostrophe in a pattern is two quote marks on
   screen in a value that has neither. Nothing throws and no placeholder is left showing, which is
   why it survived; the test now sweeps every value for the shape rather than checking the keys.
+
 - A module that depends on a sibling kept that sibling in the list that declares it. The edge from
   an extra's synthetic node back to its own package has to be dropped — `sub[cli]` depends on
   `click` and on `sub`, and following it nests the whole main tree under every extra — but it was
   being dropped by removing *every* edge that landed on a root, which in a workspace is also how a
   sibling dependency looks. Now it is that one edge, found through the member back-links.
+
 - The `Log:` box has corners again. All four were square, because an `EditorTextField` paints its
   background as a *rectangle* and the one inside the box covered the rounded fill corner for corner
   — measured in a running PyCharm, not argued about. The expression editor now sits inside a padding
   panel, IntelliJ IDEA's own `empty(8, 12, 8, 8)`, so the fill is never painted over; the corner is
   IDEA's 12px rather than 8; and the box keeps `empty(4, 0)` between itself and the lines above and
   below it, so its shadow is no longer flush against the next line of code.
+
 - The `Log:` caption turns yellow while the box has focus, `#ED820E` in a light theme and `#F2C55C`
   in a dark one — IntelliJ IDEA's own `LogpointLabel.focusedForeground`, read off
   `intellij.debugger.logpoints.frontend.jar`. It was grey in both states.
+
 - A file no longer shows two carets while its `Log:` box has the keyboard. `EditorImpl.focusGained`
   activates the editor's caret and `focusLost` only stops the *blink* — it never passivates — so the
   file went on painting a caret wherever it was left, beside the one in the box. The file does not
   even count as unfocused: the box is a component inlay, so it lives inside the editor's own
   component and `EditorImpl.isEditorOwningFocus` says yes for it. The box now hides the file's caret
   while it holds focus and puts back exactly what it took.
+
 - **Add Logging Breakpoint…** from the gutter menu produces a log point with a `Log:` box. The
   platform's own action adds an ordinary breakpoint and *then* turns logging on and suspending off,
   setting no property of this plugin's, so what came out logged instead of stopping and showed
   nothing at all. A `.by` breakpoint is now recognised as a log point either by this plugin's own
   flag or by behaving like one — not suspending, logging, not temporary, whole-line — which is
   IntelliJ IDEA's own `canBeLogpoint` rule restated in public API.
+
 - A log point added from the gutter can be taken back with <kbd>Ctrl+Z</kbd>, in every IDE. Nothing
   on that route runs inside a command — neither the platform's *Add Logging Breakpoint…* nor
   IntelliJ IDEA's click in the gutter gap — so there was no undo step to join and the log point
@@ -1303,6 +1255,7 @@
   into it. Log points restored from `workspace.xml` at startup are still not undo steps, told apart
   by whether the file's document is loaded at all — which also stops every `.by` file holding a
   breakpoint being read into memory while the project opens.
+
 - Typing `main` in a `.by` file reaches `by`'s own completion again. The bundled `main` live
   template was offered in every basedpython file, and a live template whose key is exactly what has
   been typed is *preselected* over everything else whatever its relevance — so `main` + Enter took
@@ -1312,6 +1265,7 @@
   `.py` only, through a `BASED_PYTHON_PY` context that sits under `BASED_PYTHON` — a `.py` this
   plugin owns is run by the interpreter exactly as written, so there the guard does have to be
   typed. The other eighteen templates name only `BASED_PYTHON` and are offered in both.
+
 - Diagnostics appear at all on 2026.3, where every one of them threw `NoSuchMethodError:
   'java.lang.String org.eclipse.lsp4j.Diagnostic.getMessage()'` out of
   `ByDiagnosticsSupport.getTooltip` and left the file unannotated. LSP 3.18 lets a diagnostic
@@ -1323,6 +1277,7 @@
   `Lsp4jUtilKt.getMessageIfStringOrEmpty`, and `by` sends plain strings, so nothing is lost to the
   markup side. Every other lsp4j and platform reference the plugin compiles, 75 and 1290 of them,
   resolves identically against both builds: this was the only one.
+
 - The `print` quick fix leaves a log point on 2026.3 instead of eating the line. Taking it there
   deleted the call and then threw `NoSuchMethodError:
   'XLineBreakpointAdditionalInfo$Builder.setLogExpressionIfEnabled(java.lang.String)'` out of
@@ -1335,6 +1290,7 @@
   running the compiled shim against PY-262.10717's and IU-263.4302's own jars, which take the
   `String` and the `XExpression` respectively. A test asks the class file the same question, so the
   next such change is a failing build rather than a quick fix that swallows a line of code.
+
 - The `Log:` box lines up with the code it logs. It was drawn against the gutter whatever the
   indentation of the statement below it, so a log point inside a function sat under the `def` of the
   line above and read as belonging to it. A block inlay is painted at the left edge of the text
@@ -1344,6 +1300,7 @@
   including its 200px floor for the case where the indentation leaves no room. The indentation is
   measured every time the box is laid out rather than remembered, so re-indenting the line takes the
   box with it.
+
 - The bundled live templates expand. All nineteen of them — `dcl`, `cdef`, `main` and the rest —
   loaded, appeared in *Settings | Editor | Live Templates*, and expanded nowhere. A template's
   `<context>` names the context by the id the `liveTemplateContext` extension point declares, which
@@ -1354,6 +1311,7 @@
   looked healthy from every direction except the editor, which is why it went unnoticed: the
   templates are listed, tickable, and editable in settings whichever id they carry. A test now
   expands every bundled template in a `.by` file, and asserts one does not expand in a `.txt`.
+
 - Inlay hints are no longer sometimes drawn twice (`def f() → 1 → 1:`). The inlay pass flattens the
   file and pushes every element through *one* collector with
   `JobLauncher.invokeConcurrentlyUnderProgress` — a chunk per pool thread — so the flag saying "the
@@ -1363,6 +1321,7 @@
   every hint in the file came out twice. The flag is now an `AtomicBoolean` claimed with
   compare-and-set. It looked like the platform misbehaving because it is intermittent and the next
   pass silently repairs it, which is also why it now leaves a record — see *Dump Inlay Hint Record*.
+
 - A diagnostic's tooltip reads as the message it is. `by` writes every type and symbol it names in
   markdown code spans, and the platform hands the message to the tooltip unchanged — where it is
   read as HTML. So ``Object of type `<class 'int'>` is not callable`` arrived as *Object of type
@@ -1378,11 +1337,13 @@
   prose that should have been code. The same rendering reaches the docstring in Type Info
   (`Ctrl+Shift+P`), the `by explain rule` balloons, and `buff`'s diagnostics, which quote names the
   same way.
+
 - Django templates get the `by` language server. `.html`/`.htm`/`.txt`/`.xml`/`.django`/`.dj`
   under a `templates/` directory are now handed to it, so tag and filter completion,
   `{{ book. }}` off a model's own fields, go-to-definition on `{% extends %}` / `{% url %}` /
   `{% block %}` and template diagnostics work in the editor. Only in a project with a
   basedpython marker — `.html` is far too common to claim outright.
+
 - A debug session that cannot start now reports itself as a notification with an
   **Install debugpy** action (`uv add --dev debugpy` in a uv project, otherwise
   `pip install` into the interpreter that reported the failure), instead of an
@@ -1508,6 +1469,7 @@
   notification used to watch for. The one visible difference is that the status light now turns
   green as a server becomes ready rather than as it begins starting, the two states having always
   been drawn the same.
+
 - Hot reload watches for edits with a collector of this plugin's own. The platform ships one
   implementation of the public `SourceFileChangesCollector` — `SourceFileChangesCollectorImpl`, in
   an `impl` package, `@ApiStatus.Internal`, with no public factory — and borrowing it meant
@@ -1561,6 +1523,7 @@
   running is often one no repository can hand a CI job. Measured both ways against PY-263.4388:
   the reverted one-liner is reported as *Invocation of unresolved method
   org.eclipse.lsp4j.Diagnostic.getMessage() : String*, the fix as compatible.
+
 - The minimum IDE is 2026.2 (`sinceBuild` 262), where it said 261. Log points are built on
   the platform's inter-line breakpoint API — `XLineBreakpointVerticalPlacement`,
   `XLineBreakpointAdditionalInfo`, `InterLineShiftAnimator`, `InterLineBreakpointConfiguration`
@@ -1573,6 +1536,7 @@
   the Python version picker asks for and the bundle never had
   (`env.python.recreate.onProject`, `.onVersion`) — the only two binary incompatibilities the
   verifier found against 2026.2 itself.
+
 - Inlay hints are drawn in the editor's own font, at the editor's own size, on the
   code's own baseline — faded onto a faint tint rather than boxed, the way VS Code draws
   them. The platform renders every LSP hint as UI-font small text inside a rounded grey
@@ -1594,6 +1558,7 @@
   rendering cannot do — its font is one global checkbox for every language. The hint
   settings stay where they were, in *Settings | basedpython | Inlay hints*, since
   grown into one mode per kind — see the push-to-hint entry above.
+
 - A hint takes exactly the room the same text takes as code, so a line that leaves an
   annotation to the hints lands character for character on one that writes it out — `a =
   A(1)` and `a: A[int] = A(1)` both render as `a: A[int] = A[int](t=1)`, ending in the
@@ -1604,6 +1569,7 @@
   is no single integer that is 'the width as source' — rounding up looks right at
   whichever column it was measured at and pads every hint in the same direction
   everywhere else, which is how three hints on one line drifted against two on the next.
+
 - Reformat and Optimize Imports on save and on commit actually apply their edits, and there is
   one row for it rather than three. A workspace edit carries its edits in `documentChanges` or in
   `changes`, and the server picks by what the client claimed to understand — the platform sets
@@ -1618,9 +1584,11 @@
   too. Those two settings also had checkboxes on the plugin's own settings page, so whichever
   page was applied last quietly turned the other's tick back off; Actions on Save is now the only
   place they live.
+
 - A `by run` configuration created from a `.by` file is named after the module (`pkg.main`)
   rather than after the command (`by run pkg.main`), and basedpython run configurations use
   the basedpython icon.
+
 - Docstrings render in the editor. With *Render documentation comments* on, a `.by` docstring is
   drawn as formatted prose in place of its source, with the gutter control to fold it back — what
   Java and Kotlin have had for their doc comments, and what PyCharm has never done for a Python
@@ -1665,6 +1633,7 @@
   because a raw docstring is not markdown, and reading one as markdown does not degrade so much as
   invent: `>>> int('0b100', base=0)` is three levels of blockquote to a markdown parser, and comes
   out as nested vertical rules with the `>>>` eaten.
+
 - Docstrings render in `by`'s own stubs too, which needed the IDE's LSP client to be worked around
   rather than configured. `by` answers no document request for a file it has not been sent
   `textDocument/didOpen` for, and the platform's client declines to send one for anything outside a
@@ -1676,6 +1645,7 @@
   does `by`, so the `didOpen` is now sent from here for exactly those files, once per file per
   server. Measured in a running IDE: a stub that produced no rendered docstrings at all produces
   thirty.
+
 - The stubs `by` navigates into are library files, and the IDE is now told so. `by` carries typeshed
   inside its own binary and extracts it into its cache — `~/.cache/ty/vendored/typeshed` on macOS
   and Linux, `%LOCALAPPDATA%\ty\cache` on Windows. That is outside every content root, so the files
@@ -1685,6 +1655,7 @@
   Registering the root as a library fixes that where it was actually wrong, and the rest follows —
   the stubs appear under External Libraries, join the "Project and Libraries" scope, and turn up in
   Navigate | File. Editing one is meaningless anyway; the extractor rewrites it from the binary.
+
 - Pressing OK in *Settings | basedpython* no longer throws when the `.py` handling has changed, and
   no longer discards the settings below it. Telling the platform that file types changed fires a
   roots change, and `ProjectRootManagerImpl.fireBeforeRootsChanged` asserts write access — but a
@@ -1694,17 +1665,3 @@
   toggles, the inlay redraw, the language-server reload — was silently skipped, and the one change
   that triggered it was not applied either. It now goes through a write action, the way the roots
   rescan beside it already did.
-
-[Unreleased]: https://github.com/KotlinIsland/basedpython-intellij/compare/0.0.8.2...HEAD
-[0.0.8]: https://github.com/KotlinIsland/basedpython-intellij/compare/0.0.7.2...0.0.8
-[0.0.7]: https://github.com/KotlinIsland/basedpython-intellij/compare/0.0.6.1...0.0.7
-[0.0.6]: https://github.com/KotlinIsland/basedpython-intellij/compare/0.0.5...0.0.6
-[0.0.5]: https://github.com/KotlinIsland/basedpython-intellij/compare/0.0.4...0.0.5
-[0.0.4]: https://github.com/KotlinIsland/basedpython-intellij/compare/0.0.3...0.0.4
-[0.0.3]: https://github.com/KotlinIsland/basedpython-intellij/compare/0.0.2...0.0.3
-[0.0.2]: https://github.com/KotlinIsland/basedpython-intellij/commits/0.0.2
-[0.0.8.2]: https://github.com/KotlinIsland/basedpython-intellij/compare/0.0.8.1...0.0.8.2
-[0.0.8.1]: https://github.com/KotlinIsland/basedpython-intellij/compare/0.0.8...0.0.8.1
-[0.0.7.2]: https://github.com/KotlinIsland/basedpython-intellij/compare/0.0.7.1...0.0.7.2
-[0.0.7.1]: https://github.com/KotlinIsland/basedpython-intellij/compare/0.0.7...0.0.7.1
-[0.0.6.1]: https://github.com/KotlinIsland/basedpython-intellij/compare/0.0.6...0.0.6.1
