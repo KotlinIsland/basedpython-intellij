@@ -1,5 +1,34 @@
 ## [Unreleased]
 
+## [0.0.9]
+
+### Added
+
+- A `by` run's results show the selected test as a card right of the tree, in place of pytest's
+  text: its outcome, name, parameters as chips and duration; *What failed*, the exception, the
+  failing line as code in the file's own colours, and pytest's explanation, with the platform's diff
+  of the two sides of a failed `==`; *Where*, each frame a link with its source line, its arguments
+  and locals, library frames folded, each chained exception as *Caused by* or *While handling*, an
+  exception group's members and a teardown that failed too; and what the test captured, its output,
+  its log records by level and its warnings, each linked to where it was raised. A skip, an xfail and
+  an xpass say their reason, and a skip where it was skipped and where it was raised, such as in a
+  fixture. Where pytest cut its explanation short the card says so, the whole diff being below it.
+  A function of a `.by` is named as the `.by` names it. *Show pytest Output* brings back the console;
+  Run, Debug, *Jump to Source* and *Copy as Text* are above the card.
+- The run's root and each suite show a summary: how many tests had each outcome, the slowest tests,
+  failures grouped by exception and warnings by category, and the session: Python and pytest's
+  versions, the rootdir and config file as links, the plugins, how many pytest-xdist workers ran the
+  tests (*2 of 16 asked for*), and the arguments.
+- *Accept Actual* on the card of a failed `==`, and in its diff, whose expected side becomes
+  editable, writes the actual value over the right side, in a `.py` or a `.by`, as one undoable
+  command, for any value Python can write as a literal. A string keeps its quotes and prefix. It is
+  not offered for a parametrized test, a subtest, an assertion in a loop or one another test of the
+  run failed at too, and the card says why; for an assertion in a helper the test calls it says other
+  tests may run it with other values.
+- pytest's subtests and unittest's `subTest` are nodes under their test, each with its own card, its
+  message and keywords as chips. A test that failed through its subtests is marked at its first failed
+  subtest's line, and *Rerun Failed Tests* runs it again.
+
 ### Changed
 
 - *New Project → basedpython*, in IntelliJ IDEA's wizard and PyCharm's dialog, has `by init` write
@@ -10,6 +39,19 @@
   it. Where `by init` refuses, as in a directory that already has a `pyproject.toml`, it says why,
   and in PyCharm an interpreter older than the Python `by init` wrote the project for is warned of,
   where uv refused to install the project into it and nothing said so.
+- Bundles `by` and `buff` from basedpython 0.0.5, where 0.0.8.2 bundled basedpython 0.0.4, and
+  still `bpd` from basedpython-debugger 0.0.1a7. basedpython 0.0.4 sends none of the reports the
+  card, the summary and *Accept Actual* are drawn from, nor a subtest as a test, so a run with it
+  shows pytest's text in the console. A `by` in the project's `.venv` is used before the bundled one,
+  so one older than 0.0.5 there needs upgrading for these.
+
+### Fixed
+
+- A `.py` or `.pyi` file basedpython treats as its own is read in the encoding its coding cookie
+  declares, as Python reads it; a file declaring latin-1 was read as UTF-8, its `é` a replacement
+  character.
+- A test whose call failed and whose teardown then raised is marked at the call's line, where it was
+  marked at the teardown's.
 
 ## [0.0.8.2]
 
