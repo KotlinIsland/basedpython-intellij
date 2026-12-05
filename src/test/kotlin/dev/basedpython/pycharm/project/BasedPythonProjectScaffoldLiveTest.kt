@@ -70,8 +70,14 @@ def questions_about(word: str) -> int:
   @TempDir
   lateinit var dir: Path
 
+  /**
+   * The executable [variable] names. Blank is unset: the toolchain script passes uv as
+   * `$(command -v uv || true)`, empty on a runner with none, and `Path.of("")` is the working
+   * directory, which [Files.isExecutable] accepts.
+   */
   private fun binary(variable: String, required: Boolean): Path? {
-    val path = System.getenv(variable)?.let { Path.of(it) }?.takeIf { Files.isExecutable(it) }
+    val path = System.getenv(variable)?.takeIf { it.isNotBlank() }?.let { Path.of(it) }
+      ?.takeIf { Files.isRegularFile(it) && Files.isExecutable(it) }
     if (path == null && required && System.getenv(REQUIRED) == "true") error("$variable names no executable, and $REQUIRED is set")
     assumeTrue(path != null, "$variable is not set")
     return path
