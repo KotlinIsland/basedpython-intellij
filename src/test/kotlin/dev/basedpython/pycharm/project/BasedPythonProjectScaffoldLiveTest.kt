@@ -1,9 +1,16 @@
 package dev.basedpython.pycharm.project
 
+import com.intellij.testFramework.junit5.fixture.TestFixtures
+import dev.basedpython.pycharm.env.ByEnvironmentKind
+import dev.basedpython.pycharm.env.ByLaunch
+import dev.basedpython.pycharm.testFramework.codeInsightFixture
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertInstanceOf
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Assumptions.assumeTrue
-import org.junit.jupiter.api.Disabled
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.condition.DisabledOnOs
+import org.junit.jupiter.api.condition.OS
 import org.junit.jupiter.api.io.TempDir
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.EnumSource
@@ -12,22 +19,33 @@ import java.nio.file.Path
 import java.util.concurrent.TimeUnit
 
 /**
- * A freshly scaffolded project, handed to the tools its README tells the user to run next.
+ * A new project as the wizards make it, `by init` run by [ByProjectInit] with a real `by`, handed to
+ * the tools the project is used with next: `buff`, uv, django's own checks and `by check`.
  *
- * Checked against the real binaries because the failures this guards against were schema errors
- * only those tools report: `buff` refused `quote-style` under `[tool.ruff]` as an unknown field, and
- * uv refused `[tool.uv.dev-dependencies]` as a table where it wants a list. Neither is something a
- * string comparison would ever have caught.
+ * Checked against the real binaries because what this guards against is only theirs to report: a
+ * `pyproject.toml` uv or the build backend refuses, a file `buff` reports as written, a settings
+ * package django cannot load, or a `by` that has no `init` or writes a layout the Django template does
+ * not fit.
  *
- * **Each check is skipped unless its binary is named** — `BASEDPYTHON_BUFF_UNDER_TEST` for `buff`,
- * `BASEDPYTHON_UV_UNDER_TEST` for uv — the same rule the other live tests follow.
+ * `BASEDPYTHON_BY_UNDER_TEST` names the `by`, and `buff` is the one beside it; uv is
+ * `BASEDPYTHON_UV_UNDER_TEST`. Each check is skipped without its binary, unless
+ * `BASEDPYTHON_LIVE_SESSION_REQUIRED` is `true`, as it is where CI runs the `by` a release bundles
+ * (.github/scripts/test-bundled-toolchain.sh): there a missing `by` or `buff` fails. uv is never
+ * required, as the runners have none.
  */
+@TestFixtures
+@DisabledOnOs(OS.WINDOWS, disabledReason = "the binaries are named without .exe")
 internal class BasedPythonProjectScaffoldLiveTest {
 
   private companion object {
-    const val BUFF = "BASEDPYTHON_BUFF_UNDER_TEST"
+    const val BY = "BASEDPYTHON_BY_UNDER_TEST"
     const val UV = "BASEDPYTHON_UV_UNDER_TEST"
-    const val TIMEOUT_SECONDS = 120L
+    const val REQUIRED = "BASEDPYTHON_LIVE_SESSION_REQUIRED"
+    const val TIMEOUT_SECONDS = 300L
+
+    /** A distribution name that is not a module name, so the package is `by`'s normalized one. */
+    const val NAME = "my-site"
+
     val POLLS_MODELS = """
 from django.db import models
 
@@ -46,23 +64,58 @@ def questions_about(word: str) -> int:
 """.trimStart()
   }
 
+  @Suppress("unused") // the application ByProjectInit runs its process under
+  private val fixture by codeInsightFixture()
+
   @TempDir
   lateinit var dir: Path
 
-  private fun binary(variable: String): Path? =
-    System.getenv(variable)?.let { Path.of(it) }?.takeIf { Files.isExecutable(it) }
+  private fun binary(variable: String, required: Boolean): Path? {
+    val path = System.getenv(variable)?.let { Path.of(it) }?.takeIf { Files.isExecutable(it) }
+    if (path == null && required && System.getenv(REQUIRED) == "true") error("$variable names no executable, and $REQUIRED is set")
+    assumeTrue(path != null, "$variable is not set")
+    return path
+  }
 
-  private fun scaffold(template: BasedPythonProjectScaffold.Template = BasedPythonProjectScaffold.Template.PLAIN): Path {
-    val project = dir.resolve("scaffolded")
-    val files = BasedPythonProjectScaffold.files("scaffolded", template) +
-      // a django project with an app in it, as New | Django App writes one
-      if (template == BasedPythonProjectScaffold.Template.DJANGO) ByDjangoScaffold.appFiles("polls") else emptyMap()
-    for ((relative, content) in files) {
-      val file = project.resolve(relative)
-      Files.createDirectories(file.parent)
-      Files.writeString(file, content)
+  private fun by(): Path = binary(BY, required = true)!!
+
+  private fun buff(): Path {
+    val buff = by().resolveSibling("buff")
+    if (!Files.isExecutable(buff) && System.getenv(REQUIRED) == "true") error("no buff beside $BY")
+    assumeTrue(Files.isExecutable(buff), "no buff beside $BY")
+    return buff
+  }
+
+  private fun uv(): Path = binary(UV, required = false)!!
+
+  /** The project the wizard makes of [template], its entry point as [ByProjectInit] found it. */
+  private fun created(template: ByProjectInit.Template): Pair<Path, Path> {
+    val root = Files.createDirectories(dir.resolve(NAME))
+    val launch = ByLaunch(by(), emptyList(), emptyMap(), null, ByEnvironmentKind.PATH)
+    val outcome = ByProjectInit.create(launch, root, NAME, template)
+    assertInstanceOf(ByProjectInit.Outcome.Created::class.java, outcome, outcome.toString())
+    val entryPoint = (outcome as ByProjectInit.Outcome.Created).entryPoint
+    assertTrue(entryPoint != null, "no entry point among what by init wrote")
+    return root to entryPoint!!
+  }
+
+  /** [created], with an app in it where it is django's, as *New | Django App* writes one in `src`. */
+  private fun createdWithApp(template: ByProjectInit.Template): Path {
+    val (root, _) = created(template)
+    if (template == ByProjectInit.Template.DJANGO) {
+      for ((relative, content) in ByDjangoScaffold.appFiles("polls")) {
+        val file = root.resolve("src").resolve(relative)
+        Files.createDirectories(file.parent)
+        Files.writeString(file, content)
+      }
+      Files.writeString(root.resolve("src/polls/models.py"), POLLS_MODELS)
+      val settings = root.resolve("src/my_site/settings.py")
+      Files.writeString(
+        settings,
+        Files.readString(settings).replace("\"django.contrib.staticfiles\",", "\"django.contrib.staticfiles\",\n    \"polls\","),
+      )
     }
-    return project
+    return root
   }
 
   private fun run(project: Path, vararg command: String): Pair<Int, String> {
@@ -79,63 +132,69 @@ def questions_about(word: str) -> int:
     return process.exitValue() to process.inputStream.bufferedReader().readText()
   }
 
-  @ParameterizedTest
-  @EnumSource(BasedPythonProjectScaffold.Template::class)
-  fun `buff accepts the configuration and the source as scaffolded`(template: BasedPythonProjectScaffold.Template) {
-    val buff = binary(BUFF)
-    assumeTrue(buff != null, "$BUFF is not set")
-    val project = scaffold(template)
+  @Test
+  fun `an application is by's, with an entry point by run runs`() {
+    val (root, entryPoint) = created(ByProjectInit.Template.APPLICATION)
+    assertEquals(root.resolve("src/my_site/main.by"), entryPoint)
+    val pyproject = Files.readString(root.resolve("pyproject.toml"))
+    assertTrue("build-backend = \"basedpython.build\"" in pyproject, pyproject)
+    assertTrue("main = \"my_site.main\"" in pyproject, pyproject)
+  }
 
-    val (checkExit, checkOutput) = run(project, buff.toString(), "check", "--no-cache", ".")
+  @Test
+  fun `a library is by's, opened at its package`() {
+    val (root, entryPoint) = created(ByProjectInit.Template.LIBRARY)
+    assertEquals(root.resolve("src/my_site/__init__.by"), entryPoint)
+    assertTrue("[tool.basedpython.run]" !in Files.readString(root.resolve("pyproject.toml")))
+  }
+
+  @Test
+  fun `a django project is laid over by's library, its settings in by's package`() {
+    val (root, _) = created(ByProjectInit.Template.DJANGO)
+    val pyproject = Files.readString(root.resolve("pyproject.toml"))
+    assertTrue("build-backend = \"basedpython.build\"" in pyproject, pyproject)
+    assertTrue("dependencies = [\"django>=5.2\"]" in pyproject, pyproject)
+    assertTrue("dev = [\"django-stubs\"]" in pyproject, pyproject)
+    assertTrue(Files.isExecutable(root.resolve("manage.py")))
+    assertTrue("\"my_site.settings\"" in Files.readString(root.resolve("manage.py")))
+    assertTrue("BASE_DIR = Path(__file__).resolve().parents[2]" in Files.readString(root.resolve("src/my_site/settings.py")))
+    assertTrue("db.sqlite3" in Files.readAllLines(root.resolve(".gitignore")))
+  }
+
+  /** Before anything is synced or run, which writes a `build/` that `buff` reads as the project's. */
+  @ParameterizedTest
+  @EnumSource(ByProjectInit.Template::class)
+  fun `buff accepts the project as written`(template: ByProjectInit.Template) {
+    val buff = buff()
+    val root = createdWithApp(template)
+
+    val (checkExit, checkOutput) = run(root, buff.toString(), "check", "--no-cache", ".")
     assertEquals(0, checkExit, checkOutput)
-    val (formatExit, formatOutput) = run(project, buff.toString(), "format", "--check", "--no-cache", ".")
+    val (formatExit, formatOutput) = run(root, buff.toString(), "format", "--check", "--no-cache", ".")
     assertEquals(0, formatExit, formatOutput)
   }
 
   @ParameterizedTest
-  @EnumSource(BasedPythonProjectScaffold.Template::class)
-  fun `uv reads the pyproject and syncs the project`(template: BasedPythonProjectScaffold.Template) {
-    val uv = binary(UV)
-    assumeTrue(uv != null, "$UV is not set")
-    val project = scaffold(template)
+  @EnumSource(ByProjectInit.Template::class)
+  fun `uv syncs the project, and by reports nothing on it`(template: ByProjectInit.Template) {
+    val uv = uv()
+    val root = createdWithApp(template)
 
-    val (exit, output) = run(project, uv.toString(), "sync")
-    assertEquals(0, exit, output)
-    if (template == BasedPythonProjectScaffold.Template.DJANGO) {
-      // django itself accepts the settings and the app: its system checks pass and the app's
-      // configuration loads once it is installed
-      val settings = project.resolve("scaffolded/settings.py")
-      Files.writeString(settings, Files.readString(settings).replace("\"django.contrib.staticfiles\",", "\"django.contrib.staticfiles\",\n    \"polls\","))
-      val (checkExit, checkOutput) = run(project, uv.toString(), "run", "python", "manage.py", "check")
-      assertEquals(0, checkExit, checkOutput)
-    }
-  }
-
-  /** The `by` the dev dependencies install reports nothing, warnings included, which it exits 1 on. */
-  private fun byChecksClean(template: BasedPythonProjectScaffold.Template) {
-    val uv = binary(UV)
-    assumeTrue(uv != null, "$UV is not set")
-    val project = scaffold(template)
-    val (syncExit, syncOutput) = run(project, uv.toString(), "sync")
+    val (syncExit, syncOutput) = run(root, uv.toString(), "sync")
     assertEquals(0, syncExit, syncOutput)
-    if (template == BasedPythonProjectScaffold.Template.DJANGO) {
-      // a model queried through its default manager, which by reports as missing without django-stubs
-      Files.writeString(project.resolve("polls/models.py"), POLLS_MODELS)
+    val (checkExit, checkOutput) = run(root, by().toString(), "check", "--output-format", "concise")
+    assertEquals(0, checkExit, checkOutput)
+    when (template) {
+      ByProjectInit.Template.APPLICATION -> {
+        val (runExit, runOutput) = run(root, by().toString(), "run")
+        assertEquals(0, runExit, runOutput)
+      }
+      ByProjectInit.Template.LIBRARY -> Unit
+      ByProjectInit.Template.DJANGO -> {
+        // django itself accepts the settings and the app installed in them, run as by runs it
+        val (manageExit, manageOutput) = run(root, by().toString(), "run", "manage", "check")
+        assertEquals(0, manageExit, manageOutput)
+      }
     }
-    val (exit, output) = run(project, project.resolve(".venv/bin/by").toString(), "check", "--output-format", "concise")
-    assertEquals(0, exit, output)
   }
-
-  @Test
-  fun `by reports nothing on the plain project`() = byChecksClean(BasedPythonProjectScaffold.Template.PLAIN)
-
-  /**
-   * With django-stubs the model's `objects` and `IntegerField(default=0)` are clean, but by 0.0.3
-   * (c2f7fc12b, and fd6eb3971) reports every `from django…` in the project's own package as
-   * `misplaced-dependency` — "`django` comes from `django_stubs`, which is declared in dependency
-   * group `dev`" — though django itself is a runtime dependency and a stubs package belongs in dev.
-   */
-  @Test
-  @Disabled("by reports a stubs package in the dev group as misplaced-dependency; see the doc")
-  fun `by reports nothing on the django project`() = byChecksClean(BasedPythonProjectScaffold.Template.DJANGO)
 }

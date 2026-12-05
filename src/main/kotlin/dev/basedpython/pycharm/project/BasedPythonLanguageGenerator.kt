@@ -5,20 +5,24 @@ import com.intellij.ide.wizard.AbstractNewProjectWizardStep
 import com.intellij.ide.wizard.GitNewProjectWizardData.Companion.gitData
 import com.intellij.ide.wizard.NewProjectWizardStep
 import com.intellij.ide.wizard.language.LanguageGeneratorNewProjectWizard
+import com.intellij.ide.wizard.runAfterOpened
+import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.application.WriteAction
+import com.intellij.openapi.fileEditor.OpenFileDescriptor
 import com.intellij.openapi.module.GeneralModuleType
 import com.intellij.openapi.module.ModuleManager
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.roots.ModuleRootModificationUtil
 import com.intellij.openapi.vfs.LocalFileSystem
 import com.intellij.openapi.vfs.VfsUtil
+import com.intellij.ui.dsl.builder.MAX_LINE_LENGTH_WORD_WRAP
 import com.intellij.ui.dsl.builder.Panel
 import com.intellij.ui.dsl.builder.bindSelected
 import dev.basedpython.pycharm.BasedPythonIcons
 import dev.basedpython.pycharm.settings.BasedPythonSettings
 import dev.basedpython.pycharm.util.BasedPythonBundle
-import java.nio.file.Files
 import java.nio.file.Path
+import java.util.concurrent.atomic.AtomicBoolean
 import javax.swing.Icon
 
 /**
@@ -27,10 +31,10 @@ import javax.swing.Icon
  * [dev.basedpython.pycharm.project.python.BasedPythonPyCharmGenerator].
  *
  * The platform puts the steps every language shares in front of [createStep]'s — the project's name
- * and location, and Git — so what is left is [BasedPythonScaffoldStep], which writes the project
- * [BasedPythonProjectScaffold] lists.
+ * and location, and Git — so what is left is [BasedPythonScaffoldStep], which has `by init` write the
+ * project ([ByProjectInit]).
  *
- * Only for a new project: the scaffold is a project's, its `pyproject.toml` at the project's root.
+ * Only for a new project: `by init` writes a project, its `pyproject.toml` at the project's root.
  */
 class BasedPythonLanguageGenerator : LanguageGeneratorNewProjectWizard {
 
@@ -44,7 +48,7 @@ class BasedPythonLanguageGenerator : LanguageGeneratorNewProjectWizard {
 }
 
 /**
- * Writes the new project: the files [BasedPythonProjectScaffold] lists, and a module holding them.
+ * Writes the new project, as `by init` writes it ([ByProjectInit]), and a module holding it.
  *
  * The module because IntelliJ IDEA's wizard makes none — each generator makes its own, as its own
  * *Empty Project* does — and without one the project has no content: nothing in the Project view
@@ -61,13 +65,13 @@ internal class BasedPythonScaffoldStep(parent: NewProjectWizardStep) : AbstractN
      */
     private val gitMerge = propertyGraph.property(true)
 
-    /** Which project to write: a plain basedpython one, or a django one ([ByDjangoScaffold]). */
-    private val template = propertyGraph.property(BasedPythonProjectScaffold.Template.PLAIN)
+    /** Which project to write: an application, a library, or a django project ([ByDjangoScaffold]). */
+    private val template = propertyGraph.property(ByProjectInit.Template.APPLICATION)
 
     override fun setupUI(builder: Panel) {
         with(builder) {
             row(BasedPythonBundle.message("wizard.template")) {
-                segmentedButton(BasedPythonProjectScaffold.Template.entries) { text = BasedPythonBundle.message(it.key) }
+                segmentedButton(ByProjectInit.Template.entries) { text = BasedPythonBundle.message(it.key) }
                     .bind(template)
             }
         }
@@ -76,7 +80,7 @@ internal class BasedPythonScaffoldStep(parent: NewProjectWizardStep) : AbstractN
             row("") {
                 checkBox(BasedPythonBundle.message("wizard.gitMerge"))
                     .bindSelected(gitMerge)
-                    .comment(BasedPythonBundle.message("wizard.gitMerge.comment"))
+                    .comment(BasedPythonBundle.message("wizard.gitMerge.comment"), maxLineLength = MAX_LINE_LENGTH_WORD_WRAP)
             }
         }
     }
@@ -84,7 +88,8 @@ internal class BasedPythonScaffoldStep(parent: NewProjectWizardStep) : AbstractN
     override fun setupProject(project: Project) {
         if (gitData?.git == true && gitMerge.get()) BasedPythonSettings.getInstance(project).enableGitMergeIntegration = true
         val basePath = project.basePath ?: return
-        BasedPythonProjectScaffold.write(Path.of(basePath), project.name, template.get())
+        val outcome = ByProjectInit.create(project, Path.of(basePath), project.name, template.get())
+        ByProjectInit.report(project, outcome)
         val baseDir = LocalFileSystem.getInstance().refreshAndFindFileByPath(basePath) ?: return
         VfsUtil.markDirtyAndRefresh(false, true, true, baseDir)
         WriteAction.runAndWait<Throwable> {
@@ -94,176 +99,19 @@ internal class BasedPythonScaffoldStep(parent: NewProjectWizardStep) : AbstractN
                 ModuleRootModificationUtil.addContentRoot(module, baseDir)
             }
         }
-    }
-}
-
-/**
- * The files a new basedpython project starts with, by path relative to the project root.
- *
- * Every one of them has to be accepted as-is by the tools the README tells the user to run next:
- * `uv sync` reads the pyproject strictly, and `buff check` / `buff format --check` refuse a
- * configuration with an unknown key and report a scaffold that is not laid out the way they want —
- * so a new project that failed either would greet the user with an error they did not cause.
- * `BasedPythonProjectScaffoldLiveTest` runs them.
- */
-internal object BasedPythonProjectScaffold {
-
-    /**
-     * Writes [files] into [baseDir] on disk. A file already there is the user's and is left as it
-     * is: the directory a new project is made in need not be empty.
-     *
-     * Straight to disk rather than through the VFS, so no write action is needed: PyCharm's dialog
-     * calls its generator where a write action is refused, and the tool it then runs to make the
-     * interpreter reads the disk, not the VFS. The caller refreshes the VFS when it reads the files
-     * back through it.
-     */
-    fun write(baseDir: Path, projectName: String, template: Template = Template.PLAIN) {
-        for ((relativePath, content) in files(projectName, template)) {
-            val file = baseDir.resolve(relativePath)
-            if (Files.exists(file)) continue
-            Files.createDirectories(file.parent)
-            Files.writeString(file, content)
+        val entryPoint = (outcome as? ByProjectInit.Outcome.Created)?.entryPoint ?: return
+        // once the project's frame is there to open it in, as the platform's own generators open their
+        // sample. The platform calls this both after the project opens and from the builder's post-commit,
+        // on the EDT or a pooled thread, and passes the project it went to, another one where the new one
+        // is attached to a workspace: opened once, in that project, its file looked up off the EDT
+        val opened = AtomicBoolean()
+        runAfterOpened(project) { target ->
+            ApplicationManager.getApplication().executeOnPooledThread {
+                val file = LocalFileSystem.getInstance().refreshAndFindFileByNioFile(entryPoint) ?: return@executeOnPooledThread
+                ApplicationManager.getApplication().invokeLater({
+                    if (opened.compareAndSet(false, true)) OpenFileDescriptor(target, file).navigate(true)
+                }, target.disposed)
+            }
         }
     }
-
-    /** A project the wizard can write; [key] names it in the bundle. */
-    enum class Template(val key: String) {
-        PLAIN("wizard.template.plain"),
-        DJANGO("wizard.template.django"),
-    }
-
-    /** The file a new project is opened at. */
-    const val ENTRY_POINT = "src/main.by"
-
-    fun files(projectName: String, template: Template): Map<String, String> = when (template) {
-        Template.PLAIN -> files(projectName)
-        Template.DJANGO -> ByDjangoScaffold.files(projectName)
-    }
-
-    fun files(projectName: String): Map<String, String> = linkedMapOf(
-        "pyproject.toml" to pyprojectToml(projectName),
-        ENTRY_POINT to mainByContent(),
-        ".gitignore" to gitignoreContent(),
-        "README.md" to readmeContent(projectName),
-    )
-
-    // No `[build-system]`: this is an application, and a build backend would make `uv sync` try to
-    // build and install it as a package — which fails, because `src/main.by` is not a package.
-    //
-    // `[dependency-groups]` is the standard (PEP 735) table uv reads development dependencies from;
-    // `[tool.uv.dev-dependencies]` is a *list* under uv's own table, and uv rejects it as a table.
-    //
-    // Lint options sit under `[tool.ruff.lint]` and format options under `[tool.ruff.format]`:
-    // `buff` rejects `quote-style` at the top level as an unknown field.
-    private fun pyprojectToml(projectName: String): String = """
-[project]
-name = "$projectName"
-version = "0.1.0"
-description = ""
-requires-python = ">=3.10"
-dependencies = []
-
-[dependency-groups]
-dev = ["basedpython"]
-
-[tool.ruff]
-line-length = 88
-target-version = "py310"
-
-[tool.ruff.lint]
-select = ["E", "F", "W", "I"]
-ignore = []
-
-[tool.ruff.format]
-quote-style = "double"
-indent-style = "space"
-""".trimStart()
-
-    private fun mainByContent(): String = """
-# basedpython hello-world
-# Demonstrates data class syntax (a basedpython extension over Python)
-
-
-data class Point:
-    x: float
-    y: float
-
-    def distance_to_origin(self) -> float:
-        return (self.x**2 + self.y**2) ** 0.5
-
-
-def greet(name: str) -> str:
-    return f"Hello, {name}!"
-
-
-if __name__ == "__main__":
-    p = Point(x=3.0, y=4.0)
-    print(greet("world"))
-    print(f"Distance from origin: {p.distance_to_origin()}")
-""".trimStart()
-
-    private fun gitignoreContent(): String = """
-# Python
-__pycache__/
-*.py[cod]
-*.pyo
-*.pyd
-*.so
-
-# Virtual environment
-.venv/
-venv/
-env/
-
-# basedpython build output
-build/
-
-# Distribution / packaging
-dist/
-*.egg-info/
-
-# IDE
-.idea/
-.vscode/
-
-# uv lock
-.uv/
-""".trimStart()
-
-    private fun readmeContent(projectName: String): String = """
-# $projectName
-
-A [basedpython](https://github.com/KotlinIsland/basedpython) project.
-
-## Getting started
-
-```bash
-# Install dependencies (including basedpython)
-uv sync --dev
-
-# Type-check with by
-by check
-
-# Transpile .by -> .py
-by build
-
-# Format with buff
-buff format .
-```
-
-## Project structure
-
-```
-$projectName/
-├── src/
-│   └── main.by        # basedpython source files
-├── build/             # Transpiled Python (generated, excluded from indexing)
-├── pyproject.toml     # Project config + [tool.ruff] config
-└── .gitignore
-```
-
-## Config
-
-Edit `[tool.ruff]` in `pyproject.toml` to configure lint/format rules.
-""".trimStart()
 }

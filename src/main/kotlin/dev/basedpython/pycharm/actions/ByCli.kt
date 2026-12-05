@@ -115,7 +115,7 @@ internal object ByCli {
         execute(commandLine(launch, args, cwd), timeoutMs)
 
     /** The command [launch] and [args] amount to, in [cwd]. */
-    private fun commandLine(launch: ByLaunch, args: List<String>, cwd: Path?): GeneralCommandLine {
+    fun commandLine(launch: ByLaunch, args: List<String>, cwd: Path?): GeneralCommandLine {
         val cmd = GeneralCommandLine()
             .withExePath(launch.exe.toString())
             .withParameters(launch.prependArgs)

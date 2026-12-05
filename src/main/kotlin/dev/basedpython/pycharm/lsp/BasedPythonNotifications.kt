@@ -23,7 +23,7 @@ import java.util.concurrent.ConcurrentHashMap
  * (e.g. one warning per file opened when a binary is missing).
  */
 internal object BasedPythonNotifications {
-  private const val GROUP_ID = "basedpython"
+  const val GROUP_ID: String = "basedpython"
 
   /** *Download Prebuilt by* (plugin.xml), which installs `buff` beside it. */
   private const val DOWNLOAD_ACTION_ID = "dev.basedpython.pycharm.env.download.DownloadBinaries"

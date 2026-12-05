@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Debug a program with the `by` and `bpd` a release bundles, before it bundles them.
+# Debug a program with the `by` and `bpd` a release bundles, and make a new project with that `by`,
+# before it bundles them.
 #
 #     .github/scripts/test-bundled-toolchain.sh <python> [basedpython version] [basedpython-debugger version]
 #
@@ -8,6 +9,9 @@
 # script the release fetches them with, and ByBpdLiveSessionTest runs the whole chain against them —
 # `by run`, the plugin's wrapper, `bpd dap`, the plugin's own connection — with a debuggee on
 # <python>, which has to be one bpd ships an agent for.
+#
+# BasedPythonProjectScaffoldLiveTest has that `by init` write each project the New Project wizards
+# offer, and `buff` (beside `by`) check it; with a uv on `PATH`, it is synced and `by check`ed too.
 #
 # Exists because each half passing its own tests says nothing about the pair: plugin 0.0.8 bundled
 # by 0.0.4 beside bpd 0.0.1a5, which refuses every launch, as 0.0.4 writes `IN_PLACE = True` into
@@ -39,5 +43,9 @@ cd "$root"
 BASEDPYTHON_BY_UNDER_TEST="$bin/by" \
 BASEDPYTHON_BPD_UNDER_TEST="$bin/bpd" \
 BASEDPYTHON_PYTHON_UNDER_TEST="$(command -v "$python")" \
+BASEDPYTHON_UV_UNDER_TEST="$(command -v uv || true)" \
 BASEDPYTHON_LIVE_SESSION_REQUIRED=true \
-  ./gradlew test --tests 'dev.basedpython.pycharm.debug.bpd.ByBpdLiveSessionTest' --console=plain
+  ./gradlew test \
+    --tests 'dev.basedpython.pycharm.debug.bpd.ByBpdLiveSessionTest' \
+    --tests 'dev.basedpython.pycharm.project.BasedPythonProjectScaffoldLiveTest' \
+    --console=plain

@@ -315,8 +315,9 @@ Edit, type check, refactor, run, test and debug both Python and [basedpython](ht
   action. A successful install restarts the language servers and clears the banner by itself.
 
 ### Project & config
-- **New Project → basedpython** wizard scaffolds `pyproject.toml`, `src/main.by`,
-  `.gitignore`, and `README.md`.
+- **New Project → basedpython**, in IntelliJ IDEA's wizard and PyCharm's dialog, has `by init`
+  write an application, a library, or a Django project laid over `by init`'s library, and opens
+  the file it starts from.
 - Completion for `[tool.ruff]` / buff config keys in `pyproject.toml`.
 - `out/` excluded from indexing so generated `.py` don't pollute search.
 

@@ -1,5 +1,16 @@
 ## [Unreleased]
 
+### Changed
+
+- *New Project → basedpython*, in IntelliJ IDEA's wizard and PyCharm's dialog, has `by init` write
+  the project, an application, a library, or a Django project laid over `by init`'s library, and
+  opens the file it starts from. The project has the basedpython build backend, a `src` layout and
+  an entry point `by run` runs; the wizards wrote a template of their own, a `src/main.by` that
+  `by run` did not find and no build backend, so `uv build` made a wheel with none of its code in
+  it. Where `by init` refuses, as in a directory that already has a `pyproject.toml`, it says why,
+  and in PyCharm an interpreter older than the Python `by init` wrote the project for is warned of,
+  where uv refused to install the project into it and nothing said so.
+
 ## [0.0.8.2]
 
 ### Fixed

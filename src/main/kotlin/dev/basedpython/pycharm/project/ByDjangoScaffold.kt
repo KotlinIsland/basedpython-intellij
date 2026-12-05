@@ -1,12 +1,20 @@
 package dev.basedpython.pycharm.project
 
+import dev.basedpython.pycharm.util.BasedPythonBundle
+import org.jetbrains.annotations.Nls
+import java.nio.file.Files
+import java.nio.file.Path
 import java.security.SecureRandom
 
 /**
- * The files of a new django project and of a new app in one, as `django-admin startproject` and
- * `manage.py startapp` write them, laid out for a basedpython project: the project's `pyproject.toml`
- * with django among its dependencies and `basedpython` and `django-stubs` among its development ones.
- * Without the stubs `by` reads django's unannotated source and reports correct code — a model has no
+ * A django project, as `django-admin startproject` writes one, laid over the library `by init` wrote
+ * ([ByProjectInit.Template.DJANGO]), and the files of a new app in one, as `manage.py startapp` writes
+ * them.
+ *
+ * The project's settings package is the package `by init` made, in its `src` layout, and `manage.py`
+ * is at the project's root, where `by run manage` runs it and the checker reads the settings module it
+ * names. `django` is added to the project's dependencies and `django-stubs` to its development ones:
+ * without the stubs `by` reads django's unannotated source and reports correct code — a model has no
  * `objects`, `IntegerField(default=0)` is refused — and `by repl` refuses what `by check` reports.
  *
  * Written here rather than by running django's commands: a new project has no environment to run
@@ -15,32 +23,63 @@ import java.security.SecureRandom
  * `models.py` and `admin.py` by importing them, which a `.by` module answers only under `by run`.
  *
  * Every file passes `buff check` and `buff format --check` as written — consecutive assignments
- * aligned, as `buff` aligns them — as the plain scaffold's do ([BasedPythonProjectScaffold]); `by check`,
- * with a model queried through its manager added to the app; and django's own `manage.py check` with
- * the app installed. `BasedPythonProjectScaffoldLiveTest` runs all four.
+ * aligned, as `buff` aligns them; `by check`, with a model queried through its manager added to an
+ * app; and django's own `manage.py check` with the app installed. `BasedPythonProjectScaffoldLiveTest`
+ * runs all four.
  */
 internal object ByDjangoScaffold {
 
-    /** [projectName] as the package the settings live in: `my-site` → `my_site`. */
-    fun packageName(projectName: String): String {
-        val name = projectName.lowercase().replace(Regex("[^a-z0-9_]"), "_").trim('_').ifEmpty { "site" }
-        return if (name.first().isDigit()) "site_$name" else name
+    /**
+     * Lays the django project over the one `by init` wrote at [root], its settings package in
+     * [packageDirectory]. A file already there is left as it is. Says why where the `pyproject.toml`
+     * is not the one `by init` writes, which the dependencies are added to, and writes nothing then.
+     */
+    fun layOver(root: Path, packageDirectory: Path, secretKey: String = secretKey()): @Nls String? {
+        val pyproject = root.resolve("pyproject.toml")
+        val withDjango = Files.readString(pyproject).let(::withDjango)
+            ?: return BasedPythonBundle.message("wizard.django.pyproject", pyproject.toString())
+        Files.writeString(pyproject, withDjango)
+        val pkg = packageDirectory.fileName.toString()
+        writeNew(root.resolve("manage.py"), manage(pkg))?.toFile()?.setExecutable(true, false)
+        writeNew(packageDirectory.resolve("settings.py"), settings(pkg, secretKey, root.relativize(packageDirectory).nameCount))
+        writeNew(packageDirectory.resolve("urls.py"), urls())
+        writeNew(packageDirectory.resolve("asgi.py"), server(pkg, "asgi", "ASGI", "get_asgi_application"))
+        writeNew(packageDirectory.resolve("wsgi.py"), server(pkg, "wsgi", "WSGI", "get_wsgi_application"))
+        ignore(root.resolve(".gitignore"))
+        return null
     }
 
-    fun files(projectName: String, secretKey: String = secretKey()): Map<String, String> {
-        val pkg = packageName(projectName)
-        return linkedMapOf(
-            "pyproject.toml" to pyproject(projectName),
-            "manage.py" to manage(pkg),
-            "$pkg/__init__.py" to "",
-            "$pkg/settings.py" to settings(pkg, secretKey),
-            "$pkg/urls.py" to urls(),
-            "$pkg/asgi.py" to server(pkg, "asgi", "ASGI", "get_asgi_application"),
-            "$pkg/wsgi.py" to server(pkg, "wsgi", "WSGI", "get_wsgi_application"),
-            ".gitignore" to gitignore(),
-            "README.md" to readme(projectName, pkg),
-        )
+    /**
+     * [pyproject] with `django` among its dependencies and `django-stubs` among its development
+     * ones, or `null` where it is not the file `by init` writes: one `dependencies = []` and no
+     * `[dependency-groups]`. Text, not TOML: PyCharm's dialog calls its generator where a write
+     * action is refused, and the file is `by`'s, written a moment before.
+     */
+    fun withDjango(pyproject: String): String? {
+        val dependencies = Regex("""(?m)^dependencies = \[]$""")
+        if (dependencies.findAll(pyproject).count() != 1) return null
+        if (Regex("""(?m)^\[dependency-groups]""").containsMatchIn(pyproject)) return null
+        return pyproject.replace(dependencies, "dependencies = [\"django>=5.2\"]").trimEnd('\n') +
+            "\n\n[dependency-groups]\ndev = [\"django-stubs\"]\n"
     }
+
+    /** Writes [content] to [file] where nothing is there yet; the file written, or `null`. */
+    private fun writeNew(file: Path, content: String): Path? {
+        if (Files.exists(file)) return null
+        Files.createDirectories(file.parent)
+        return Files.writeString(file, content)
+    }
+
+    /** django's own files kept out of git: the database `settings.py` names, and collected and uploaded files. */
+    private fun ignore(gitignore: Path) {
+        val lines = if (Files.exists(gitignore)) Files.readAllLines(gitignore) else emptyList()
+        val missing = IGNORED.filter { it !in lines }
+        if (missing.isEmpty()) return
+        val before = lines.joinToString("\n").trimEnd()
+        Files.writeString(gitignore, (if (before.isEmpty()) "" else "$before\n\n") + "# django\n" + missing.joinToString("\n") + "\n")
+    }
+
+    private val IGNORED = listOf("db.sqlite3", "/static/", "/media/")
 
     /**
      * A new app named [name], as `manage.py startapp` writes one, by path relative to the directory
@@ -86,30 +125,6 @@ class $config(AppConfig):
         return "django-insecure-" + (1..50).map { alphabet[random.nextInt(alphabet.length)] }.joinToString("")
     }
 
-    private fun pyproject(projectName: String) = """
-[project]
-name = "$projectName"
-version = "0.1.0"
-description = ""
-requires-python = ">=3.10"
-dependencies = ["django>=5.2"]
-
-[dependency-groups]
-dev = ["basedpython", "django-stubs"]
-
-[tool.ruff]
-line-length = 88
-target-version = "py310"
-
-[tool.ruff.lint]
-select = ["E", "F", "W", "I"]
-ignore = []
-
-[tool.ruff.format]
-quote-style = "double"
-indent-style = "space"
-""".trimStart()
-
     private fun manage(pkg: String) = """
 #!/usr/bin/env python
 ""${'"'}Django's command-line utility for administrative tasks.""${'"'}
@@ -130,12 +145,13 @@ if __name__ == "__main__":
     main()
 """.trimStart()
 
-    private fun settings(pkg: String, secretKey: String) = """
+    /** [depth]: how far below the project's root the settings package is, `src/site` 2. */
+    private fun settings(pkg: String, secretKey: String, depth: Int) = """
 ""${'"'}Django settings for $pkg.""${'"'}
 
 from pathlib import Path
 
-BASE_DIR = Path(__file__).resolve().parent.parent
+BASE_DIR = Path(__file__).resolve().parents[$depth]
 
 # SECURITY WARNING: keep the secret key used in production secret!
 SECRET_KEY = ${quote(secretKey)}
@@ -227,44 +243,6 @@ from django.core.$module import $factory
 os.environ.setdefault("DJANGO_SETTINGS_MODULE", "$pkg.settings")
 
 application = $factory()
-""".trimStart()
-
-    private fun gitignore() = """
-# Python
-__pycache__/
-*.py[cod]
-
-# Virtual environment
-.venv/
-
-# basedpython build output
-build/
-
-# django
-db.sqlite3
-/static/
-/media/
-
-# IDE
-.idea/
-.vscode/
-""".trimStart()
-
-    private fun readme(projectName: String, pkg: String) = """
-# $projectName
-
-A django project in [basedpython](https://github.com/KotlinIsland/basedpython).
-
-## Getting started
-
-```bash
-uv sync --dev
-by run manage migrate
-by run manage runserver
-```
-
-`$pkg/settings.py` holds the settings, `$pkg/urls.py` the routes. Make an app with
-*New | Django App* in the Project view, and run any command with *Tools | Run manage.py Task…*.
 """.trimStart()
 
     /** [text] as a python string literal: double quotes, `\` and `"` escaped. */
