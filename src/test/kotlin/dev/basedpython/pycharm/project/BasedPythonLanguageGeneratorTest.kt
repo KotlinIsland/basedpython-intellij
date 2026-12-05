@@ -11,13 +11,14 @@ import com.intellij.openapi.fileEditor.FileEditorManager
 import com.intellij.openapi.module.ModuleManager
 import com.intellij.openapi.util.Disposer
 import com.intellij.openapi.vfs.LocalFileSystem
-import com.intellij.testFramework.PlatformTestUtil
 import com.intellij.testFramework.junit5.fixture.TestFixtures
 import dev.basedpython.pycharm.env.ByEnvironmentKind
 import dev.basedpython.pycharm.env.ByLaunch
 import dev.basedpython.pycharm.settings.BasedPythonSettings
 import dev.basedpython.pycharm.testFramework.codeInsightFixture
 import dev.basedpython.pycharm.testFramework.onEdt
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withTimeout
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
@@ -29,6 +30,8 @@ import org.junit.jupiter.api.condition.OS
 import org.junit.jupiter.api.io.TempDir
 import java.nio.file.Files
 import java.nio.file.Path
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
 
 /**
  * basedpython in the New Project wizard's list of languages, having `by init` write the project.
@@ -129,13 +132,10 @@ class BasedPythonLanguageGeneratorTest {
         assertEquals(base, Path.of(Files.readString(dir.resolve("cwd")).trim()).toRealPath())
         assertTrue(Files.isRegularFile(base.resolve("src/my_site/main.by")))
         assertEquals(modules, ModuleManager.getInstance(project).modules.toList())
-        // looked up on a pooled thread, then opened on the EDT
-        PlatformTestUtil.waitWithEventsDispatching(
-            "the entry point was not opened",
-            { FileEditorManager.getInstance(project).openFiles.isNotEmpty() },
-            10,
-        )
-        PlatformTestUtil.dispatchAllInvocationEventsInIdeEventQueue()
+        // looked up on a pooled thread, then opened on the EDT: suspending hands the EDT to it
+        withTimeout(10.seconds) {
+            while (FileEditorManager.getInstance(project).openFiles.isEmpty()) delay(10.milliseconds)
+        }
         assertEquals(
             listOf(base.resolve("src/my_site/main.by")),
             FileEditorManager.getInstance(project).openFiles.map { it.toNioPath().toRealPath() },
