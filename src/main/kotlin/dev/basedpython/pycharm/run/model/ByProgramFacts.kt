@@ -5,6 +5,7 @@ import com.intellij.openapi.vfs.VirtualFile
 import dev.basedpython.pycharm.lsp.ext.ByBuildOutput
 import dev.basedpython.pycharm.lsp.ext.ByEntryPointResponse
 import dev.basedpython.pycharm.lsp.ext.ByRunModulesProjectReply
+import dev.basedpython.pycharm.lsp.ext.ByTestCollectionOutput
 import dev.basedpython.pycharm.lsp.ext.ByTestItemReply
 import dev.basedpython.pycharm.run.main.ByMainFunction
 import org.eclipse.lsp4j.Range
@@ -227,7 +228,44 @@ internal data class ByTestCollectionFacts(
     val collecting: Boolean = false,
     /** Why pytest cannot collect, when it cannot; the tests are then `by`'s reading. */
     val unavailable: String? = null,
-)
+) {
+    /**
+     * Whether the last collection failed because of an error, which the tree's banner says, with a link
+     * to what it wrote: pytest stopped before it collected anything ([unavailable]), it refused what is
+     * no file's ([errors]), or it refused a file it collected. Never `by collect-tests`' exit status,
+     * which is 0 for all of these. An error item `by` read from the text is no collection's, and pytest
+     * refusing a file is one: it stops a run of the project as it stops the collection
+     * (`Interrupted: 1 error during collection`).
+     */
+    val failed: Boolean
+        get() = unavailable != null || errors.isNotEmpty() || fileErrors.values.any { file -> file.any { it.collected } }
+
+    /**
+     * The file the failure is of, for the project whose collection to show: the first refused file, or
+     * the file or directory an error that is no file's names; null when none is named.
+     */
+    val failedAt: VirtualFile?
+        get() = fileErrors.entries.firstOrNull { (_, file) -> file.any { it.collected } }?.key
+            ?: errors.firstNotNullOfOrNull { it.file }
+}
+
+/** What `by/testCollectionOutput` came back with, keeping its `null` apart from not being answered at all. */
+internal sealed interface ByCollectionOutputAnswer {
+    /** The last collection of the project, as `by` told of it. */
+    data class Wrote(val output: ByTestCollectionOutput) : ByCollectionOutputAnswer
+
+    /** `null`: no collection of the project has finished yet, or no project of `by`'s holds the uri. */
+    data object NoneYet : ByCollectionOutputAnswer
+
+    /** No `by` is running to ask. */
+    data object NotRunning : ByCollectionOutputAnswer
+
+    /** The request failed or timed out. */
+    data object NotAnswered : ByCollectionOutputAnswer
+
+    /** The running `by` has no such request: one from before it. */
+    data object Unsupported : ByCollectionOutputAnswer
+}
 
 /** What `by/runModules` said about the project. */
 internal data class ByRunModules(

@@ -36,6 +36,7 @@ import dev.basedpython.pycharm.lsp.ext.ByEntryPointResponse
 import dev.basedpython.pycharm.lsp.ext.ByRunModulesParams
 import dev.basedpython.pycharm.lsp.ext.ByRunModulesProjectReply
 import dev.basedpython.pycharm.lsp.ext.ByServerExtensions
+import dev.basedpython.pycharm.lsp.ext.ByTestCollectionOutputParams
 import dev.basedpython.pycharm.lsp.ext.ByTestItemsParams
 import dev.basedpython.pycharm.run.test.ByTestCollection
 import dev.basedpython.pycharm.run.test.ByTestRunner
@@ -48,6 +49,7 @@ import dev.basedpython.pycharm.util.DebouncedPerKey
 import java.net.URI
 import java.nio.file.Path
 import java.nio.file.Paths
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.plus
@@ -130,6 +132,9 @@ internal class ByProgramModel(private val project: Project, scope: CoroutineScop
     private val testAnswers = ByTestAnswers<VirtualFile, ByTestFileAnswer, ByTestTopError<VirtualFile>>()
 
     private val modulesRefresh = Debounced(scope, REFRESH_DEBOUNCE) { refreshModules() }
+    /** Whether the next [refreshTests] is [collectAgain]'s; above [testsRefresh], which reads it. */
+    private val collectAgainAsked = AtomicBoolean(false)
+
     private val testsRefresh = Debounced(scope, REFRESH_DEBOUNCE) { refreshTests() }
 
     /** One file's tests asked again, a moment after it was edited, of a `by` that does not say when they change. */
@@ -290,6 +295,24 @@ internal class ByProgramModel(private val project: Project, scope: CoroutineScop
     val askingForTests: Boolean get() = testsRefresh.isBusy
 
     /**
+     * What the last collection of the project holding [at] wrote, as `by/testCollectionOutput` answers;
+     * [at] a file or directory of it, the uri always sent (see [ByServerExtensions.testCollectionOutput]).
+     * Waits for `by`: off the EDT.
+     */
+    suspend fun testCollectionOutput(at: VirtualFile): ByCollectionOutputAnswer {
+        val client = testsClient() ?: return ByCollectionOutputAnswer.NotRunning
+        var unknown = false
+        val answer = client.awaitBy("by/testCollectionOutput", OUTPUT_TIMEOUT_MS, unknown = { unknown = true }) {
+            (it as ByServerExtensions).testCollectionOutput(ByTestCollectionOutputParams(client.descriptor.getFileUri(at)))
+        }
+        return when (answer) {
+            is ByAnswer.Answer -> ByCollectionOutputAnswer.Wrote(answer.value)
+            ByAnswer.None -> ByCollectionOutputAnswer.NoneYet
+            ByAnswer.Failed -> if (unknown) ByCollectionOutputAnswer.Unsupported else ByCollectionOutputAnswer.NotAnswered
+        }
+    }
+
+    /**
      * The path pytest names [file] by when it collects the tree `by run` stages ([stagedPath]), as of
      * the last `by/buildOutput` answer about it; null when there has been none, or it places no
      * source. Never waits.
@@ -364,6 +387,31 @@ internal class ByProgramModel(private val project: Project, scope: CoroutineScop
     fun testItemsChanged(uri: String?) {
         val file = uri?.let(::fileAt)
         if (file == null) testsRefresh.request(Duration.ZERO) else testFileNotified.request(file)
+    }
+
+    /**
+     * *Refresh* in the *basedpython Tests* window: has `by` collect the project's tests afresh, where
+     * the tests are pytest's, and asks for them again either way. Any thread.
+     *
+     * `by` collects on its own whenever the project changes on disk, and has no request that only asks
+     * it to collect again; what does is the rule a request's `testCollection` keeps (`editor.md`, *what
+     * the collection wrote*): a request that takes the tests to the text ends every collection, and one
+     * that takes them back to pytest's has every project collected anew. So a refresh sends the first,
+     * whose answer nobody is shown, then the ordinary request ([refreshTests]), which answers from the
+     * collection before with `collecting`, and `by/testItemsChanged` follows once the new one is in
+     * (measured with `by` main at `50396fd10`: 1.0 s from the request to the notification, the tree the
+     * last collection's meanwhile, never the text's). A second request for pytest alone collects
+     * nothing (measured: the collection's `startedAt` unchanged 4 s on).
+     *
+     * Where the tests are the text's, as Settings or an untrusted project has them, and for a `by` that
+     * takes no `testCollection`, nothing is collected, so the text is read again. One at a time with
+     * the ordinary refresh, as it is one.
+     */
+    fun collectAgain() {
+        collectAgainAsked.set(true)
+        testFileRefresh.cancelAll()
+        testFileNotified.cancelAll()
+        testsRefresh.request(Duration.ZERO)
     }
 
     /** Settings chose the other collection, or the project's trust changed: the whole tree is asked again. */
@@ -471,9 +519,16 @@ internal class ByProgramModel(private val project: Project, scope: CoroutineScop
 
     private suspend fun refreshTests() {
         val client = testsClient() ?: return
+        val collection = collectionFor(client)
+        if (collectAgainAsked.getAndSet(false) && collection == ByTestCollection.PYTEST.id) {
+            // To the text and back, which is what has `by` collect again: see [collectAgain].
+            client.awaitBy("by/testItems", ANSWER_TIMEOUT_MS) {
+                (it as ByServerExtensions).testItems(ByTestItemsParams(testCollection = ByTestCollection.STATIC.id))
+            }
+        }
         val issued = testAnswers.issue()
         val reply = client.awaitBy("by/testItems", ANSWER_TIMEOUT_MS) {
-            (it as ByServerExtensions).testItems(ByTestItemsParams(testCollection = collectionFor(client)))
+            (it as ByServerExtensions).testItems(ByTestItemsParams(testCollection = collection))
         }.value
         if (reply == null) {
             // Said, though nothing changed, so that a view waiting on the answer stops waiting.
@@ -655,6 +710,7 @@ internal class ByProgramModel(private val project: Project, scope: CoroutineScop
         tests = null
         testAnswers.clear()
         cancelRefreshes()
+        collectAgainAsked.set(false)
         testsClientForTests = null
         trustedForTests = null
     }
@@ -730,6 +786,12 @@ internal class ByProgramModel(private val project: Project, scope: CoroutineScop
          * checker's work.
          */
         private const val ANSWER_TIMEOUT_MS = 60_000L
+
+        /**
+         * How long *View Collection Output* waits for `by`, which answers from what it holds, reading
+         * nothing: a user is waiting on a tab, and a `by` that is busy says so sooner as a timeout.
+         */
+        private const val OUTPUT_TIMEOUT_MS = 10_000L
 
         /** Long enough that a save-all is one refresh. */
         private val REFRESH_DEBOUNCE = 500.milliseconds

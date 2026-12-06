@@ -80,7 +80,6 @@ class ByCollectionStateTreeTest {
 
         val state = service.state as ByTestNodeService.State.Collected
         assertTrue(state.collecting)
-        assertFalse(state.fromPytest, "the server's answer is not a collection the user ran")
         val all = nodes(state.tree)
         val files = all.filter { it.kind == ByTestNodeKind.FILE }.associateBy { it.name }
         assertTrue(files.getValue("test_edited.py").unsaved)

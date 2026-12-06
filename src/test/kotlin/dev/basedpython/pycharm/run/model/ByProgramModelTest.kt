@@ -126,7 +126,6 @@ class ByProgramModelTest {
         service.showStatic()
 
         val state = service.state as ByTestNodeService.State.Collected
-        assertFalse(state.fromPytest)
         val targets = buildList {
             fun walk(node: dev.basedpython.pycharm.run.test.node.ByTestNode) {
                 if (node.children.isEmpty()) node.target?.let(::add) else node.children.forEach(::walk)

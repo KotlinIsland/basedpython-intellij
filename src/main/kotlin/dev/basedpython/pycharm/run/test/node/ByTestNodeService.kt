@@ -1,46 +1,39 @@
 package dev.basedpython.pycharm.run.test.node
 
-import dev.basedpython.pycharm.run.test.ByTestRunner
-import dev.basedpython.pycharm.run.test.ByTestRunners
-import com.intellij.execution.configurations.GeneralCommandLine
-import com.intellij.execution.process.ProcessOutput
 import com.intellij.openapi.Disposable
 import com.intellij.openapi.application.ApplicationManager
+import com.intellij.openapi.application.EDT
 import com.intellij.openapi.application.ModalityState
+import com.intellij.openapi.application.edtWriteAction
 import com.intellij.openapi.components.Service
 import com.intellij.openapi.components.service
+import com.intellij.openapi.fileEditor.FileDocumentManager
+import com.intellij.openapi.fileEditor.OpenFileDescriptor
+import com.intellij.openapi.fileTypes.PlainTextFileType
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.util.Disposer
-import com.intellij.openapi.vfs.LocalFileSystem
 import com.intellij.openapi.vfs.VirtualFile
-import com.intellij.platform.ide.progress.withBackgroundProgress
-import dev.basedpython.pycharm.actions.ByCli
-import dev.basedpython.pycharm.env.ByEnvironments
+import com.intellij.testFramework.LightVirtualFile
 import com.intellij.ide.trustedProjects.TrustedProjectsListener
 import com.intellij.ide.trustedProjects.TrustedProjectsLocator
 import dev.basedpython.pycharm.lsp.ByCommandFlags
 import dev.basedpython.pycharm.lsp.ByLspLifecycleListener
+import dev.basedpython.pycharm.lsp.ByServerRoots
 import dev.basedpython.pycharm.lsp.ByServerStatus
 import dev.basedpython.pycharm.lsp.LspServerStateService
-import dev.basedpython.pycharm.lsp.build.ByBuildOutputs
+import dev.basedpython.pycharm.run.model.ByCollectionOutputAnswer
 import dev.basedpython.pycharm.run.model.ByProgramModel
 import dev.basedpython.pycharm.run.model.ByProjectTests
 import dev.basedpython.pycharm.run.model.ByTestItem
-import dev.basedpython.pycharm.run.runCapturing
+import dev.basedpython.pycharm.run.test.ByTestCollection
 import dev.basedpython.pycharm.run.test.tree.ByTestSources
-import dev.basedpython.pycharm.ui.log.BasedPythonLog
+import dev.basedpython.pycharm.settings.BasedPythonSettings
 import dev.basedpython.pycharm.util.BasedPythonBundle
-import java.nio.file.Path
-import java.nio.file.Paths
-import java.time.LocalTime
-import java.time.format.DateTimeFormatter
 import java.util.concurrent.CopyOnWriteArrayList
-import java.util.concurrent.atomic.AtomicBoolean
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withTimeoutOrNull
-import kotlin.time.Duration.Companion.milliseconds
+import kotlinx.coroutines.withContext
 import org.jetbrains.annotations.TestOnly
 
 
@@ -49,20 +42,19 @@ import org.jetbrains.annotations.TestOnly
  *
  * ## Where the tree comes from
  *
- * By default, from `by/testItems` ([ByProgramModel.projectTests]): pytest's collection, which `by`
- * runs, or `by`'s reading of the text, as Settings' *Collect tests with* says and as `by` can
- * ([dev.basedpython.pycharm.run.test.ByTestCollection]). It is shown whenever the program model has
- * it again ([ByProgramModel.CHANGED]): a moment after the project's files change, while typing in a
- * file a `by` reads, when `by` says it changed, and whenever the server starts. What pytest refused is
- * shown as error nodes, a file whose editor text is not what pytest collected is marked unsaved, and
- * whether a collection is running and why pytest cannot collect go in the state.
+ * From `by/testItems` ([ByProgramModel.projectTests]): pytest's collection, which `by` runs in the
+ * background, or `by`'s reading of the text, as Settings' *Collect tests with* says and as `by` can
+ * ([ByTestCollection]). It is shown whenever the program model has it again ([ByProgramModel.CHANGED]):
+ * a moment after the project's files change, while typing in a file a `by` reads, when `by` says it
+ * changed, and whenever the server starts. What pytest refused is shown as error nodes, a file whose
+ * editor text is not what pytest collected is marked unsaved, and whether a collection is running,
+ * whether it failed and why pytest cannot collect go in the state.
  *
- * `by run pytest --collect-only` is the other source, and it is only ever run when the user asks
- * for it ([refresh]). pytest *imports* every test module to collect it, so collecting executes the
- * project's code — its `conftest.by`, every test module's top level. That is a reasonable thing to
- * do on request, to see what pytest itself makes of the project (parametrized cases, collection
- * errors), and not a thing to do on a user's behalf when a project opens or a file is saved. Its
- * result stands until the static model next changes.
+ * Nothing here starts a process. The plugin ran `by run pytest --collect-only` itself on *Refresh*, and
+ * a plain `pytest --collect-only` beside it, which collected the project by another route than the
+ * tree's, and refused a project with a `by check` error that `by` collects; *Refresh* now has `by`
+ * collect again ([ByProgramModel.collectAgain]), and *View Collection Output* shows what `by`'s own
+ * collection wrote ([showCollectionOutput]).
  */
 @Service(Service.Level.PROJECT)
 internal class ByTestNodeService(
@@ -82,20 +74,19 @@ internal class ByTestNodeService(
          */
         data object Idle : State
 
-        /** A pytest collection is running; the previous [tree] (if any) stays on screen meanwhile. */
-        data class Collecting(val tree: ByTestNode?) : State
-
         /**
-         * A tree to show: the server's answer, or — when [fromPytest] — what a collection the user
-         * asked for reported, errors included as nodes. Of the server's: [collecting] while `by` runs
-         * pytest's collection, whose answer will replace this one, and [unavailable] saying why pytest
-         * cannot collect, when the tests are `by`'s reading for that reason.
+         * The server's tests, errors included as nodes: [collecting] while `by` runs pytest's collection,
+         * whose answer will replace this one, [unavailable] saying why pytest cannot collect, when the
+         * tests are `by`'s reading for that reason, and [failed] when the last collection failed because
+         * of an error ([dev.basedpython.pycharm.run.model.ByTestCollectionFacts.failed]), [failedAt] the
+         * file it names, if any.
          */
         data class Collected(
             val tree: ByTestNode,
-            val fromPytest: Boolean,
             val collecting: Boolean = false,
             val unavailable: String? = null,
+            val failed: Boolean = false,
+            val failedAt: VirtualFile? = null,
         ) : State
     }
 
@@ -104,15 +95,10 @@ internal class ByTestNodeService(
         private set
 
     /**
-     * What the last pytest collection ran and printed, verbatim, for *View Collection Output* — one
-     * entry per half, since collection is a `by run pytest` and a plain `pytest` combined.
+     * The project's one *View Collection Output* tab, so asking twice rewrites it instead of stacking
+     * tabs. Held here rather than on the project, whose user data outlives the plugin. EDT only.
      */
-    @Volatile
-    var lastRuns: List<ByCollectionRun> = emptyList()
-        private set
-
-    /** Guards against a second collection while one is in flight. */
-    private val collecting = AtomicBoolean(false)
+    private var outputFile: LightVirtualFile? = null
 
     private val listeners = CopyOnWriteArrayList<() -> Unit>()
 
@@ -263,33 +249,83 @@ internal class ByTestNodeService(
         )
     }
 
-    /**
-     * Shows the server's static answer, when there is one; asks for one when there is not.
-     *
-     * Not while a pytest collection the user asked for is running: its answer is the one they are
-     * waiting for.
-     */
+    /** Shows the server's answer, when there is one; asks for one when there is not. */
     fun showStatic() {
-        if (collecting.get()) return
         val tests = model.projectTests() ?: run {
             // Still nothing, but asked for now, or no longer being asked for, either of which the view says.
             if (state == State.Idle) setState(State.Idle)
             return
         }
+        val collection = tests.collection
         setState(
             State.Collected(
                 buildTree(staticCollection(tests)),
-                fromPytest = false,
-                collecting = tests.collection.collecting,
-                unavailable = tests.collection.unavailable,
+                collecting = collection.collecting,
+                unavailable = collection.unavailable,
+                failed = collection.failed,
+                failedAt = collection.failedAt,
             ),
         )
     }
 
     /**
+     * *Refresh*: has `by` collect the tests again where they are pytest's, and asks for them again
+     * either way ([ByProgramModel.collectAgain]); the answer comes as any other does ([showStatic]).
+     */
+    fun refresh() = model.collectAgain()
+
+    /**
+     * Opens what the last collection of the project holding [at] wrote, as `by` tells of it, in a
+     * read-only tab, rewriting the tab when it is open already. With no [at], the project of the file a
+     * failure names, else of the first test file, else of the first workspace folder: `by` is always
+     * sent a uri, as with none it answers for its first project, and a folder above a project's root is
+     * in none. Any thread; asks off the EDT.
+     */
+    fun showCollectionOutput(at: VirtualFile? = null) {
+        scope.launch {
+            val text = collectionOutputText(at)
+            withContext(Dispatchers.EDT) { open(text) }
+        }
+    }
+
+    /** The text [showCollectionOutput] opens. Waits for `by`: off the EDT. */
+    suspend fun collectionOutputText(at: VirtualFile? = null): String {
+        val answer = (at ?: outputLocation())?.let { model.testCollectionOutput(it) } ?: ByCollectionOutputAnswer.NoneYet
+        val static = BasedPythonSettings.getInstance(project).testCollection == ByTestCollection.STATIC
+        return ByCollectionOutput.render(answer, static)
+    }
+
+    /** Where [showCollectionOutput] asks about when it is not told: see there. */
+    private fun outputLocation(): VirtualFile? {
+        (state as? State.Collected)?.failedAt?.takeIf { it.isValid }?.let { return it }
+        model.projectTests()?.byFile?.keys?.firstOrNull { it.isValid }?.let { return it }
+        return ByServerRoots.of(project).firstOrNull()
+    }
+
+    /**
+     * Opens [text] in the project's one output tab. Read-only except for the moment it is rewritten: a
+     * log of something that already happened, where an accidental keystroke can only lose what it said.
+     */
+    private suspend fun open(text: String) {
+        if (project.isDisposed) return
+        val file = outputFile ?: LightVirtualFile(ByCollectionOutput.FILE_NAME, PlainTextFileType.INSTANCE, "").also { outputFile = it }
+        val document = FileDocumentManager.getInstance().getDocument(file)
+        if (document == null) {
+            file.setContent(null, text, false)
+        } else {
+            edtWriteAction {
+                document.setReadOnly(false)
+                document.setText(text)
+                document.setReadOnly(true)
+            }
+        }
+        OpenFileDescriptor(project, file).navigate(true)
+    }
+
+    /**
      * The server's answer, as the node ids pytest would report for it: in place when the server that
-     * gave it says its `by run` takes `--in-place` ([ByCommandFlags.runsInPlace]), as [collect] would
-     * collect, so a node's target and the outcomes a run reports for it are spelled alike.
+     * gave it says its `by run` takes `--in-place` ([ByCommandFlags.runsInPlace]), as a run of the test
+     * then names it, so a node's target and the outcomes a run reports for it are spelled alike.
      */
     private fun staticCollection(tests: ByProjectTests): ByCollection {
         val inPlace = ByCommandFlags.ofRunning(project).runsInPlace
@@ -338,176 +374,11 @@ internal class ByTestNodeService(
         else -> item.runnableChildren.flatMap(::leaves)
     }
 
-    /**
-     * Runs pytest's own collection, which the user asked for; false when one is already running.
-     *
-     * Cancellable for real: the processes belong to a coroutine under a cancellable progress, and
-     * cancelling it — or closing the project — destroys them, rather than leaving the Cancel button
-     * to wait out whatever an imported test module is doing.
-     */
-    fun refresh(): Boolean {
-        if (!collecting.compareAndSet(false, true)) return false
-        setState(State.Collecting(state.shownTree))
-        scope.launch {
-            try {
-                val collection = withBackgroundProgress(
-                    project,
-                    BasedPythonBundle.message("testNodes.progress"),
-                    cancellable = true,
-                ) { collect() }
-                setState(collected(collection))
-            } catch (e: CancellationException) {
-                // Put back what was there before, rather than a spinner nothing will stop.
-                collecting.set(false)
-                val previous = state.shownTree
-                showStatic()
-                if (state is State.Collecting) {
-                    setState(previous?.let { State.Collected(it, fromPytest = false) } ?: State.Idle)
-                }
-                throw e
-            } catch (e: Exception) {
-                BasedPythonLog.getInstance(project).warn("test collection failed: $e")
-                setState(collected(failure(e.message)))
-            } finally {
-                collecting.set(false)
-            }
-        }
-        return true
-    }
-
-    /**
-     * One `by run --in-place pytest --collect-only -q`, which collects every test of the project, or
-     * from a `by` whose `by run` stages the project, `by run --in-build pytest --collect-only -q` and
-     * the plain-pytest half, as a [ByCollection].
-     */
-    private suspend fun collect(): ByCollection {
-        val cwd = project.basePath?.let { Paths.get(it) }
-        val inPlace = ByCommandFlags.of(project, waitForNewStart = true).runsInPlace
-        val arguments = ByPytestCollect.arguments(inPlace)
-        val label = if (inPlace) IN_PLACE_LABEL else BY_RUN_LABEL
-        val startedAtDisplay = LocalTime.now().format(STARTED_AT_FORMAT)
-        val command = ByCli.commandLine(project, SUBCOMMAND, *arguments.toTypedArray(), cwd = cwd)
-        if (command == null) {
-            val message = BasedPythonBundle.message("testNodes.error.binaryMissing")
-            lastRuns = listOf(ByCollectionRun(
-                label = label,
-                commandLine = "by $SUBCOMMAND ${arguments.joinToString(" ")}",
-                workingDirectory = cwd?.toString(),
-                exitCode = -1,
-                stdout = "",
-                stderr = "",
-                durationMillis = 0,
-                startedAt = startedAtDisplay,
-                failure = message,
-            ))
-            return failure(message)
-        }
-
-        val (output, run) = runRecorded(label, command, cwd, startedAtDisplay)
-        lastRuns = listOf(run)
-        if (output == null) {
-            return failure(BasedPythonBundle.message("testNodes.error.timeout", TIMEOUT.inWholeSeconds))
-        }
-
-        val collection = if (inPlace) {
-            ByPytestCollect.parse(output.stdout, output.stderr, output.exitCode, ByTestSource.IN_PLACE)
-        } else {
-            ByPytestCollect.parse(output.stdout, output.stderr, output.exitCode) + collectPythonTests(cwd)
-        }
-        if (collection.errors.isNotEmpty()) {
-            // The tree only has room for one line per error; the whole report is worth keeping.
-            BasedPythonLog.getInstance(project).warn(
-                "test collection reported ${collection.errors.size} error(s):\n" +
-                    (output.stderr.ifBlank { output.stdout }).trim(),
-            )
-        }
-        return collection
-    }
-
-    /**
-     * The other half of the collection: `python -m pytest --collect-only` in the project itself.
-     *
-     * For a `by` that stages the project: it refuses one with no `.by`, so a project whose tests live in
-     * `.py` files alone has no other collection. In a project with both the staged tree holds the `.py`
-     * as well, and each of its tests is collected by both halves.
-     *
-     * Best-effort by design. A `.by`-only project need not have pytest importable by the interpreter
-     * *this* half resolves, and that is reported as nothing to add rather than as a red node under
-     * every such project. Skipped entirely when no `.py` test file exists.
-     */
-    private suspend fun collectPythonTests(cwd: Path?): ByCollection {
-        // a django project's tests run with django's runner; plain pytest cannot import them, and its
-        // collection would be a red error under every such project
-        if (ByTestRunners.forProject(project) == ByTestRunner.DJANGO) return ByCollection()
-        if (cwd == null || ByPythonTests.find(cwd, limit = 1).isEmpty()) return ByCollection()
-        val python = ByEnvironments.resolvePython(project) ?: return ByCollection()
-        val command = GeneralCommandLine()
-            .withExePath(python.exe.toString())
-            .withParameters(python.prependArgs)
-            .withParameters(ByPytestCollect.pythonArguments(buildDirectories(cwd)))
-            .withCharset(Charsets.UTF_8)
-            .withEnvironment(python.env)
-            .withWorkDirectory(cwd.toFile())
-        val (output, run) = runRecorded(PLAIN_PYTEST_LABEL, command, cwd, LocalTime.now().format(STARTED_AT_FORMAT))
-        lastRuns += run
-        if (output == null || ByPytestCollect.isPytestMissing(output.stderr + output.stdout)) {
-            return ByCollection()
-        }
-        return ByPytestCollect.parse(output.stdout, output.stderr, output.exitCode, ByTestSource.PYTHON)
-    }
-
-    /**
-     * Where `by build` writes this project, so the plain half does not collect it a second time.
-     *
-     * `by`'s answer for [cwd] when the server can give one now, and otherwise the ones it gave last
-     * — see [ByBuildOutputs].
-     */
-    private fun buildDirectories(cwd: Path): List<String> {
-        val outputs = ByBuildOutputs.getInstance(project)
-        val root = LocalFileSystem.getInstance().findFileByNioFile(cwd)
-        return root?.let { outputs.of(it)?.buildDirectory }?.let(::listOf) ?: outputs.buildDirectories
-    }
-
-    /**
-     * Runs [command] until it exits or [TIMEOUT] passes, and records it for *View Collection Output*.
-     * A null output is the timeout; the process has been destroyed by then.
-     */
-    private suspend fun runRecorded(
-        label: String,
-        command: GeneralCommandLine,
-        cwd: Path?,
-        startedAtDisplay: String,
-    ): Pair<ProcessOutput?, ByCollectionRun> {
-        val startedAt = System.currentTimeMillis()
-        val output = withTimeoutOrNull(TIMEOUT) { runCapturing(command) }
-        val run = ByCollectionRun(
-            label = label,
-            commandLine = command.commandLineString,
-            workingDirectory = cwd?.toString(),
-            exitCode = output?.exitCode ?: -1,
-            stdout = output?.stdout.orEmpty(),
-            stderr = output?.stderr.orEmpty(),
-            durationMillis = System.currentTimeMillis() - startedAt,
-            startedAt = startedAtDisplay,
-            failure = if (output == null) BasedPythonBundle.message("testNodes.error.timeout", TIMEOUT.inWholeSeconds) else null,
-        )
-        return output to run
-    }
-
-    private fun collected(collection: ByCollection): State.Collected =
-        State.Collected(tree = buildTree(collection), fromPytest = true)
-
     /** The tree for [collection], its transpiled files named as the sources `by` staged them from. */
     private fun buildTree(collection: ByCollection): ByTestNode =
         ByTestNodes.build(collection, rootName()) { staged -> model.stagedFile(staged)?.name }
 
     private val model: ByProgramModel get() = ByProgramModel.getInstance(project)
-
-    private fun failure(message: String?): ByCollection = ByCollection(
-        errors = listOf(
-            ByCollectionError(null, message?.takeIf { it.isNotBlank() } ?: UNKNOWN_FAILURE),
-        ),
-    )
 
     private fun rootName(): String = BasedPythonBundle.message("testNodes.root")
 
@@ -520,37 +391,9 @@ internal class ByTestNodeService(
         )
     }
 
-    /** The tree a state is showing, if it has one. */
-    private val State.shownTree: ByTestNode?
-        get() = when (this) {
-            is State.Collected -> tree
-            is State.Collecting -> tree
-            State.Idle -> null
-        }
-
     companion object {
         fun getInstance(project: Project): ByTestNodeService = project.service()
 
-        private const val SUBCOMMAND = "run"
         private const val BY_EXTENSION = "by"
-
-        /**
-         * Collection is not supposed to run any test, but importing a module runs whatever sits at
-         * its top level, so a project can hang this on `input()` or a socket that never connects.
-         * Two minutes is far past a real transpile-and-collect and still ends.
-         */
-        private val TIMEOUT = 120_000.milliseconds
-
-        private const val UNKNOWN_FAILURE = "collection failed"
-
-        /** How the two halves of a staged collection are named in *View Collection Output*. */
-        private const val BY_RUN_LABEL = "by run pytest (tests transpiled from .by)"
-
-        /** And the one collection in place. */
-        private const val IN_PLACE_LABEL = "by run --in-place pytest (every test, where the project holds it)"
-        private const val PLAIN_PYTEST_LABEL = "plain pytest (tests already in .py)"
-
-        /** Clock time in the output header; seconds are as precise as this needs to be. */
-        private val STARTED_AT_FORMAT: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm:ss")
     }
 }

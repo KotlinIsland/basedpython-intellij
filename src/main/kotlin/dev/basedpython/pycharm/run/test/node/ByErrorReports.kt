@@ -26,7 +26,10 @@ internal object ByErrorReports {
     /** A longer line is cut to this many characters, the ellipsis among them. */
     const val MAX_LINE = 160
 
-    fun tooltip(report: String): @NlsSafe String {
+    fun tooltip(report: String): @NlsSafe String = tooltipHtml(report).toString()
+
+    /** [tooltip] as HTML, for `setToolTipText(HtmlChunk)`. */
+    fun tooltipHtml(report: String): HtmlChunk {
         val lines = report.trimEnd().lines()
         val kept = if (lines.size <= MAX_LINES) {
             lines
@@ -35,6 +38,6 @@ internal object ByErrorReports {
             lines.take(HEAD_LINES) + BasedPythonBundle.message("testNodes.error.elided", lines.size - HEAD_LINES - tail) + lines.takeLast(tail)
         }
         val text = kept.joinToString("\n") { if (it.length > MAX_LINE) it.take(MAX_LINE - 1) + "…" else it }
-        return HtmlChunk.html().child(HtmlChunk.body().child(HtmlChunk.text(text).wrapWith("pre"))).toString()
+        return HtmlChunk.html().child(HtmlChunk.body().child(HtmlChunk.text(text).wrapWith("pre")))
     }
 }

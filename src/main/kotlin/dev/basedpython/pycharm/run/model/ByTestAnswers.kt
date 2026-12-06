@@ -138,14 +138,14 @@ internal data class ByTestFileAnswer(
             runner = ByTestRunner.of(reply.runner),
             // A `by` from before `source` gives none, and what it gives is its own reading.
             unsaved = reply.unsaved && reply.source == ByTestCollection.PYTEST.id,
-            errors = reply.tests.errors(),
+            errors = reply.tests.errors(collected = reply.source == ByTestCollection.PYTEST.id),
         )
 
-        private fun List<ByTestItemReply>.errors(): List<ByTestFileError> = flatMap { item ->
+        private fun List<ByTestItemReply>.errors(collected: Boolean): List<ByTestFileError> = flatMap { item ->
             if (item.kind == ERROR) {
-                listOf(ByTestFileError(item.message ?: item.name.orEmpty(), item.range?.start?.line, item.summary?.takeIf { it.isNotBlank() }))
+                listOf(ByTestFileError(item.message ?: item.name.orEmpty(), item.range?.start?.line, item.summary?.takeIf { it.isNotBlank() }, collected))
             } else {
-                item.children.errors()
+                item.children.errors(collected)
             }
         }.filter { it.message.isNotBlank() }
     }
@@ -155,8 +155,12 @@ internal data class ByTestFileAnswer(
  * Something pytest refused to collect in a file: its report, the 0-based [line] of the file the error
  * was raised at, where `by` gives one, which is where the tree takes the user, and the one line of the
  * report that says what went wrong, where `by` picks one ([dev.basedpython.pycharm.lsp.ext.ByTestItemReply.summary]).
+ *
+ * [collected] when pytest's collection reported it (the file's `source` is `pytest`), so that collection
+ * failed and wrote why; false when `by`'s reading of the text proves pytest would refuse the file
+ * (`by check`'s `invalid-parametrize` and the like), which nothing collected.
  */
-internal data class ByTestFileError(val message: String, val line: Int? = null, val summary: String? = null)
+internal data class ByTestFileError(val message: String, val line: Int? = null, val summary: String? = null, val collected: Boolean = true)
 
 /**
  * Something pytest refused to collect that `by` gives no file's tests for, the file it names, if any,

@@ -1,5 +1,6 @@
 package dev.basedpython.pycharm.run.test.node
 
+import com.intellij.ide.setToolTipText
 import com.intellij.execution.executors.DefaultDebugExecutor
 import com.intellij.execution.executors.DefaultRunExecutor
 import com.intellij.icons.AllIcons
@@ -54,9 +55,9 @@ import javax.swing.tree.TreePath
 import javax.swing.tree.TreeSelectionModel
 
 /**
- * The "basedpython Tests" tool window: the project's tests — as `by` reads them statically, or as
- * a `--collect-only` the user asked for reported them — with the actions that make it useful: run,
- * debug, and jump to the source.
+ * The "basedpython Tests" tool window: the project's tests — as `by`'s pytest collection found them,
+ * or as `by` reads them from the text — with the actions that make it useful: run, debug, and jump to
+ * the source.
  *
  * What tests exist first, available before anything has run and without running anything. It then
  * carries the outcome of whatever has run since — from any run, since
@@ -72,10 +73,17 @@ internal class ByTestNodePanel(private val project: Project) :
     private val tree = Tree(model)
 
     /**
-     * Why pytest cannot collect, above the tree while it cannot: the tree is `by`'s reading of the
-     * text then, which a user who chose pytest's collection has to be told.
+     * Above the tree while the last collection failed because of an error, with a link to what it wrote:
+     * pytest refused a file or something that is no file's, which the tree shows as error rows and which
+     * stops a run of the project too, or it stopped before it collected anything, when the tree is
+     * `by`'s reading of the text, which a user who chose pytest's collection has to be told, and why.
      */
-    private val unavailableBanner = EditorNotificationPanel(EditorNotificationPanel.Status.Warning).apply { isVisible = false }
+    private val unavailableBanner = EditorNotificationPanel(EditorNotificationPanel.Status.Warning).apply {
+        isVisible = false
+        createActionLabel(BasedPythonBundle.message("testNodes.collectionFailed.showOutput")) {
+            service.showCollectionOutput((service.state as? ByTestNodeService.State.Collected)?.failedAt)
+        }
+    }
 
     /** Per-node outcome, recomputed whenever the tree or the results change. */
     private var states: Map<ByTestNode, ByTestState> = emptyMap()
@@ -158,17 +166,11 @@ internal class ByTestNodePanel(private val project: Project) :
     /** Rebuilds the tree from the service's current state, keeping what the user had expanded. */
     private fun render() {
         val state = service.state
-        val serverCollecting = (state as? ByTestNodeService.State.Collected)?.collecting == true
+        val collected = state as? ByTestNodeService.State.Collected
         val waiting = (state as? ByTestNodeService.State.Idle)?.let { waiting() }
-        tree.setPaintBusy(state is ByTestNodeService.State.Collecting || serverCollecting || waiting?.busy == true)
-        val unavailable = (state as? ByTestNodeService.State.Collected)?.unavailable
-        unavailableBanner.text = unavailable?.let { BasedPythonBundle.message("testNodes.collectionUnavailable", it) }.orEmpty()
-        unavailableBanner.isVisible = unavailable != null
-        val source = when (state) {
-            is ByTestNodeService.State.Collected -> state.tree
-            is ByTestNodeService.State.Collecting -> state.tree
-            ByTestNodeService.State.Idle -> null
-        }
+        tree.setPaintBusy(collected?.collecting == true || waiting?.busy == true)
+        renderBanner(collected)
+        val source = collected?.tree
         renderEmptyText(state, waiting)
 
         val expanded = expandedPaths()
@@ -199,13 +201,27 @@ internal class ByTestNodePanel(private val project: Project) :
     }
 
     /**
+     * The banner above the tree: shown while the last collection failed because of an error, saying so,
+     * and when pytest could not collect at all, that the tests are read from the text and pytest's first
+     * line of why, the whole of it as the tooltip. Its link opens what the collection wrote.
+     */
+    private fun renderBanner(collected: ByTestNodeService.State.Collected?) {
+        val unavailable = collected?.unavailable
+        unavailableBanner.text = when {
+            unavailable != null -> BasedPythonBundle.message("testNodes.collectionUnavailable", unavailable.lineSequence().first().trim())
+            collected?.failed == true -> BasedPythonBundle.message("testNodes.collectionFailed")
+            else -> ""
+        }
+        unavailableBanner.setToolTipText(unavailable?.let(ByErrorReports::tooltipHtml))
+        unavailableBanner.isVisible = unavailable != null || collected?.failed == true
+    }
+
+    /**
      * The text shown when the tree has no rows.
      *
-     * A pytest collection that ran and found nothing is the case worth spelling out: "no tests" is a
-     * conclusion the user has every right to disbelieve, since they can run `pytest --collect-only`
-     * themselves and see some. So that state offers the output that produced it, which carries the
-     * command, its working directory and pytest's own rootdir line. Every empty state offers to run
-     * that collection, since it is never run unasked.
+     * "No tests" is a conclusion the user has every right to disbelieve, since they can run `pytest
+     * --collect-only` themselves and see some. So every empty state offers what `by`'s collection wrote,
+     * which carries the command, its working directory and pytest's own report, and to collect again.
      */
     private fun renderEmptyText(state: ByTestNodeService.State, waiting: Waiting?) {
         val text = tree.emptyText
@@ -215,11 +231,10 @@ internal class ByTestNodePanel(private val project: Project) :
             waiting.action?.let { (label, act) -> text.appendLine(label, SimpleTextAttributes.LINK_PLAIN_ATTRIBUTES) { act() } }
             return
         }
-        if (state is ByTestNodeService.State.Collecting || (state as? ByTestNodeService.State.Collected)?.collecting == true) {
+        if ((state as? ByTestNodeService.State.Collected)?.collecting == true) {
             text.setText(BasedPythonBundle.message("testNodes.collecting"))
             return
         }
-        val collected = state is ByTestNodeService.State.Collected && state.fromPytest
         // "No tests" and "no tests you asked to see" are different answers, and offering Refresh
         // for the second would send the user chasing a collection that is working fine.
         val filteredOut = state is ByTestNodeService.State.Collected && (collectedTree?.testCount ?: 0) > 0
@@ -234,15 +249,11 @@ internal class ByTestNodePanel(private val project: Project) :
             }
             return
         }
-        text.setText(
-            BasedPythonBundle.message(if (collected) "testNodes.empty.collected" else "testNodes.empty"),
-        )
-        if (collected) {
-            text.appendLine(
-                BasedPythonBundle.message("testNodes.action.viewOutput"),
-                SimpleTextAttributes.LINK_PLAIN_ATTRIBUTES,
-            ) { ByShowCollectionOutputAction.show(project) }
-        }
+        text.setText(BasedPythonBundle.message("testNodes.empty"))
+        text.appendLine(
+            BasedPythonBundle.message("testNodes.action.viewOutput"),
+            SimpleTextAttributes.LINK_PLAIN_ATTRIBUTES,
+        ) { service.showCollectionOutput() }
         text.appendLine(
             BasedPythonBundle.message("testNodes.empty.collect"),
             SimpleTextAttributes.LINK_PLAIN_ATTRIBUTES,
@@ -507,6 +518,7 @@ internal class ByTestNodePanel(private val project: Project) :
 
     private fun toolbarActions(): DefaultActionGroup = DefaultActionGroup().apply {
         add(RefreshAction())
+        add(ByShowCollectionOutputAction(project))
         add(filterActions())
         addSeparator()
         add(RunAction())
@@ -597,27 +609,12 @@ internal class ByTestNodePanel(private val project: Project) :
         }
     }
 
-    /**
-     * The tool window's ⋮ menu, set by [ByTestNodeToolWindowFactory].
-     *
-     * *View Collection Output* lives here rather than on the toolbar because it is a diagnostic:
-     * wanted the once, when the tree disagrees with the user's own `pytest --collect-only`, and
-     * clutter every other time.
-     */
-    fun gearActions(): DefaultActionGroup = DefaultActionGroup().apply {
-        add(ByShowCollectionOutputAction(project))
-    }
-
     private inner class RefreshAction : DumbAwareAction(
         BasedPythonBundle.messagePointer("testNodes.action.refresh"),
         BasedPythonBundle.messagePointer("testNodes.action.refresh.description"),
         AllIcons.Actions.Refresh,
     ) {
         override fun getActionUpdateThread(): ActionUpdateThread = ActionUpdateThread.EDT
-
-        override fun update(e: AnActionEvent) {
-            e.presentation.isEnabled = service.state !is ByTestNodeService.State.Collecting
-        }
 
         override fun actionPerformed(e: AnActionEvent) {
             service.refresh()

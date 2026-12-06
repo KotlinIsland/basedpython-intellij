@@ -190,16 +190,28 @@ interface ByServerExtensions {
     fun entryPoint(args: ByEntryPointParams): CompletableFuture<ByEntryPointResponse?>
 
     /**
-     * The tests pytest would collect, from the checker's static model of pytest's collection
-     * rules — for one file, or for every file of every project.
+     * The tests of one file, or of every file of every project: what `by`'s last pytest collection
+     * found where `testCollection` is `pytest` (it collects in the background, in a trusted workspace
+     * only, since collecting imports every test module and so runs the project's code), else its
+     * static model of pytest's collection rules. The plugin never collects itself.
      *
-     * **Why not `pytest --collect-only`.** Collecting imports every test module, which runs its
-     * top-level code; an editor drawing a gutter icon must not execute user code on the user's
-     * behalf. **Why not `textDocument/documentSymbol`.** Whether a declaration is collected depends
-     * on nesting, inheritance, constructors and fixtures — not on anything a symbol outline carries.
+     * **Why not `textDocument/documentSymbol`.** Whether a declaration is collected depends on
+     * nesting, inheritance, constructors and fixtures — not on anything a symbol outline carries.
      */
     @JsonRequest("by/testItems")
     fun testItems(args: ByTestItemsParams): CompletableFuture<ByTestItemsResponse?>
+
+    /**
+     * What the last pytest collection of a project wrote and how it ran, for the *basedpython Tests*
+     * window's *View Collection Output*: `by`'s own staging output and pytest's, in the order written.
+     *
+     * Always asked with a `uri`: without one `by` answers for its first project, which in a workspace
+     * of several is not the one the tree is showing. `null` before any collection of that project has
+     * finished, and for a `uri` no project holds; not advertised, like the other `by/` requests. The
+     * contract is `editor.md`'s *what the collection wrote*.
+     */
+    @JsonRequest("by/testCollectionOutput")
+    fun testCollectionOutput(args: ByTestCollectionOutputParams): CompletableFuture<ByTestCollectionOutput?>
 
     /**
      * The module names `by run` runs each project file under, the project's configured `run.main`,
@@ -1294,6 +1306,39 @@ data class ByTestItemsResponse(
 
 /** `by/testItemsChanged`: [uri]'s tests changed, or with none, the project's. */
 data class ByTestItemsChangedParams(val uri: String? = null)
+
+/**
+ * The project whose collection to tell of: the one whose root is the closest above [uri], a file or a
+ * directory. The server's params are `deny_unknown_fields`, so this holds nothing else.
+ */
+data class ByTestCollectionOutputParams(val uri: String)
+
+/**
+ * What one collection of a project wrote and how it ran, as `by/testCollectionOutput` answers it. Every
+ * field but [output] and [cut] is absent, sent as `null`, for a collection that was never started, as in
+ * a workspace the client does not trust, whose [output] says why.
+ */
+data class ByTestCollectionOutput(
+    /**
+     * The command line `by` ran, its program first: `by collect-tests --out <its own temporary file>
+     * --until-stdin-closes`, and `--python` for an environment the editor chose. Absent when none ran.
+     */
+    val command: List<String>? = null,
+    /** The directory it ran in, the project's root. */
+    val cwd: String? = null,
+    /**
+     * `by collect-tests`' own exit status: 0 whenever it wrote what pytest collected, errors among it, or
+     * why pytest cannot collect, so never the sign of a failed collection, which `by/testItems` gives.
+     */
+    val exitCode: Int? = null,
+    val durationMs: Long? = null,
+    /** When it started, in RFC 3339: `2026-12-06T12:49:52.013971Z` (measured). */
+    val startedAt: String? = null,
+    /** Everything it wrote, standard output and error through one pipe, or why it never started. */
+    val output: String = "",
+    /** Whether `by` cut the middle of [output], marking the place with a `… N bytes cut …` line. */
+    val cut: Boolean = false,
+)
 
 data class ByTestFileReply(
     val uri: String? = null,

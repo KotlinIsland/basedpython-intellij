@@ -7,7 +7,6 @@ import dev.basedpython.pycharm.editor.templates.macro.ByMacroSupport
 import dev.basedpython.pycharm.lsp.ext.ByBuildOutput
 import dev.basedpython.pycharm.lsp.ext.ByBuildOutputParams
 import dev.basedpython.pycharm.navigation.BasedPythonRelatedProvider
-import dev.basedpython.pycharm.run.test.node.ByPytestCollect
 import dev.basedpython.pycharm.testFramework.codeInsightFixture
 import dev.basedpython.pycharm.testFramework.onEdt
 import org.eclipse.lsp4j.jsonrpc.json.MessageJsonHandler
@@ -68,13 +67,5 @@ class ByBuildOutputsTest {
 
         outputs.remember(file, ByBuildOutput(projectRoot = "/p", buildDirectory = "/p/build", generated = "/p/build/pkg/macro.py"))
         assertEquals("build/pkg/macro.py", ByMacroSupport.outPath(fixture.project, file))
-    }
-
-    @Test
-    fun `plain pytest is told to skip every build directory by reported`() = onEdt {
-        assertEquals(
-            listOf("-m", "pytest", "--collect-only", "-q", "--ignore=/p/build"),
-            ByPytestCollect.pythonArguments(listOf("/p/build")),
-        )
     }
 }

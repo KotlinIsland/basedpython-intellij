@@ -3,6 +3,7 @@ package dev.basedpython.pycharm.run.model
 import com.google.gson.Gson
 import com.google.gson.JsonObject
 import dev.basedpython.pycharm.lsp.ext.ByEntryPointResponse
+import dev.basedpython.pycharm.lsp.ext.ByTestCollectionOutput
 import dev.basedpython.pycharm.lsp.ext.ByTestItemReply
 import dev.basedpython.pycharm.lsp.ext.ByTestItemsResponse
 import dev.basedpython.pycharm.run.main.ByMainFunction
@@ -80,6 +81,51 @@ internal object ByReplies {
 
     /** The version of `by` the probes were recorded with. */
     val errorProbesBy: String get() = errorProbes["by"].asString
+
+    private val outputProbes: JsonObject by lazy {
+        val stream = checkNotNull(ByReplies::class.java.getResourceAsStream("/by-replies/test-collection-output.json")) {
+            "by-replies/test-collection-output.json missing from the test classpath"
+        }
+        stream.reader().use { Gson().fromJson(it, JsonObject::class.java) }
+    }
+
+    /**
+     * A project and what a real `by` answered about its collection, recorded in
+     * `by-replies/test-collection-output.json` from `by` main at `50396fd10` with pytest 9.2.0: [items],
+     * `by/testItems` for the whole project once it was not collecting; [output], `by/testCollectionOutput`
+     * with the project's uri then; [before], its answer before any collection had finished. Read as lsp4j
+     * reads them off the wire, the project's root written `/probe`, the interpreter's directory `/python`
+     * and the temporary directory `/tmp`.
+     */
+    class OutputProbe(
+        val files: Map<String, String>,
+        val items: ByTestItemsResponse,
+        val output: ByTestCollectionOutput,
+        val before: ByTestCollectionOutput?,
+    ) {
+        /** The path from the project's root of the file a `file:///probe/…` URI of the answer names. */
+        fun pathOf(uri: String): String = uri.removePrefix(PROBE_ROOT).also { check(it != uri) { "$uri is not the probe's" } }
+    }
+
+    /**
+     * The probe recorded as [name]: `clean`, `broken-conftest` (a `conftest.by` that does not parse),
+     * `broken-import` (a test module using a `.by` that does not parse), `check-error` (a `by check` error
+     * that transpiles), `cut` (more than 256 KiB of `by check`'s report) or `untrusted`.
+     */
+    fun outputProbe(name: String): OutputProbe {
+        val entry = outputProbes.getAsJsonArray("probes").map { it.asJsonObject }.firstOrNull { it["name"].asString == name }
+            ?: error("no recorded probe $name")
+        val gson = MessageJsonHandler(emptyMap()).gson
+        return OutputProbe(
+            files = entry.getAsJsonObject("files").entrySet().associate { (path, text) -> path to text.asString },
+            items = gson.fromJson(entry["testItems"], ByTestItemsResponse::class.java),
+            output = gson.fromJson(entry["output"], ByTestCollectionOutput::class.java),
+            before = entry["outputBefore"]?.takeUnless { it.isJsonNull }?.let { gson.fromJson(it, ByTestCollectionOutput::class.java) },
+        )
+    }
+
+    /** The version of `by` the output probes were recorded with. */
+    val outputProbesBy: String get() = outputProbes["by"].asString
 
     /**
      * A pytest run of a project with a test of each outcome pytest has — a setup error, a teardown error

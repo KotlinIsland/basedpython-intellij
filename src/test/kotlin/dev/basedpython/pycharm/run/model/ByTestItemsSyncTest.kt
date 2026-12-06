@@ -17,6 +17,8 @@ import dev.basedpython.pycharm.lsp.ByExperimental
 import dev.basedpython.pycharm.lsp.ByLspClient
 import dev.basedpython.pycharm.lsp.ByLspServerSupportProvider
 import dev.basedpython.pycharm.lsp.ext.ByRunModulesResponse
+import dev.basedpython.pycharm.lsp.ext.ByTestCollectionOutput
+import dev.basedpython.pycharm.lsp.ext.ByTestCollectionOutputParams
 import dev.basedpython.pycharm.lsp.ext.ByTestFileReply
 import dev.basedpython.pycharm.lsp.ext.ByTestItemReply
 import dev.basedpython.pycharm.lsp.ext.ByTestItemsChangedParams
@@ -38,7 +40,10 @@ import kotlinx.coroutines.withContext
 import org.eclipse.lsp4j.InitializeResult
 import org.eclipse.lsp4j.ServerCapabilities
 import org.eclipse.lsp4j.TextDocumentIdentifier
+import org.eclipse.lsp4j.jsonrpc.ResponseErrorException
 import org.eclipse.lsp4j.jsonrpc.json.MessageJsonHandler
+import org.eclipse.lsp4j.jsonrpc.messages.ResponseError
+import org.eclipse.lsp4j.jsonrpc.messages.ResponseErrorCode
 import org.eclipse.lsp4j.jsonrpc.services.JsonRequest
 import org.eclipse.lsp4j.jsonrpc.services.ServiceEndpoints
 import org.eclipse.lsp4j.services.LanguageServer
@@ -566,7 +571,7 @@ class ByTestItemsSyncTest {
             as LspServerNotificationsHandler
 
     private fun fakeBy(notifies: Boolean, answer: (ByTestItemsParams) -> CompletableFuture<ByTestItemsResponse?>) =
-        FakeTestItemsBy(fixture.project, notifies, answer)
+        FakeTestItemsBy(fixture.project, notifies, answer = answer)
 
     /**
      * A `by` answering `by/testItems` with what [answer] says to each request, which it keeps in [asked],
@@ -575,9 +580,12 @@ class ByTestItemsSyncTest {
     class FakeTestItemsBy(
         override val project: Project,
         notifies: Boolean,
+        /** Answers `by/testCollectionOutput`; null for a `by` from before it, which has no such method. */
+        private val output: ((ByTestCollectionOutputParams) -> CompletableFuture<ByTestCollectionOutput?>)? = null,
         private val answer: (ByTestItemsParams) -> CompletableFuture<ByTestItemsResponse?>,
     ) : LspClient {
         val asked: MutableList<ByTestItemsParams> = CopyOnWriteArrayList()
+        val askedOutput: MutableList<ByTestCollectionOutputParams> = CopyOnWriteArrayList()
         val askedModules = AtomicInteger()
 
         override val initializeResult: InitializeResult =
@@ -587,6 +595,14 @@ class ByTestItemsSyncTest {
             if (method.getAnnotation(JsonRequest::class.java)?.value == "by/runModules") {
                 askedModules.incrementAndGet()
                 return@newProxyInstance CompletableFuture.completedFuture(ByRunModulesResponse())
+            }
+            if (method.getAnnotation(JsonRequest::class.java)?.value == "by/testCollectionOutput") {
+                val params = args!!.single() as ByTestCollectionOutputParams
+                askedOutput += params
+                return@newProxyInstance output?.invoke(params)
+                    ?: CompletableFuture.failedFuture<ByTestCollectionOutput?>(
+                        ResponseErrorException(ResponseError(ResponseErrorCode.MethodNotFound, "Unhandled method by/testCollectionOutput", null)),
+                    )
             }
             check(method.getAnnotation(JsonRequest::class.java)?.value == "by/testItems") { "unexpected ${method.name}" }
             val params = args!!.single() as ByTestItemsParams

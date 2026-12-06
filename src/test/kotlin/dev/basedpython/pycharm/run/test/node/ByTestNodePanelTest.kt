@@ -46,9 +46,8 @@ import kotlin.time.Duration.Companion.seconds
  * The node view's Swing side, under a real platform: that the panel builds, that its toolbar
  * carries actions that survive an update, and that the tree it wraps is there to be filled.
  *
- * Nothing here runs `by`. A panel shows what [ByTestNodeService] holds and collects with pytest only
- * when its own action is used — so this stays a test of the wiring, while what a collection turns
- * into is [ByTestNodesTest]'s subject.
+ * Nothing here runs `by`. A panel shows what [ByTestNodeService] holds — so this stays a test of the
+ * wiring, while what a collection turns into is [ByTestNodesTest]'s subject.
  */
 @TestFixtures
 class ByTestNodePanelTest {
@@ -82,19 +81,14 @@ class ByTestNodePanelTest {
     }
 
     /**
-     * Building the panel runs nothing: it shows what the service already holds — nothing, or the
-     * server's static answer another test in this shared project left behind — and never a pytest
-     * collection nobody asked for.
+     * Building the panel shows what the service already holds — nothing, or the server's answer
+     * another test in this shared project left behind.
      */
     @Test
-    fun `opening the panel runs nothing`() = onEdt {
+    fun `opening the panel shows what the service holds`() = onEdt {
         withPanel { panel ->
             val tree = checkNotNull(find(panel, Tree::class.java))
-            val service = ByTestNodeService.getInstance(fixture.project)
-            val state = service.state
-            assertTrue(state !is ByTestNodeService.State.Collecting, "state was $state")
-            assertTrue((state as? ByTestNodeService.State.Collected)?.fromPytest != true, "state was $state")
-            assertTrue(service.lastRuns.isEmpty(), "ran ${service.lastRuns}")
+            val state = ByTestNodeService.getInstance(fixture.project).state
             if (state == ByTestNodeService.State.Idle) assertEquals(0, tree.model.getChildCount(tree.model.root))
         }
     }

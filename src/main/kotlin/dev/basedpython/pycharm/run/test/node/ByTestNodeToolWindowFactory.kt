@@ -28,8 +28,7 @@ internal class ByTestNodeToolWindowFactory : ToolWindowFactory, DumbAware {
         content.isCloseable = false
         content.setDisposer(panel)
         toolWindow.contentManager.addContent(content)
-        toolWindow.setAdditionalGearActions(panel.gearActions())
-        // What the server already knows; pytest itself is only run from the window's own button.
+        // What the server already knows, which asks it when it has said nothing yet.
         ByTestNodeService.getInstance(project).showStatic()
     }
 }

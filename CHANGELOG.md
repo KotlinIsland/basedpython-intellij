@@ -11,6 +11,22 @@
   console in the Services tool window, and the settings, as the IDE's own servers' rows have, and a
   click on the row opens the settings. Restart and stop act on `buff` too, and a `buff` that stopped
   marks the row as an error and says so.
+- The *basedpython Tests* window says when `by`'s collection failed because of an error, *Collection
+  failed due to an error*, with a link that shows the collection's output: a `conftest` that does
+  not import, where the tests are then read from the text, an error that is no file's, or a test
+  module pytest could not collect.
+
+### Changed
+
+- The tests are collected by `by` alone, which from a `by` newer than 0.0.5 collects even where
+  `by check` finds errors; the window no longer runs `by run pytest --collect-only` or
+  `python -m pytest --collect-only` itself.
+  *Collect Again* on its toolbar has `by` collect again, and where the tests are read from the text
+  reads them again.
+- *View Collection Output*, now on the toolbar, shows what `by`'s last collection of the project ran
+  and wrote: the command, quoted for the shell with how to run it by hand, its directory, exit code,
+  duration, start and output, saying where `by` cut it short, and where none has finished, why. It
+  needs a `by` newer than 0.0.5.
 
 ### Removed
 

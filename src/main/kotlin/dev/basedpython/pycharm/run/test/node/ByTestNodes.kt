@@ -70,9 +70,9 @@ internal data class ByTestNode(
 }
 
 /**
- * Turns the flat node ids of [ByPytestCollect] into the tree the view shows.
+ * Turns the flat node ids of a [ByCollection] into the tree the view shows.
  *
- * pytest reports one line per test — `tests/unit/test_math.py::TestGroup::test_add[1-2]` — which
+ * A node id — `tests/unit/test_math.py::TestGroup::test_add[1-2]` —
  * carries the whole hierarchy in it: directories, the file, any enclosing classes, the function,
  * and the parameters it was generated with. Collection order is preserved at every level, so tests
  * appear in the order they are written rather than alphabetically.
