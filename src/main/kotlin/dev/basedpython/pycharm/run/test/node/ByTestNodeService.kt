@@ -32,6 +32,8 @@ import dev.basedpython.pycharm.util.BasedPythonBundle
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import com.intellij.platform.ide.progress.withBackgroundProgress
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.jetbrains.annotations.TestOnly
@@ -87,6 +89,8 @@ internal class ByTestNodeService(
             val unavailable: String? = null,
             val failed: Boolean = false,
             val failedAt: VirtualFile? = null,
+            /** What *Collect Again* had pytest collect where the tests are the text's: see [ByProgramModel.collectAgain]. */
+            val onRequest: Boolean = false,
         ) : State
     }
 
@@ -264,15 +268,40 @@ internal class ByTestNodeService(
                 unavailable = collection.unavailable,
                 failed = collection.failed,
                 failedAt = collection.failedAt,
+                onRequest = collection.onRequest,
             ),
         )
     }
 
+    /** The *Collect Again* running, until `by` answers it or it is stopped. */
+    @Volatile
+    private var collectingAgain: Job? = null
+
+    /** Whether a *Collect Again* is waiting for `by`'s collection, which [stopCollecting] stops. */
+    val isCollectingAgain: Boolean get() = collectingAgain?.isActive == true
+
     /**
-     * *Refresh*: has `by` collect the tests again where they are pytest's, and asks for them again
-     * either way ([ByProgramModel.collectAgain]); the answer comes as any other does ([showStatic]).
+     * *Collect Again*: has `by` collect every project's tests again ([ByProgramModel.collectAgain]),
+     * under a background progress the user can cancel, as the toolbar's button can while it runs
+     * ([stopCollecting]); the answer comes as any other does ([showStatic]). Nothing while one runs: the
+     * button stops that one instead. Any thread.
      */
-    fun refresh() = model.collectAgain()
+    fun refresh() {
+        synchronized(this) {
+            if (isCollectingAgain) return
+            collectingAgain = scope.launch {
+                withBackgroundProgress(project, BasedPythonBundle.message("testNodes.progress.collectAgain"), cancellable = true) {
+                    model.collectAgain()
+                }
+            }.also { it.invokeOnCompletion { fire() } }
+        }
+        fire()
+    }
+
+    /** Stops the *Collect Again* running, cancelling its request; `by` goes on collecting where the tests are pytest's. */
+    fun stopCollecting() {
+        collectingAgain?.cancel()
+    }
 
     /**
      * Opens what the last collection of the project holding [at] wrote, as `by` tells of it, in a
@@ -384,6 +413,11 @@ internal class ByTestNodeService(
 
     private fun setState(next: State) {
         state = next
+        fire()
+    }
+
+    /** Tells the views to draw again, on the EDT. */
+    private fun fire() {
         ApplicationManager.getApplication().invokeLater(
             { listeners.forEach { it() } },
             ModalityState.any(),

@@ -24,7 +24,7 @@ class ByCollectionOutputTest {
 
     @Test
     fun `the probes were recorded with the by that answers by testCollectionOutput`() {
-        assertEquals("by 0.0.5 (50396fd10 2026-12-06)", ByReplies.outputProbesBy)
+        assertEquals("by 0.0.5 (69ec4b6c6 2026-12-07)", ByReplies.outputProbesBy)
     }
 
     @Test

@@ -21,8 +21,12 @@
 - The tests are collected by `by` alone, which from a `by` newer than 0.0.5 collects even where
   `by check` finds errors; the window no longer runs `by run pytest --collect-only` or
   `python -m pytest --collect-only` itself.
-  *Collect Again* on its toolbar has `by` collect again, and where the tests are read from the text
-  reads them again.
+- *Collect Again* on its toolbar has `by` collect every project's tests again with pytest and shows
+  what it found. While `by` collects, the tree stays as it was and says *collecting…*. Collect Again
+  becomes *Stop Collecting*, which cancels the request, as the progress in the status bar does.
+  Where the tests are read from the text, the tree shows pytest's tests until a test changes, and the
+  banner and *View Collection Output* are about that collection. This needs a `by` newer than 0.0.5;
+  with an older one, Collect Again only reads the tests again.
 - *View Collection Output*, now on the toolbar, shows what `by`'s last collection of the project ran
   and wrote: the command, quoted for the shell with how to run it by hand, its directory, exit code,
   duration, start and output, saying where `by` cut it short, and where none has finished, why. It

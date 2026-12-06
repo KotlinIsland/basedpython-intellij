@@ -228,6 +228,11 @@ internal data class ByTestCollectionFacts(
     val collecting: Boolean = false,
     /** Why pytest cannot collect, when it cannot; the tests are then `by`'s reading. */
     val unavailable: String? = null,
+    /**
+     * These tests are what *Collect Again* had pytest collect while the tests are read from the text,
+     * standing until the text's answer changes ([ByProgramModel.collectAgain]).
+     */
+    val onRequest: Boolean = false,
 ) {
     /**
      * Whether the last collection failed because of an error, which the tree's banner says, with a link

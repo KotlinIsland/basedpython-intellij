@@ -10,13 +10,11 @@ import com.intellij.openapi.util.Disposer
 import com.intellij.openapi.vfs.LocalFileSystem
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.testFramework.LightVirtualFile
-import com.intellij.testFramework.PlatformTestUtil
 import com.intellij.testFramework.junit5.fixture.TestFixtures
 import com.intellij.ui.EditorNotificationPanel
 import com.intellij.ui.HyperlinkLabel
 import dev.basedpython.pycharm.lsp.ext.ByTestCollectionOutput
 import dev.basedpython.pycharm.lsp.ext.ByTestCollectionOutputParams
-import dev.basedpython.pycharm.lsp.ext.ByTestItemsParams
 import dev.basedpython.pycharm.lsp.ext.ByTestItemsResponse
 import dev.basedpython.pycharm.run.model.ByCollectionOutputAnswer
 import dev.basedpython.pycharm.run.model.ByProgramModel
@@ -29,6 +27,7 @@ import dev.basedpython.pycharm.run.test.ByTestCollection
 import dev.basedpython.pycharm.settings.BasedPythonSettings
 import dev.basedpython.pycharm.testFramework.codeInsightFixture
 import dev.basedpython.pycharm.testFramework.onEdt
+import dev.basedpython.pycharm.testFramework.updateAndWait
 import kotlinx.coroutines.delay
 import org.eclipse.lsp4j.jsonrpc.json.MessageJsonHandler
 import org.junit.jupiter.api.AfterEach
@@ -50,7 +49,7 @@ import kotlin.time.TimeSource
  * The *basedpython Tests* window over what a real `by` answered (`by-replies/test-collection-output.json`
  * and `test-items-errors.json`): the banner saying a collection failed because of an error, its link and
  * the toolbar's *View Collection Output* showing what `by/testCollectionOutput` answered, always asked with
- * a uri, and *Refresh* having `by` collect again.
+ * a uri. *Collect Again* is [ByCollectAgainTest]'s.
  *
  * Each recorded project is written out for real, and its answer given with its files' uris, so the
  * answer goes the way a live one does: through the program model to the tree.
@@ -226,7 +225,7 @@ class ByCollectionFailureTest {
         val by = show(written) { CompletableFuture.completedFuture(recorded) }
         withPanel { panel ->
             val toolbar = panel.toolbar as ActionToolbarImpl
-            PlatformTestUtil.waitForFuture(toolbar.updateActionsAsync())
+            toolbar.updateAndWait()
             val action = toolbar.actions.single { it is ByShowCollectionOutputAction }
             val event = AnActionEvent.createEvent(
                 SimpleDataContext.getProjectContext(fixture.project), action.templatePresentation.clone(), "test", ActionUiKind.TOOLBAR, null,
@@ -274,53 +273,5 @@ class ByCollectionFailureTest {
     @Test
     fun `the request is its uri and nothing else, as by refuses a field it does not know`() {
         assertEquals("""{"uri":"file:///p/tests"}""", MessageJsonHandler(emptyMap()).gson.toJson(ByTestCollectionOutputParams("file:///p/tests")))
-    }
-
-    // ---- Refresh ----------------------------------------------------------------------------------
-
-    @Test
-    fun `Refresh has by collect again by taking the tests to the text and back, and an ordinary refresh does not`() = onEdt {
-        val by = by(outputProbe("clean").items)
-        model.answerTestsWith(by)
-
-        model.refreshTestsNow()
-        assertEquals(listOf<String?>("pytest"), by.asked.map { it.testCollection })
-
-        service.refresh()
-        until { by.asked.size == 3 }
-        assertEquals(listOf<String?>("pytest", "static", "pytest"), by.asked.map { it.testCollection })
-        assertTrue(by.asked.all { it.uri == null }, "${by.asked}")
-        until { !model.askingForTests }
-        // The second answer, not the first, is the tree's.
-        assertFalse(model.projectTests()?.byFile.isNullOrEmpty())
-
-        model.refreshTestsNow()
-        assertEquals(listOf<String?>("pytest", "static", "pytest", "pytest"), by.asked.map { it.testCollection })
-    }
-
-    @Test
-    fun `Refresh reads the text again where the tests are the text's, collecting nothing`() = onEdt {
-        val static = by(outputProbe("clean").items)
-        model.answerTestsWith(static)
-        settings.testCollection = ByTestCollection.STATIC
-        service.refresh()
-        until { static.asked.isNotEmpty() && !model.askingForTests }
-        assertEquals(listOf<ByTestItemsParams>(ByTestItemsParams(testCollection = "static")), static.asked)
-
-        settings.testCollection = ByTestCollection.PYTEST
-        val untrusted = by(outputProbe("clean").items)
-        model.answerTestsWith(untrusted)
-        model.trustForTests(false)
-        service.refresh()
-        until { untrusted.asked.isNotEmpty() && !model.askingForTests }
-        assertEquals(listOf<ByTestItemsParams>(ByTestItemsParams(testCollection = "static")), untrusted.asked)
-
-        model.trustForTests(null)
-        // A by from before testCollection takes none, and reads the text.
-        val old = by(outputProbe("clean").items, notifies = false)
-        model.answerTestsWith(old)
-        service.refresh()
-        until { old.asked.isNotEmpty() && !model.askingForTests }
-        assertEquals(listOf(ByTestItemsParams()), old.asked)
     }
 }

@@ -214,6 +214,17 @@ interface ByServerExtensions {
     fun testCollectionOutput(args: ByTestCollectionOutputParams): CompletableFuture<ByTestCollectionOutput?>
 
     /**
+     * Has pytest collect the tests again at once, ending a collection already running, and answers once
+     * that collection, or one that took its place, has finished: with what `by/testItems` answers for
+     * every file, the tests as pytest collected them, even where `by/testItems` reads them from the text.
+     * `null` for a `uri` no project holds. Without a `uri` every project is collected. No time limit:
+     * the client cancels it. Advertised as [dev.basedpython.pycharm.lsp.ByExperimental.COLLECT_TESTS];
+     * the contract is `editor.md`'s *collecting again*.
+     */
+    @JsonRequest("by/collectTests")
+    fun collectTests(args: ByCollectTestsParams): CompletableFuture<ByTestItemsResponse?>
+
+    /**
      * The module names `by run` runs each project file under, the project's configured `run.main`,
      * and optionally one name resolved to its file — all as `by run` itself resolves them.
      */
@@ -1306,6 +1317,9 @@ data class ByTestItemsResponse(
 
 /** `by/testItemsChanged`: [uri]'s tests changed, or with none, the project's. */
 data class ByTestItemsChangedParams(val uri: String? = null)
+
+/** `by/collectTests`: the project whose root is closest above [uri], or every project without one. */
+data class ByCollectTestsParams(val uri: String? = null)
 
 /**
  * The project whose collection to tell of: the one whose root is the closest above [uri], a file or a

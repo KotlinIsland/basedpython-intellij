@@ -107,7 +107,7 @@ internal class ByTestNodePanel(private val project: Project) :
         // Shift-click, Cmd/Ctrl-click and Shift-arrows pick several rows, as in the platform's own
         // trees; every action reads the whole selection ([selectedNodes]).
         tree.selectionModel.selectionMode = TreeSelectionModel.DISCONTIGUOUS_TREE_SELECTION
-        tree.cellRenderer = NodeRenderer { states }
+        tree.cellRenderer = NodeRenderer({ states }, ::rootNote)
         // An error row's tooltip is its whole report; the tree asks the renderer for it.
         ToolTipManager.sharedInstance().registerComponent(tree)
         // Lets the running spinner actually spin: a cell renderer paints once per repaint, so the
@@ -134,7 +134,18 @@ internal class ByTestNodePanel(private val project: Project) :
             add(JBScrollPane(tree), BorderLayout.CENTER)
         })
 
-        service.addListener(this) { render() }
+        // The toolbar too: *Collect Again* turns into *Stop Collecting* and back with the service's
+        // state, and a toolbar in a window without focus would otherwise show the old one until the
+        // mouse next moved over it (measured: still *Stop Collecting* 11 s after `by` had answered).
+        // Only when it turns: a new update cancels the one running.
+        var collectingShown = false
+        service.addListener(this) {
+            render()
+            if (service.isCollectingAgain != collectingShown) {
+                collectingShown = service.isCollectingAgain
+                toolbar.updateActionsAsync()
+            }
+        }
         // An outcome changes what a row looks like, never which rows there are, so it repaints
         // rather than rebuilding — a run reports one of these per test, and rebuilding the tree
         // that often would collapse it under the user mid-run.
@@ -198,6 +209,20 @@ internal class ByTestNodePanel(private val project: Project) :
             restoreExpanded(expanded)
         }
         selectKeys(selected)
+    }
+
+    /**
+     * What the root row says after its count: that a collection is running, while the tree shows the one
+     * before it, or that these are the tests *Collect Again* had pytest collect where the window shows
+     * the text's. Painting calls it: it reads a field and takes no lock.
+     */
+    private fun rootNote(): String? {
+        val collected = service.state as? ByTestNodeService.State.Collected ?: return null
+        return when {
+            collected.collecting -> BasedPythonBundle.message("testNodes.root.collecting")
+            collected.onRequest && collected.unavailable == null -> BasedPythonBundle.message("testNodes.root.onRequest")
+            else -> null
+        }
     }
 
     /**
@@ -361,6 +386,8 @@ internal class ByTestNodePanel(private val project: Project) :
 
     private class NodeRenderer(
         private val states: () -> Map<ByTestNode, ByTestState>,
+        /** What the root row says after its count: a collection running, or whose tests these are. */
+        private val rootNote: () -> String?,
     ) : ColoredTreeCellRenderer() {
         override fun customizeCellRenderer(
             tree: JTree,
@@ -392,6 +419,7 @@ internal class ByTestNodePanel(private val project: Project) :
                     )
                 }
             }
+            if (node.kind == ByTestNodeKind.ROOT) rootNote()?.let { append("  $it", SimpleTextAttributes.GRAYED_ITALIC_ATTRIBUTES) }
         }
 
         /**
@@ -609,6 +637,10 @@ internal class ByTestNodePanel(private val project: Project) :
         }
     }
 
+    /**
+     * *Collect Again*, which while its collection runs is *Stop Collecting*: `by` sets no time limit on
+     * it, so the window is where it is stopped, as is the progress it runs under.
+     */
     private inner class RefreshAction : DumbAwareAction(
         BasedPythonBundle.messagePointer("testNodes.action.refresh"),
         BasedPythonBundle.messagePointer("testNodes.action.refresh.description"),
@@ -616,8 +648,16 @@ internal class ByTestNodePanel(private val project: Project) :
     ) {
         override fun getActionUpdateThread(): ActionUpdateThread = ActionUpdateThread.EDT
 
+        override fun update(e: AnActionEvent) {
+            val stop = service.isCollectingAgain
+            e.presentation.text = BasedPythonBundle.message(if (stop) "testNodes.action.stopCollecting" else "testNodes.action.refresh")
+            e.presentation.description =
+                BasedPythonBundle.message(if (stop) "testNodes.action.stopCollecting.description" else "testNodes.action.refresh.description")
+            e.presentation.icon = if (stop) AllIcons.Actions.Suspend else AllIcons.Actions.Refresh
+        }
+
         override fun actionPerformed(e: AnActionEvent) {
-            service.refresh()
+            if (service.isCollectingAgain) service.stopCollecting() else service.refresh()
         }
     }
 

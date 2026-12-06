@@ -32,6 +32,12 @@ internal object ByExperimental {
      */
     const val TEST_ITEMS_CHANGED: String = "testItemsChanged"
 
+    /**
+     * `by/collectTests`, which has pytest collect the tests again at once and answers with what it
+     * collected, and the exact `collecting` that came with it.
+     */
+    const val COLLECT_TESTS: String = "collectTests"
+
     /** Whether [client] said at `initialize` that it answers the extension [name]. */
     fun advertises(client: LspClient, name: String): Boolean {
         val experimental = client.initializeResult?.capabilities?.experimental as? JsonObject ?: return false

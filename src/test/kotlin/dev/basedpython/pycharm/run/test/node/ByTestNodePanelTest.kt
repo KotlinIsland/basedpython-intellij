@@ -17,7 +17,6 @@ import org.junit.jupiter.api.Assertions.assertFalse
 import com.intellij.openapi.actionSystem.impl.ActionToolbarImpl
 import com.intellij.openapi.actionSystem.impl.SimpleDataContext
 import com.intellij.openapi.util.Disposer
-import com.intellij.testFramework.PlatformTestUtil
 import com.intellij.testFramework.junit5.fixture.TestFixtures
 import com.intellij.platform.lsp.api.LspServerState
 import com.intellij.ui.SimpleColoredComponent
@@ -29,6 +28,7 @@ import dev.basedpython.pycharm.run.model.ByProgramModel
 import dev.basedpython.pycharm.run.model.ByTestItemsSyncTest
 import dev.basedpython.pycharm.testFramework.codeInsightFixture
 import dev.basedpython.pycharm.testFramework.onEdt
+import dev.basedpython.pycharm.testFramework.updateAndWait
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertNull
@@ -227,7 +227,7 @@ class ByTestNodePanelTest {
             // The toolbar holds a group, not a list, until an update has presented it. The update is
             // asynchronous: it finishes inline only when every action's `update` fits the platform's
             // 50 ms fast track, which a loaded machine or a first class load is enough to miss.
-            PlatformTestUtil.waitForFuture(toolbar.updateActionsAsync())
+            toolbar.updateAndWait()
             val actions = toolbar.actions.filter { it.templateText != null }
             assertTrue(actions.size >= 5, "expected the toolbar's actions, got ${actions.map { it.templateText }}")
             val context = SimpleDataContext.getProjectContext(fixture.project)
@@ -290,7 +290,7 @@ class ByTestNodePanelTest {
 
     private fun toolbarAction(panel: ByTestNodePanel, text: String): AnAction {
         val toolbar = panel.toolbar as ActionToolbarImpl
-        PlatformTestUtil.waitForFuture(toolbar.updateActionsAsync())
+        toolbar.updateAndWait()
         return toolbar.actions.single { it.templateText == text }
     }
 

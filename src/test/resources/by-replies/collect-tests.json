@@ -1,0 +1,2169 @@
+{
+ "by": "by 0.0.5 (69ec4b6c6 2026-12-07)",
+ "probes": [
+  {
+   "advertised": true,
+   "collectTests": {
+    "collecting": false,
+    "errors": [],
+    "files": [
+     {
+      "runner": "pytest",
+      "source": "pytest",
+      "tests": [
+       {
+        "children": [],
+        "id": "test_add",
+        "kind": "function",
+        "name": "test_add",
+        "range": {
+         "end": {
+          "character": 21,
+          "line": 1
+         },
+         "start": {
+          "character": 0,
+          "line": 0
+         }
+        },
+        "selectionRange": {
+         "end": {
+          "character": 12,
+          "line": 0
+         },
+         "start": {
+          "character": 4,
+          "line": 0
+         }
+        },
+        "unittest": false
+       },
+       {
+        "children": [],
+        "id": "test_sub",
+        "kind": "function",
+        "name": "test_sub",
+        "range": {
+         "end": {
+          "character": 21,
+          "line": 5
+         },
+         "start": {
+          "character": 0,
+          "line": 4
+         }
+        },
+        "selectionRange": {
+         "end": {
+          "character": 12,
+          "line": 4
+         },
+         "start": {
+          "character": 4,
+          "line": 4
+         }
+        },
+        "unittest": false
+       }
+      ],
+      "uri": "file:///probe/tests/test_calc.by"
+     }
+    ]
+   },
+   "collectTestsElsewhere": null,
+   "collectTestsError": null,
+   "collectTestsForFile": {
+    "collecting": false,
+    "errors": [],
+    "files": [
+     {
+      "runner": "pytest",
+      "source": "pytest",
+      "tests": [
+       {
+        "children": [],
+        "id": "test_add",
+        "kind": "function",
+        "name": "test_add",
+        "range": {
+         "end": {
+          "character": 21,
+          "line": 1
+         },
+         "start": {
+          "character": 0,
+          "line": 0
+         }
+        },
+        "selectionRange": {
+         "end": {
+          "character": 12,
+          "line": 0
+         },
+         "start": {
+          "character": 4,
+          "line": 0
+         }
+        },
+        "unittest": false
+       },
+       {
+        "children": [],
+        "id": "test_sub",
+        "kind": "function",
+        "name": "test_sub",
+        "range": {
+         "end": {
+          "character": 21,
+          "line": 5
+         },
+         "start": {
+          "character": 0,
+          "line": 4
+         }
+        },
+        "selectionRange": {
+         "end": {
+          "character": 12,
+          "line": 4
+         },
+         "start": {
+          "character": 4,
+          "line": 4
+         }
+        },
+        "unittest": false
+       }
+      ],
+      "uri": "file:///probe/tests/test_calc.by"
+     }
+    ]
+   },
+   "collectTestsRefused": {
+    "code": -32602,
+    "message": "JSON parsing failure:\nInvalid request\nMethod: by/collectTests\n error: invalid type: sequence, expected a map"
+   },
+   "collectedAgain": true,
+   "collectingWhileAsked": true,
+   "files": {
+    "pyproject.toml": "[project]\nname = \"probe\"\nversion = \"0.1.0\"\nrequires-python = \">=3.12\"\ndependencies = []\n\n[dependency-groups]\ndev = [\"pytest\"]\n\n[tool.pytest.ini_options]\ntestpaths = [\"tests\"]\n\n[tool.basedpython]\n",
+    "tests/test_calc.by": "def test_add():\n    assert 1 + 1 == 2\n\n\ndef test_sub():\n    assert 3 - 1 == 2\n"
+   },
+   "name": "clean",
+   "outputAfter": {
+    "command": [
+     "/probe/.venv/bin/by",
+     "collect-tests",
+     "--out",
+     "/tmp/by-collect-jvhgrB/collected.json",
+     "--until-stdin-closes"
+    ],
+    "cut": false,
+    "cwd": "/probe",
+    "durationMs": 454,
+    "exitCode": 0,
+    "output": "tests/test_calc.by::test_add\ntests/test_calc.by::test_sub\n\n2 tests collected in 0.00s\n",
+    "startedAt": "2026-12-06T18:25:04.57857Z"
+   },
+   "outputBefore": {
+    "command": [
+     "/probe/.venv/bin/by",
+     "collect-tests",
+     "--out",
+     "/tmp/by-collect-jMv3jz/collected.json",
+     "--until-stdin-closes"
+    ],
+    "cut": false,
+    "cwd": "/probe",
+    "durationMs": 508,
+    "exitCode": 0,
+    "output": "tests/test_calc.by::test_add\ntests/test_calc.by::test_sub\n\n2 tests collected in 0.00s\n",
+    "startedAt": "2026-12-06T18:25:03.833192Z"
+   },
+   "testCollection": "pytest",
+   "testItems": {
+    "collecting": false,
+    "errors": [],
+    "files": [
+     {
+      "runner": "pytest",
+      "source": "pytest",
+      "tests": [
+       {
+        "children": [],
+        "id": "test_add",
+        "kind": "function",
+        "name": "test_add",
+        "range": {
+         "end": {
+          "character": 21,
+          "line": 1
+         },
+         "start": {
+          "character": 0,
+          "line": 0
+         }
+        },
+        "selectionRange": {
+         "end": {
+          "character": 12,
+          "line": 0
+         },
+         "start": {
+          "character": 4,
+          "line": 0
+         }
+        },
+        "unittest": false
+       },
+       {
+        "children": [],
+        "id": "test_sub",
+        "kind": "function",
+        "name": "test_sub",
+        "range": {
+         "end": {
+          "character": 21,
+          "line": 5
+         },
+         "start": {
+          "character": 0,
+          "line": 4
+         }
+        },
+        "selectionRange": {
+         "end": {
+          "character": 12,
+          "line": 4
+         },
+         "start": {
+          "character": 4,
+          "line": 4
+         }
+        },
+        "unittest": false
+       }
+      ],
+      "uri": "file:///probe/tests/test_calc.by"
+     }
+    ]
+   },
+   "testItemsAfter": {
+    "collecting": false,
+    "errors": [],
+    "files": [
+     {
+      "runner": "pytest",
+      "source": "pytest",
+      "tests": [
+       {
+        "children": [],
+        "id": "test_add",
+        "kind": "function",
+        "name": "test_add",
+        "range": {
+         "end": {
+          "character": 21,
+          "line": 1
+         },
+         "start": {
+          "character": 0,
+          "line": 0
+         }
+        },
+        "selectionRange": {
+         "end": {
+          "character": 12,
+          "line": 0
+         },
+         "start": {
+          "character": 4,
+          "line": 0
+         }
+        },
+        "unittest": false
+       },
+       {
+        "children": [],
+        "id": "test_sub",
+        "kind": "function",
+        "name": "test_sub",
+        "range": {
+         "end": {
+          "character": 21,
+          "line": 5
+         },
+         "start": {
+          "character": 0,
+          "line": 4
+         }
+        },
+        "selectionRange": {
+         "end": {
+          "character": 12,
+          "line": 4
+         },
+         "start": {
+          "character": 4,
+          "line": 4
+         }
+        },
+        "unittest": false
+       }
+      ],
+      "uri": "file:///probe/tests/test_calc.by"
+     }
+    ]
+   },
+   "testItemsChanged": [
+    {
+     "beforeAnswer": true,
+     "params": {}
+    }
+   ],
+   "what": "a project whose tests collect, two tests in a .by"
+  },
+  {
+   "advertised": true,
+   "collectTests": {
+    "collecting": false,
+    "collectionUnavailable": "pytest stopped before it collected anything: ImportError while loading conftest '/probe/tests/conftest.by'.\n  File \"/probe/tests/conftest.by\", line 4\n    def broken(:\n               ^\nSyntaxError: Expected a parameter or the end of the parameter list",
+    "errors": [],
+    "files": [
+     {
+      "runner": "pytest",
+      "source": "static",
+      "tests": [
+       {
+        "children": [],
+        "id": "test_add",
+        "kind": "function",
+        "name": "test_add",
+        "range": {
+         "end": {
+          "character": 21,
+          "line": 1
+         },
+         "start": {
+          "character": 0,
+          "line": 0
+         }
+        },
+        "selectionRange": {
+         "end": {
+          "character": 12,
+          "line": 0
+         },
+         "start": {
+          "character": 4,
+          "line": 0
+         }
+        },
+        "unittest": false
+       },
+       {
+        "children": [],
+        "id": "test_sub",
+        "kind": "function",
+        "name": "test_sub",
+        "range": {
+         "end": {
+          "character": 21,
+          "line": 5
+         },
+         "start": {
+          "character": 0,
+          "line": 4
+         }
+        },
+        "selectionRange": {
+         "end": {
+          "character": 12,
+          "line": 4
+         },
+         "start": {
+          "character": 4,
+          "line": 4
+         }
+        },
+        "unittest": false
+       }
+      ],
+      "uri": "file:///probe/tests/test_calc.by"
+     }
+    ]
+   },
+   "collectTestsElsewhere": null,
+   "collectTestsError": null,
+   "collectTestsForFile": {
+    "collecting": false,
+    "collectionUnavailable": "pytest stopped before it collected anything: ImportError while loading conftest '/probe/tests/conftest.by'.\n  File \"/probe/tests/conftest.by\", line 4\n    def broken(:\n               ^\nSyntaxError: Expected a parameter or the end of the parameter list",
+    "errors": [],
+    "files": [
+     {
+      "runner": "pytest",
+      "source": "static",
+      "tests": [
+       {
+        "children": [],
+        "id": "test_add",
+        "kind": "function",
+        "name": "test_add",
+        "range": {
+         "end": {
+          "character": 21,
+          "line": 1
+         },
+         "start": {
+          "character": 0,
+          "line": 0
+         }
+        },
+        "selectionRange": {
+         "end": {
+          "character": 12,
+          "line": 0
+         },
+         "start": {
+          "character": 4,
+          "line": 0
+         }
+        },
+        "unittest": false
+       },
+       {
+        "children": [],
+        "id": "test_sub",
+        "kind": "function",
+        "name": "test_sub",
+        "range": {
+         "end": {
+          "character": 21,
+          "line": 5
+         },
+         "start": {
+          "character": 0,
+          "line": 4
+         }
+        },
+        "selectionRange": {
+         "end": {
+          "character": 12,
+          "line": 4
+         },
+         "start": {
+          "character": 4,
+          "line": 4
+         }
+        },
+        "unittest": false
+       }
+      ],
+      "uri": "file:///probe/tests/test_calc.by"
+     }
+    ]
+   },
+   "collectTestsRefused": {
+    "code": -32602,
+    "message": "JSON parsing failure:\nInvalid request\nMethod: by/collectTests\n error: invalid type: sequence, expected a map"
+   },
+   "collectedAgain": true,
+   "collectingWhileAsked": true,
+   "files": {
+    "pyproject.toml": "[project]\nname = \"probe\"\nversion = \"0.1.0\"\nrequires-python = \">=3.12\"\ndependencies = []\n\n[dependency-groups]\ndev = [\"pytest\"]\n\n[tool.pytest.ini_options]\ntestpaths = [\"tests\"]\n\n[tool.basedpython]\n",
+    "tests/conftest.by": "import pytest\n\n\ndef broken(:\n    pass\n",
+    "tests/test_calc.by": "def test_add():\n    assert 1 + 1 == 2\n\n\ndef test_sub():\n    assert 3 - 1 == 2\n"
+   },
+   "name": "broken-conftest",
+   "outputAfter": {
+    "command": [
+     "/probe/.venv/bin/by",
+     "collect-tests",
+     "--out",
+     "/tmp/by-collect-RLjfpI/collected.json",
+     "--until-stdin-closes"
+    ],
+    "cut": false,
+    "cwd": "/probe",
+    "durationMs": 469,
+    "exitCode": 0,
+    "output": "error[invalid-syntax]: Expected a parameter or the end of the parameter list\n --> tests/conftest.by:4:12\n  |\n4 | def broken(:\n  |            ^\n\nerror[invalid-syntax]: Expected `)`, found newline\n --> tests/conftest.by:4:13\n  |\n4 | def broken(:\n  |             ^\n\nFound 2 diagnostics\nImportError while loading conftest '/probe/tests/conftest.by'.\n  File \"/probe/tests/conftest.by\", line 4\n    def broken(:\n               ^\nSyntaxError: Expected a parameter or the end of the parameter list\n",
+    "startedAt": "2026-12-06T18:25:06.335749Z"
+   },
+   "outputBefore": {
+    "command": [
+     "/probe/.venv/bin/by",
+     "collect-tests",
+     "--out",
+     "/tmp/by-collect-m34h3Y/collected.json",
+     "--until-stdin-closes"
+    ],
+    "cut": false,
+    "cwd": "/probe",
+    "durationMs": 501,
+    "exitCode": 0,
+    "output": "error[invalid-syntax]: Expected a parameter or the end of the parameter list\n --> tests/conftest.by:4:12\n  |\n4 | def broken(:\n  |            ^\n\nerror[invalid-syntax]: Expected `)`, found newline\n --> tests/conftest.by:4:13\n  |\n4 | def broken(:\n  |             ^\n\nFound 2 diagnostics\nImportError while loading conftest '/probe/tests/conftest.by'.\n  File \"/probe/tests/conftest.by\", line 4\n    def broken(:\n               ^\nSyntaxError: Expected a parameter or the end of the parameter list\n",
+    "startedAt": "2026-12-06T18:25:05.588002Z"
+   },
+   "testCollection": "pytest",
+   "testItems": {
+    "collecting": false,
+    "collectionUnavailable": "pytest stopped before it collected anything: ImportError while loading conftest '/probe/tests/conftest.by'.\n  File \"/probe/tests/conftest.by\", line 4\n    def broken(:\n               ^\nSyntaxError: Expected a parameter or the end of the parameter list",
+    "errors": [],
+    "files": [
+     {
+      "runner": "pytest",
+      "source": "static",
+      "tests": [
+       {
+        "children": [],
+        "id": "test_add",
+        "kind": "function",
+        "name": "test_add",
+        "range": {
+         "end": {
+          "character": 21,
+          "line": 1
+         },
+         "start": {
+          "character": 0,
+          "line": 0
+         }
+        },
+        "selectionRange": {
+         "end": {
+          "character": 12,
+          "line": 0
+         },
+         "start": {
+          "character": 4,
+          "line": 0
+         }
+        },
+        "unittest": false
+       },
+       {
+        "children": [],
+        "id": "test_sub",
+        "kind": "function",
+        "name": "test_sub",
+        "range": {
+         "end": {
+          "character": 21,
+          "line": 5
+         },
+         "start": {
+          "character": 0,
+          "line": 4
+         }
+        },
+        "selectionRange": {
+         "end": {
+          "character": 12,
+          "line": 4
+         },
+         "start": {
+          "character": 4,
+          "line": 4
+         }
+        },
+        "unittest": false
+       }
+      ],
+      "uri": "file:///probe/tests/test_calc.by"
+     }
+    ]
+   },
+   "testItemsAfter": {
+    "collecting": false,
+    "collectionUnavailable": "pytest stopped before it collected anything: ImportError while loading conftest '/probe/tests/conftest.by'.\n  File \"/probe/tests/conftest.by\", line 4\n    def broken(:\n               ^\nSyntaxError: Expected a parameter or the end of the parameter list",
+    "errors": [],
+    "files": [
+     {
+      "runner": "pytest",
+      "source": "static",
+      "tests": [
+       {
+        "children": [],
+        "id": "test_add",
+        "kind": "function",
+        "name": "test_add",
+        "range": {
+         "end": {
+          "character": 21,
+          "line": 1
+         },
+         "start": {
+          "character": 0,
+          "line": 0
+         }
+        },
+        "selectionRange": {
+         "end": {
+          "character": 12,
+          "line": 0
+         },
+         "start": {
+          "character": 4,
+          "line": 0
+         }
+        },
+        "unittest": false
+       },
+       {
+        "children": [],
+        "id": "test_sub",
+        "kind": "function",
+        "name": "test_sub",
+        "range": {
+         "end": {
+          "character": 21,
+          "line": 5
+         },
+         "start": {
+          "character": 0,
+          "line": 4
+         }
+        },
+        "selectionRange": {
+         "end": {
+          "character": 12,
+          "line": 4
+         },
+         "start": {
+          "character": 4,
+          "line": 4
+         }
+        },
+        "unittest": false
+       }
+      ],
+      "uri": "file:///probe/tests/test_calc.by"
+     }
+    ]
+   },
+   "testItemsChanged": [
+    {
+     "beforeAnswer": true,
+     "params": {}
+    }
+   ],
+   "what": "a tests/conftest.by that does not parse, beside a test module that would collect"
+  },
+  {
+   "advertised": true,
+   "collectTests": {
+    "collecting": false,
+    "errors": [],
+    "files": [
+     {
+      "runner": "pytest",
+      "source": "pytest",
+      "tests": [
+       {
+        "children": [],
+        "id": "test_add",
+        "kind": "function",
+        "name": "test_add",
+        "range": {
+         "end": {
+          "character": 21,
+          "line": 1
+         },
+         "start": {
+          "character": 0,
+          "line": 0
+         }
+        },
+        "selectionRange": {
+         "end": {
+          "character": 12,
+          "line": 0
+         },
+         "start": {
+          "character": 4,
+          "line": 0
+         }
+        },
+        "unittest": false
+       },
+       {
+        "children": [],
+        "id": "test_sub",
+        "kind": "function",
+        "name": "test_sub",
+        "range": {
+         "end": {
+          "character": 21,
+          "line": 5
+         },
+         "start": {
+          "character": 0,
+          "line": 4
+         }
+        },
+        "selectionRange": {
+         "end": {
+          "character": 12,
+          "line": 4
+         },
+         "start": {
+          "character": 4,
+          "line": 4
+         }
+        },
+        "unittest": false
+       }
+      ],
+      "uri": "file:///probe/tests/test_calc.by"
+     },
+     {
+      "runner": "pytest",
+      "source": "pytest",
+      "tests": [
+       {
+        "children": [],
+        "kind": "error",
+        "message": "tests/test_uses.by:1: in <module>\n    from helpers import shared\nE   ImportError: lazy import of 'helpers.shared' raised an exception during resolution\n\nThe above exception was the direct cause of the following exception:\n.venv/lib/python3.15/site-packages/_pytest/python.py:528: in importtestmodule\n    mod = import_path(\n.venv/lib/python3.15/site-packages/_pytest/pathlib.py:640: in import_path\n    importlib.import_module(module_name)\n/python/lib/python3.15/importlib/__init__.py:88: in import_module\n    return _bootstrap._gcd_import(name[level:], package, level)\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n<frozen importlib._bootstrap>:1389: in _gcd_import\n    ???\n<frozen importlib._bootstrap>:1353: in _find_and_load\n    ???\n<frozen importlib._bootstrap>:1249: in _find_and_load_unlocked\n    ???\n<frozen importlib._bootstrap>:857: in _load_unlocked\n    ???\n<frozen importlib._bootstrap_external>:751: in exec_module\n    ???\n<frozen importlib._bootstrap>:491: in _call_with_frames_removed\n    ???\ntests/test_uses.by:3: in <module>\n    VALUE = shared(1)\n            ^^^^^^\n<frozen importlib._bootstrap>:1353: in _find_and_load\n    ???\n<frozen importlib._bootstrap>:1249: in _find_and_load_unlocked\n    ???\n<frozen importlib._bootstrap>:857: in _load_unlocked\n    ???\n<frozen importlib._bootstrap_external>:747: in exec_module\n    ???\nE     File \"/probe/tests/helpers.by\", line 2\nE       return value\nE       ^^^^^^\nE   SyntaxError: Expected an expression",
+        "name": "test_uses.by",
+        "range": {
+         "end": {
+          "character": 0,
+          "line": 3
+         },
+         "start": {
+          "character": 0,
+          "line": 2
+         }
+        },
+        "selectionRange": {
+         "end": {
+          "character": 0,
+          "line": 3
+         },
+         "start": {
+          "character": 0,
+          "line": 2
+         }
+        },
+        "summary": "SyntaxError: Expected an expression",
+        "unittest": false
+       }
+      ],
+      "uri": "file:///probe/tests/test_uses.by"
+     }
+    ]
+   },
+   "collectTestsElsewhere": null,
+   "collectTestsError": null,
+   "collectTestsForFile": {
+    "collecting": false,
+    "errors": [],
+    "files": [
+     {
+      "runner": "pytest",
+      "source": "pytest",
+      "tests": [
+       {
+        "children": [],
+        "id": "test_add",
+        "kind": "function",
+        "name": "test_add",
+        "range": {
+         "end": {
+          "character": 21,
+          "line": 1
+         },
+         "start": {
+          "character": 0,
+          "line": 0
+         }
+        },
+        "selectionRange": {
+         "end": {
+          "character": 12,
+          "line": 0
+         },
+         "start": {
+          "character": 4,
+          "line": 0
+         }
+        },
+        "unittest": false
+       },
+       {
+        "children": [],
+        "id": "test_sub",
+        "kind": "function",
+        "name": "test_sub",
+        "range": {
+         "end": {
+          "character": 21,
+          "line": 5
+         },
+         "start": {
+          "character": 0,
+          "line": 4
+         }
+        },
+        "selectionRange": {
+         "end": {
+          "character": 12,
+          "line": 4
+         },
+         "start": {
+          "character": 4,
+          "line": 4
+         }
+        },
+        "unittest": false
+       }
+      ],
+      "uri": "file:///probe/tests/test_calc.by"
+     },
+     {
+      "runner": "pytest",
+      "source": "pytest",
+      "tests": [
+       {
+        "children": [],
+        "kind": "error",
+        "message": "tests/test_uses.by:1: in <module>\n    from helpers import shared\nE   ImportError: lazy import of 'helpers.shared' raised an exception during resolution\n\nThe above exception was the direct cause of the following exception:\n.venv/lib/python3.15/site-packages/_pytest/python.py:528: in importtestmodule\n    mod = import_path(\n.venv/lib/python3.15/site-packages/_pytest/pathlib.py:640: in import_path\n    importlib.import_module(module_name)\n/python/lib/python3.15/importlib/__init__.py:88: in import_module\n    return _bootstrap._gcd_import(name[level:], package, level)\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n<frozen importlib._bootstrap>:1389: in _gcd_import\n    ???\n<frozen importlib._bootstrap>:1353: in _find_and_load\n    ???\n<frozen importlib._bootstrap>:1249: in _find_and_load_unlocked\n    ???\n<frozen importlib._bootstrap>:857: in _load_unlocked\n    ???\n<frozen importlib._bootstrap_external>:751: in exec_module\n    ???\n<frozen importlib._bootstrap>:491: in _call_with_frames_removed\n    ???\ntests/test_uses.by:3: in <module>\n    VALUE = shared(1)\n            ^^^^^^\n<frozen importlib._bootstrap>:1353: in _find_and_load\n    ???\n<frozen importlib._bootstrap>:1249: in _find_and_load_unlocked\n    ???\n<frozen importlib._bootstrap>:857: in _load_unlocked\n    ???\n<frozen importlib._bootstrap_external>:747: in exec_module\n    ???\nE     File \"/probe/tests/helpers.by\", line 2\nE       return value\nE       ^^^^^^\nE   SyntaxError: Expected an expression",
+        "name": "test_uses.by",
+        "range": {
+         "end": {
+          "character": 0,
+          "line": 3
+         },
+         "start": {
+          "character": 0,
+          "line": 2
+         }
+        },
+        "selectionRange": {
+         "end": {
+          "character": 0,
+          "line": 3
+         },
+         "start": {
+          "character": 0,
+          "line": 2
+         }
+        },
+        "summary": "SyntaxError: Expected an expression",
+        "unittest": false
+       }
+      ],
+      "uri": "file:///probe/tests/test_uses.by"
+     }
+    ]
+   },
+   "collectTestsRefused": {
+    "code": -32602,
+    "message": "JSON parsing failure:\nInvalid request\nMethod: by/collectTests\n error: invalid type: sequence, expected a map"
+   },
+   "collectedAgain": true,
+   "collectingWhileAsked": true,
+   "files": {
+    "pyproject.toml": "[project]\nname = \"probe\"\nversion = \"0.1.0\"\nrequires-python = \">=3.12\"\ndependencies = []\n\n[dependency-groups]\ndev = [\"pytest\"]\n\n[tool.pytest.ini_options]\ntestpaths = [\"tests\"]\n\n[tool.basedpython]\n",
+    "tests/helpers.by": "def shared(value:\n    return value\n",
+    "tests/test_calc.by": "def test_add():\n    assert 1 + 1 == 2\n\n\ndef test_sub():\n    assert 3 - 1 == 2\n",
+    "tests/test_uses.by": "from helpers import shared\n\nVALUE = shared(1)\n\n\ndef test_shared():\n    assert VALUE == 1\n"
+   },
+   "name": "broken-import",
+   "outputAfter": {
+    "command": [
+     "/probe/.venv/bin/by",
+     "collect-tests",
+     "--out",
+     "/tmp/by-collect-OI2P0L/collected.json",
+     "--until-stdin-closes"
+    ],
+    "cut": false,
+    "cwd": "/probe",
+    "durationMs": 484,
+    "exitCode": 0,
+    "output": "error[invalid-syntax]: Expected `)`, found newline\n --> tests/helpers.by:1:18\n  |\n1 | def shared(value:\n  |                  ^\n\nerror[invalid-syntax]: Expected an expression\n --> tests/helpers.by:2:5\n  |\n2 |     return value\n  |     ^^^^^^\n\nFound 2 diagnostics\ntests/test_calc.by::test_add\ntests/test_calc.by::test_sub\n\n==================================== ERRORS ====================================\n_____________________ ERROR collecting tests/test_uses.by ______________________\ntests/test_uses.by:1: in <module>\n    from helpers import shared\nE   ImportError: lazy import of 'helpers.shared' raised an exception during resolution\n\nThe above exception was the direct cause of the following exception:\n.venv/lib/python3.15/site-packages/_pytest/python.py:528: in importtestmodule\n    mod = import_path(\n.venv/lib/python3.15/site-packages/_pytest/pathlib.py:640: in import_path\n    importlib.import_module(module_name)\n/python/lib/python3.15/importlib/__init__.py:88: in import_module\n    return _bootstrap._gcd_import(name[level:], package, level)\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n<frozen importlib._bootstrap>:1389: in _gcd_import\n    ???\n<frozen importlib._bootstrap>:1353: in _find_and_load\n    ???\n<frozen importlib._bootstrap>:1249: in _find_and_load_unlocked\n    ???\n<frozen importlib._bootstrap>:857: in _load_unlocked\n    ???\n<frozen importlib._bootstrap_external>:751: in exec_module\n    ???\n<frozen importlib._bootstrap>:491: in _call_with_frames_removed\n    ???\ntests/test_uses.by:3: in <module>\n    VALUE = shared(1)\n            ^^^^^^\n<frozen importlib._bootstrap>:1353: in _find_and_load\n    ???\n<frozen importlib._bootstrap>:1249: in _find_and_load_unlocked\n    ???\n<frozen importlib._bootstrap>:857: in _load_unlocked\n    ???\n<frozen importlib._bootstrap_external>:747: in exec_module\n    ???\nE     File \"/probe/tests/helpers.by\", line 2\nE       return value\nE       ^^^^^^\nE   SyntaxError: Expected an expression\n=========================== short test summary info ============================\nERROR tests/test_uses.by\n2 tests collected, 1 error in 0.03s\n",
+    "startedAt": "2026-12-06T18:25:08.189797Z"
+   },
+   "outputBefore": {
+    "command": [
+     "/probe/.venv/bin/by",
+     "collect-tests",
+     "--out",
+     "/tmp/by-collect-hAw3NZ/collected.json",
+     "--until-stdin-closes"
+    ],
+    "cut": false,
+    "cwd": "/probe",
+    "durationMs": 527,
+    "exitCode": 0,
+    "output": "error[invalid-syntax]: Expected `)`, found newline\n --> tests/helpers.by:1:18\n  |\n1 | def shared(value:\n  |                  ^\n\nerror[invalid-syntax]: Expected an expression\n --> tests/helpers.by:2:5\n  |\n2 |     return value\n  |     ^^^^^^\n\nFound 2 diagnostics\ntests/test_calc.by::test_add\ntests/test_calc.by::test_sub\n\n==================================== ERRORS ====================================\n_____________________ ERROR collecting tests/test_uses.by ______________________\ntests/test_uses.by:1: in <module>\n    from helpers import shared\nE   ImportError: lazy import of 'helpers.shared' raised an exception during resolution\n\nThe above exception was the direct cause of the following exception:\n.venv/lib/python3.15/site-packages/_pytest/python.py:528: in importtestmodule\n    mod = import_path(\n.venv/lib/python3.15/site-packages/_pytest/pathlib.py:640: in import_path\n    importlib.import_module(module_name)\n/python/lib/python3.15/importlib/__init__.py:88: in import_module\n    return _bootstrap._gcd_import(name[level:], package, level)\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n<frozen importlib._bootstrap>:1389: in _gcd_import\n    ???\n<frozen importlib._bootstrap>:1353: in _find_and_load\n    ???\n<frozen importlib._bootstrap>:1249: in _find_and_load_unlocked\n    ???\n<frozen importlib._bootstrap>:857: in _load_unlocked\n    ???\n<frozen importlib._bootstrap_external>:751: in exec_module\n    ???\n<frozen importlib._bootstrap>:491: in _call_with_frames_removed\n    ???\ntests/test_uses.by:3: in <module>\n    VALUE = shared(1)\n            ^^^^^^\n<frozen importlib._bootstrap>:1353: in _find_and_load\n    ???\n<frozen importlib._bootstrap>:1249: in _find_and_load_unlocked\n    ???\n<frozen importlib._bootstrap>:857: in _load_unlocked\n    ???\n<frozen importlib._bootstrap_external>:747: in exec_module\n    ???\nE     File \"/probe/tests/helpers.by\", line 2\nE       return value\nE       ^^^^^^\nE   SyntaxError: Expected an expression\n=========================== short test summary info ============================\nERROR tests/test_uses.by\n2 tests collected, 1 error in 0.03s\n",
+    "startedAt": "2026-12-06T18:25:07.360127Z"
+   },
+   "testCollection": "pytest",
+   "testItems": {
+    "collecting": false,
+    "errors": [],
+    "files": [
+     {
+      "runner": "pytest",
+      "source": "pytest",
+      "tests": [
+       {
+        "children": [],
+        "id": "test_add",
+        "kind": "function",
+        "name": "test_add",
+        "range": {
+         "end": {
+          "character": 21,
+          "line": 1
+         },
+         "start": {
+          "character": 0,
+          "line": 0
+         }
+        },
+        "selectionRange": {
+         "end": {
+          "character": 12,
+          "line": 0
+         },
+         "start": {
+          "character": 4,
+          "line": 0
+         }
+        },
+        "unittest": false
+       },
+       {
+        "children": [],
+        "id": "test_sub",
+        "kind": "function",
+        "name": "test_sub",
+        "range": {
+         "end": {
+          "character": 21,
+          "line": 5
+         },
+         "start": {
+          "character": 0,
+          "line": 4
+         }
+        },
+        "selectionRange": {
+         "end": {
+          "character": 12,
+          "line": 4
+         },
+         "start": {
+          "character": 4,
+          "line": 4
+         }
+        },
+        "unittest": false
+       }
+      ],
+      "uri": "file:///probe/tests/test_calc.by"
+     },
+     {
+      "runner": "pytest",
+      "source": "pytest",
+      "tests": [
+       {
+        "children": [],
+        "kind": "error",
+        "message": "tests/test_uses.by:1: in <module>\n    from helpers import shared\nE   ImportError: lazy import of 'helpers.shared' raised an exception during resolution\n\nThe above exception was the direct cause of the following exception:\n.venv/lib/python3.15/site-packages/_pytest/python.py:528: in importtestmodule\n    mod = import_path(\n.venv/lib/python3.15/site-packages/_pytest/pathlib.py:640: in import_path\n    importlib.import_module(module_name)\n/python/lib/python3.15/importlib/__init__.py:88: in import_module\n    return _bootstrap._gcd_import(name[level:], package, level)\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n<frozen importlib._bootstrap>:1389: in _gcd_import\n    ???\n<frozen importlib._bootstrap>:1353: in _find_and_load\n    ???\n<frozen importlib._bootstrap>:1249: in _find_and_load_unlocked\n    ???\n<frozen importlib._bootstrap>:857: in _load_unlocked\n    ???\n<frozen importlib._bootstrap_external>:751: in exec_module\n    ???\n<frozen importlib._bootstrap>:491: in _call_with_frames_removed\n    ???\ntests/test_uses.by:3: in <module>\n    VALUE = shared(1)\n            ^^^^^^\n<frozen importlib._bootstrap>:1353: in _find_and_load\n    ???\n<frozen importlib._bootstrap>:1249: in _find_and_load_unlocked\n    ???\n<frozen importlib._bootstrap>:857: in _load_unlocked\n    ???\n<frozen importlib._bootstrap_external>:747: in exec_module\n    ???\nE     File \"/probe/tests/helpers.by\", line 2\nE       return value\nE       ^^^^^^\nE   SyntaxError: Expected an expression",
+        "name": "test_uses.by",
+        "range": {
+         "end": {
+          "character": 0,
+          "line": 3
+         },
+         "start": {
+          "character": 0,
+          "line": 2
+         }
+        },
+        "selectionRange": {
+         "end": {
+          "character": 0,
+          "line": 3
+         },
+         "start": {
+          "character": 0,
+          "line": 2
+         }
+        },
+        "summary": "SyntaxError: Expected an expression",
+        "unittest": false
+       }
+      ],
+      "uri": "file:///probe/tests/test_uses.by"
+     }
+    ]
+   },
+   "testItemsAfter": {
+    "collecting": false,
+    "errors": [],
+    "files": [
+     {
+      "runner": "pytest",
+      "source": "pytest",
+      "tests": [
+       {
+        "children": [],
+        "id": "test_add",
+        "kind": "function",
+        "name": "test_add",
+        "range": {
+         "end": {
+          "character": 21,
+          "line": 1
+         },
+         "start": {
+          "character": 0,
+          "line": 0
+         }
+        },
+        "selectionRange": {
+         "end": {
+          "character": 12,
+          "line": 0
+         },
+         "start": {
+          "character": 4,
+          "line": 0
+         }
+        },
+        "unittest": false
+       },
+       {
+        "children": [],
+        "id": "test_sub",
+        "kind": "function",
+        "name": "test_sub",
+        "range": {
+         "end": {
+          "character": 21,
+          "line": 5
+         },
+         "start": {
+          "character": 0,
+          "line": 4
+         }
+        },
+        "selectionRange": {
+         "end": {
+          "character": 12,
+          "line": 4
+         },
+         "start": {
+          "character": 4,
+          "line": 4
+         }
+        },
+        "unittest": false
+       }
+      ],
+      "uri": "file:///probe/tests/test_calc.by"
+     },
+     {
+      "runner": "pytest",
+      "source": "pytest",
+      "tests": [
+       {
+        "children": [],
+        "kind": "error",
+        "message": "tests/test_uses.by:1: in <module>\n    from helpers import shared\nE   ImportError: lazy import of 'helpers.shared' raised an exception during resolution\n\nThe above exception was the direct cause of the following exception:\n.venv/lib/python3.15/site-packages/_pytest/python.py:528: in importtestmodule\n    mod = import_path(\n.venv/lib/python3.15/site-packages/_pytest/pathlib.py:640: in import_path\n    importlib.import_module(module_name)\n/python/lib/python3.15/importlib/__init__.py:88: in import_module\n    return _bootstrap._gcd_import(name[level:], package, level)\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n<frozen importlib._bootstrap>:1389: in _gcd_import\n    ???\n<frozen importlib._bootstrap>:1353: in _find_and_load\n    ???\n<frozen importlib._bootstrap>:1249: in _find_and_load_unlocked\n    ???\n<frozen importlib._bootstrap>:857: in _load_unlocked\n    ???\n<frozen importlib._bootstrap_external>:751: in exec_module\n    ???\n<frozen importlib._bootstrap>:491: in _call_with_frames_removed\n    ???\ntests/test_uses.by:3: in <module>\n    VALUE = shared(1)\n            ^^^^^^\n<frozen importlib._bootstrap>:1353: in _find_and_load\n    ???\n<frozen importlib._bootstrap>:1249: in _find_and_load_unlocked\n    ???\n<frozen importlib._bootstrap>:857: in _load_unlocked\n    ???\n<frozen importlib._bootstrap_external>:747: in exec_module\n    ???\nE     File \"/probe/tests/helpers.by\", line 2\nE       return value\nE       ^^^^^^\nE   SyntaxError: Expected an expression",
+        "name": "test_uses.by",
+        "range": {
+         "end": {
+          "character": 0,
+          "line": 3
+         },
+         "start": {
+          "character": 0,
+          "line": 2
+         }
+        },
+        "selectionRange": {
+         "end": {
+          "character": 0,
+          "line": 3
+         },
+         "start": {
+          "character": 0,
+          "line": 2
+         }
+        },
+        "summary": "SyntaxError: Expected an expression",
+        "unittest": false
+       }
+      ],
+      "uri": "file:///probe/tests/test_uses.by"
+     }
+    ]
+   },
+   "testItemsChanged": [
+    {
+     "beforeAnswer": true,
+     "params": {}
+    }
+   ],
+   "what": "a test module importing a .by that does not parse, using it at its top level (a .by imports lazily), beside a test module that collects"
+  },
+  {
+   "advertised": true,
+   "collectTests": {
+    "collecting": false,
+    "collectionUnavailable": "the workspace is not trusted, and collecting its tests would run its code",
+    "errors": [],
+    "files": [
+     {
+      "runner": "pytest",
+      "source": "static",
+      "tests": [
+       {
+        "children": [],
+        "id": "test_add",
+        "kind": "function",
+        "name": "test_add",
+        "range": {
+         "end": {
+          "character": 21,
+          "line": 1
+         },
+         "start": {
+          "character": 0,
+          "line": 0
+         }
+        },
+        "selectionRange": {
+         "end": {
+          "character": 12,
+          "line": 0
+         },
+         "start": {
+          "character": 4,
+          "line": 0
+         }
+        },
+        "unittest": false
+       },
+       {
+        "children": [],
+        "id": "test_sub",
+        "kind": "function",
+        "name": "test_sub",
+        "range": {
+         "end": {
+          "character": 21,
+          "line": 5
+         },
+         "start": {
+          "character": 0,
+          "line": 4
+         }
+        },
+        "selectionRange": {
+         "end": {
+          "character": 12,
+          "line": 4
+         },
+         "start": {
+          "character": 4,
+          "line": 4
+         }
+        },
+        "unittest": false
+       }
+      ],
+      "uri": "file:///probe/tests/test_calc.by"
+     }
+    ]
+   },
+   "collectTestsElsewhere": null,
+   "collectTestsError": null,
+   "collectTestsForFile": {
+    "collecting": false,
+    "collectionUnavailable": "the workspace is not trusted, and collecting its tests would run its code",
+    "errors": [],
+    "files": [
+     {
+      "runner": "pytest",
+      "source": "static",
+      "tests": [
+       {
+        "children": [],
+        "id": "test_add",
+        "kind": "function",
+        "name": "test_add",
+        "range": {
+         "end": {
+          "character": 21,
+          "line": 1
+         },
+         "start": {
+          "character": 0,
+          "line": 0
+         }
+        },
+        "selectionRange": {
+         "end": {
+          "character": 12,
+          "line": 0
+         },
+         "start": {
+          "character": 4,
+          "line": 0
+         }
+        },
+        "unittest": false
+       },
+       {
+        "children": [],
+        "id": "test_sub",
+        "kind": "function",
+        "name": "test_sub",
+        "range": {
+         "end": {
+          "character": 21,
+          "line": 5
+         },
+         "start": {
+          "character": 0,
+          "line": 4
+         }
+        },
+        "selectionRange": {
+         "end": {
+          "character": 12,
+          "line": 4
+         },
+         "start": {
+          "character": 4,
+          "line": 4
+         }
+        },
+        "unittest": false
+       }
+      ],
+      "uri": "file:///probe/tests/test_calc.by"
+     }
+    ]
+   },
+   "collectTestsRefused": {
+    "code": -32602,
+    "message": "JSON parsing failure:\nInvalid request\nMethod: by/collectTests\n error: invalid type: sequence, expected a map"
+   },
+   "collectedAgain": false,
+   "collectingWhileAsked": false,
+   "files": {
+    "pyproject.toml": "[project]\nname = \"probe\"\nversion = \"0.1.0\"\nrequires-python = \">=3.12\"\ndependencies = []\n\n[dependency-groups]\ndev = [\"pytest\"]\n\n[tool.pytest.ini_options]\ntestpaths = [\"tests\"]\n\n[tool.basedpython]\n",
+    "tests/test_calc.by": "def test_add():\n    assert 1 + 1 == 2\n\n\ndef test_sub():\n    assert 3 - 1 == 2\n"
+   },
+   "name": "untrusted",
+   "outputAfter": {
+    "command": null,
+    "cut": false,
+    "cwd": "/probe",
+    "durationMs": null,
+    "exitCode": null,
+    "output": "the workspace is not trusted, and collecting its tests would run its code\n",
+    "startedAt": null
+   },
+   "outputBefore": {
+    "command": null,
+    "cut": false,
+    "cwd": "/probe",
+    "durationMs": null,
+    "exitCode": null,
+    "output": "the workspace is not trusted, and collecting its tests would run its code\n",
+    "startedAt": null
+   },
+   "testCollection": "pytest",
+   "testItems": {
+    "collecting": false,
+    "collectionUnavailable": "the workspace is not trusted, and collecting its tests would run its code",
+    "errors": [],
+    "files": [
+     {
+      "runner": "pytest",
+      "source": "static",
+      "tests": [
+       {
+        "children": [],
+        "id": "test_add",
+        "kind": "function",
+        "name": "test_add",
+        "range": {
+         "end": {
+          "character": 21,
+          "line": 1
+         },
+         "start": {
+          "character": 0,
+          "line": 0
+         }
+        },
+        "selectionRange": {
+         "end": {
+          "character": 12,
+          "line": 0
+         },
+         "start": {
+          "character": 4,
+          "line": 0
+         }
+        },
+        "unittest": false
+       },
+       {
+        "children": [],
+        "id": "test_sub",
+        "kind": "function",
+        "name": "test_sub",
+        "range": {
+         "end": {
+          "character": 21,
+          "line": 5
+         },
+         "start": {
+          "character": 0,
+          "line": 4
+         }
+        },
+        "selectionRange": {
+         "end": {
+          "character": 12,
+          "line": 4
+         },
+         "start": {
+          "character": 4,
+          "line": 4
+         }
+        },
+        "unittest": false
+       }
+      ],
+      "uri": "file:///probe/tests/test_calc.by"
+     }
+    ]
+   },
+   "testItemsAfter": {
+    "collecting": false,
+    "collectionUnavailable": "the workspace is not trusted, and collecting its tests would run its code",
+    "errors": [],
+    "files": [
+     {
+      "runner": "pytest",
+      "source": "static",
+      "tests": [
+       {
+        "children": [],
+        "id": "test_add",
+        "kind": "function",
+        "name": "test_add",
+        "range": {
+         "end": {
+          "character": 21,
+          "line": 1
+         },
+         "start": {
+          "character": 0,
+          "line": 0
+         }
+        },
+        "selectionRange": {
+         "end": {
+          "character": 12,
+          "line": 0
+         },
+         "start": {
+          "character": 4,
+          "line": 0
+         }
+        },
+        "unittest": false
+       },
+       {
+        "children": [],
+        "id": "test_sub",
+        "kind": "function",
+        "name": "test_sub",
+        "range": {
+         "end": {
+          "character": 21,
+          "line": 5
+         },
+         "start": {
+          "character": 0,
+          "line": 4
+         }
+        },
+        "selectionRange": {
+         "end": {
+          "character": 12,
+          "line": 4
+         },
+         "start": {
+          "character": 4,
+          "line": 4
+         }
+        },
+        "unittest": false
+       }
+      ],
+      "uri": "file:///probe/tests/test_calc.by"
+     }
+    ]
+   },
+   "testItemsChanged": [],
+   "what": "the clean project in a workspace the client does not trust (untrustedWorkspace), which nothing collects"
+  },
+  {
+   "advertised": true,
+   "collectTests": {
+    "collecting": false,
+    "errors": [],
+    "files": [
+     {
+      "runner": "pytest",
+      "source": "pytest",
+      "tests": [
+       {
+        "children": [],
+        "id": "test_add",
+        "kind": "function",
+        "name": "test_add",
+        "range": {
+         "end": {
+          "character": 21,
+          "line": 1
+         },
+         "start": {
+          "character": 0,
+          "line": 0
+         }
+        },
+        "selectionRange": {
+         "end": {
+          "character": 12,
+          "line": 0
+         },
+         "start": {
+          "character": 4,
+          "line": 0
+         }
+        },
+        "unittest": false
+       },
+       {
+        "children": [],
+        "id": "test_sub",
+        "kind": "function",
+        "name": "test_sub",
+        "range": {
+         "end": {
+          "character": 21,
+          "line": 5
+         },
+         "start": {
+          "character": 0,
+          "line": 4
+         }
+        },
+        "selectionRange": {
+         "end": {
+          "character": 12,
+          "line": 4
+         },
+         "start": {
+          "character": 4,
+          "line": 4
+         }
+        },
+        "unittest": false
+       }
+      ],
+      "uri": "file:///probe/tests/test_calc.by"
+     },
+     {
+      "runner": "pytest",
+      "source": "pytest",
+      "tests": [
+       {
+        "children": [
+         {
+          "children": [],
+          "id": "test_case[1]",
+          "kind": "case",
+          "name": "test_case[1]",
+          "unittest": false
+         },
+         {
+          "children": [],
+          "id": "test_case[2]",
+          "kind": "case",
+          "name": "test_case[2]",
+          "unittest": false
+         },
+         {
+          "children": [],
+          "id": "test_case[3]",
+          "kind": "case",
+          "name": "test_case[3]",
+          "unittest": false
+         }
+        ],
+        "id": "test_case",
+        "kind": "function",
+        "name": "test_case",
+        "range": {
+         "end": {
+          "character": 16,
+          "line": 7
+         },
+         "start": {
+          "character": 0,
+          "line": 5
+         }
+        },
+        "selectionRange": {
+         "end": {
+          "character": 13,
+          "line": 6
+         },
+         "start": {
+          "character": 4,
+          "line": 6
+         }
+        },
+        "unittest": false
+       }
+      ],
+      "uri": "file:///probe/tests/test_cases.by"
+     }
+    ]
+   },
+   "collectTestsElsewhere": null,
+   "collectTestsError": null,
+   "collectTestsForFile": {
+    "collecting": false,
+    "errors": [],
+    "files": [
+     {
+      "runner": "pytest",
+      "source": "pytest",
+      "tests": [
+       {
+        "children": [],
+        "id": "test_add",
+        "kind": "function",
+        "name": "test_add",
+        "range": {
+         "end": {
+          "character": 21,
+          "line": 1
+         },
+         "start": {
+          "character": 0,
+          "line": 0
+         }
+        },
+        "selectionRange": {
+         "end": {
+          "character": 12,
+          "line": 0
+         },
+         "start": {
+          "character": 4,
+          "line": 0
+         }
+        },
+        "unittest": false
+       },
+       {
+        "children": [],
+        "id": "test_sub",
+        "kind": "function",
+        "name": "test_sub",
+        "range": {
+         "end": {
+          "character": 21,
+          "line": 5
+         },
+         "start": {
+          "character": 0,
+          "line": 4
+         }
+        },
+        "selectionRange": {
+         "end": {
+          "character": 12,
+          "line": 4
+         },
+         "start": {
+          "character": 4,
+          "line": 4
+         }
+        },
+        "unittest": false
+       }
+      ],
+      "uri": "file:///probe/tests/test_calc.by"
+     },
+     {
+      "runner": "pytest",
+      "source": "pytest",
+      "tests": [
+       {
+        "children": [
+         {
+          "children": [],
+          "id": "test_case[1]",
+          "kind": "case",
+          "name": "test_case[1]",
+          "unittest": false
+         },
+         {
+          "children": [],
+          "id": "test_case[2]",
+          "kind": "case",
+          "name": "test_case[2]",
+          "unittest": false
+         },
+         {
+          "children": [],
+          "id": "test_case[3]",
+          "kind": "case",
+          "name": "test_case[3]",
+          "unittest": false
+         }
+        ],
+        "id": "test_case",
+        "kind": "function",
+        "name": "test_case",
+        "range": {
+         "end": {
+          "character": 16,
+          "line": 7
+         },
+         "start": {
+          "character": 0,
+          "line": 5
+         }
+        },
+        "selectionRange": {
+         "end": {
+          "character": 13,
+          "line": 6
+         },
+         "start": {
+          "character": 4,
+          "line": 6
+         }
+        },
+        "unittest": false
+       }
+      ],
+      "uri": "file:///probe/tests/test_cases.by"
+     }
+    ]
+   },
+   "collectTestsRefused": {
+    "code": -32602,
+    "message": "JSON parsing failure:\nInvalid request\nMethod: by/collectTests\n error: invalid type: sequence, expected a map"
+   },
+   "collectedAgain": true,
+   "collectingWhileAsked": false,
+   "files": {
+    "pyproject.toml": "[project]\nname = \"probe\"\nversion = \"0.1.0\"\nrequires-python = \">=3.12\"\ndependencies = []\n\n[dependency-groups]\ndev = [\"pytest\"]\n\n[tool.pytest.ini_options]\ntestpaths = [\"tests\"]\n\n[tool.basedpython]\n",
+    "tests/test_calc.by": "def test_add():\n    assert 1 + 1 == 2\n\n\ndef test_sub():\n    assert 3 - 1 == 2\n",
+    "tests/test_cases.by": "import pytest\n\nCASES = [1, 2, 3]\n\n\n@pytest.mark.parametrize(\"n\", CASES)\ndef test_case(n):\n    assert n > 0\n"
+   },
+   "name": "static",
+   "outputAfter": {
+    "command": [
+     "/probe/.venv/bin/by",
+     "collect-tests",
+     "--out",
+     "/tmp/by-collect-JQHyUT/collected.json",
+     "--until-stdin-closes"
+    ],
+    "cut": false,
+    "cwd": "/probe",
+    "durationMs": 512,
+    "exitCode": 0,
+    "output": "tests/test_calc.by::test_add\ntests/test_calc.by::test_sub\ntests/test_cases.by::test_case[1]\ntests/test_cases.by::test_case[2]\ntests/test_cases.by::test_case[3]\n\n5 tests collected in 0.00s\n",
+    "startedAt": "2026-12-06T18:25:11.042458Z"
+   },
+   "outputBefore": null,
+   "testCollection": "static",
+   "testItems": {
+    "collecting": false,
+    "errors": [],
+    "files": [
+     {
+      "runner": "pytest",
+      "source": "static",
+      "tests": [
+       {
+        "children": [],
+        "id": "test_add",
+        "kind": "function",
+        "name": "test_add",
+        "range": {
+         "end": {
+          "character": 21,
+          "line": 1
+         },
+         "start": {
+          "character": 0,
+          "line": 0
+         }
+        },
+        "selectionRange": {
+         "end": {
+          "character": 12,
+          "line": 0
+         },
+         "start": {
+          "character": 4,
+          "line": 0
+         }
+        },
+        "unittest": false
+       },
+       {
+        "children": [],
+        "id": "test_sub",
+        "kind": "function",
+        "name": "test_sub",
+        "range": {
+         "end": {
+          "character": 21,
+          "line": 5
+         },
+         "start": {
+          "character": 0,
+          "line": 4
+         }
+        },
+        "selectionRange": {
+         "end": {
+          "character": 12,
+          "line": 4
+         },
+         "start": {
+          "character": 4,
+          "line": 4
+         }
+        },
+        "unittest": false
+       }
+      ],
+      "uri": "file:///probe/tests/test_calc.by"
+     },
+     {
+      "runner": "pytest",
+      "source": "static",
+      "tests": [
+       {
+        "children": [],
+        "id": "test_case",
+        "kind": "function",
+        "name": "test_case",
+        "range": {
+         "end": {
+          "character": 16,
+          "line": 7
+         },
+         "start": {
+          "character": 0,
+          "line": 5
+         }
+        },
+        "selectionRange": {
+         "end": {
+          "character": 13,
+          "line": 6
+         },
+         "start": {
+          "character": 4,
+          "line": 6
+         }
+        },
+        "unittest": false
+       }
+      ],
+      "uri": "file:///probe/tests/test_cases.by"
+     }
+    ]
+   },
+   "testItemsAfter": {
+    "collecting": false,
+    "errors": [],
+    "files": [
+     {
+      "runner": "pytest",
+      "source": "static",
+      "tests": [
+       {
+        "children": [],
+        "id": "test_add",
+        "kind": "function",
+        "name": "test_add",
+        "range": {
+         "end": {
+          "character": 21,
+          "line": 1
+         },
+         "start": {
+          "character": 0,
+          "line": 0
+         }
+        },
+        "selectionRange": {
+         "end": {
+          "character": 12,
+          "line": 0
+         },
+         "start": {
+          "character": 4,
+          "line": 0
+         }
+        },
+        "unittest": false
+       },
+       {
+        "children": [],
+        "id": "test_sub",
+        "kind": "function",
+        "name": "test_sub",
+        "range": {
+         "end": {
+          "character": 21,
+          "line": 5
+         },
+         "start": {
+          "character": 0,
+          "line": 4
+         }
+        },
+        "selectionRange": {
+         "end": {
+          "character": 12,
+          "line": 4
+         },
+         "start": {
+          "character": 4,
+          "line": 4
+         }
+        },
+        "unittest": false
+       }
+      ],
+      "uri": "file:///probe/tests/test_calc.by"
+     },
+     {
+      "runner": "pytest",
+      "source": "static",
+      "tests": [
+       {
+        "children": [],
+        "id": "test_case",
+        "kind": "function",
+        "name": "test_case",
+        "range": {
+         "end": {
+          "character": 16,
+          "line": 7
+         },
+         "start": {
+          "character": 0,
+          "line": 5
+         }
+        },
+        "selectionRange": {
+         "end": {
+          "character": 13,
+          "line": 6
+         },
+         "start": {
+          "character": 4,
+          "line": 6
+         }
+        },
+        "unittest": false
+       }
+      ],
+      "uri": "file:///probe/tests/test_cases.by"
+     }
+    ]
+   },
+   "testItemsChanged": [
+    {
+     "beforeAnswer": true,
+     "params": {}
+    }
+   ],
+   "what": "the clean project with its tests read from the text (testCollection static), and a test only pytest sees, made by a parametrize over a module-level list"
+  },
+  {
+   "advertised": true,
+   "collectTests": null,
+   "collectTestsError": {
+    "code": -32800,
+    "message": "request was cancelled by client"
+   },
+   "collectedAgain": true,
+   "collectingWhileAsked": true,
+   "files": {
+    "pyproject.toml": "[project]\nname = \"probe\"\nversion = \"0.1.0\"\nrequires-python = \">=3.12\"\ndependencies = []\n\n[dependency-groups]\ndev = [\"pytest\"]\n\n[tool.pytest.ini_options]\ntestpaths = [\"tests\"]\n\n[tool.basedpython]\n",
+    "tests/conftest.by": "import time\n\ntime.sleep(3)\n",
+    "tests/test_calc.by": "def test_add():\n    assert 1 + 1 == 2\n\n\ndef test_sub():\n    assert 3 - 1 == 2\n"
+   },
+   "name": "cancel",
+   "outputAfter": {
+    "command": [
+     "/probe/.venv/bin/by",
+     "collect-tests",
+     "--out",
+     "/tmp/by-collect-s4BgSD/collected.json",
+     "--until-stdin-closes"
+    ],
+    "cut": false,
+    "cwd": "/probe",
+    "durationMs": 3469,
+    "exitCode": 0,
+    "output": "tests/test_calc.by::test_add\ntests/test_calc.by::test_sub\n\n2 tests collected in 0.00s\n",
+    "startedAt": "2026-12-06T18:25:15.634643Z"
+   },
+   "outputBefore": {
+    "command": [
+     "/probe/.venv/bin/by",
+     "collect-tests",
+     "--out",
+     "/tmp/by-collect-DS0jgy/collected.json",
+     "--until-stdin-closes"
+    ],
+    "cut": false,
+    "cwd": "/probe",
+    "durationMs": 3508,
+    "exitCode": 0,
+    "output": "tests/test_calc.by::test_add\ntests/test_calc.by::test_sub\n\n2 tests collected in 0.00s\n",
+    "startedAt": "2026-12-06T18:25:12.124469Z"
+   },
+   "testCollection": "pytest",
+   "testItems": {
+    "collecting": false,
+    "errors": [],
+    "files": [
+     {
+      "runner": "pytest",
+      "source": "pytest",
+      "tests": [
+       {
+        "children": [],
+        "id": "test_add",
+        "kind": "function",
+        "name": "test_add",
+        "range": {
+         "end": {
+          "character": 21,
+          "line": 1
+         },
+         "start": {
+          "character": 0,
+          "line": 0
+         }
+        },
+        "selectionRange": {
+         "end": {
+          "character": 12,
+          "line": 0
+         },
+         "start": {
+          "character": 4,
+          "line": 0
+         }
+        },
+        "unittest": false
+       },
+       {
+        "children": [],
+        "id": "test_sub",
+        "kind": "function",
+        "name": "test_sub",
+        "range": {
+         "end": {
+          "character": 21,
+          "line": 5
+         },
+         "start": {
+          "character": 0,
+          "line": 4
+         }
+        },
+        "selectionRange": {
+         "end": {
+          "character": 12,
+          "line": 4
+         },
+         "start": {
+          "character": 4,
+          "line": 4
+         }
+        },
+        "unittest": false
+       }
+      ],
+      "uri": "file:///probe/tests/test_calc.by"
+     }
+    ]
+   },
+   "testItemsAfterCancel": {
+    "collecting": true,
+    "errors": [],
+    "files": [
+     {
+      "runner": "pytest",
+      "source": "pytest",
+      "tests": [
+       {
+        "children": [],
+        "id": "test_add",
+        "kind": "function",
+        "name": "test_add",
+        "range": {
+         "end": {
+          "character": 21,
+          "line": 1
+         },
+         "start": {
+          "character": 0,
+          "line": 0
+         }
+        },
+        "selectionRange": {
+         "end": {
+          "character": 12,
+          "line": 0
+         },
+         "start": {
+          "character": 4,
+          "line": 0
+         }
+        },
+        "unittest": false
+       },
+       {
+        "children": [],
+        "id": "test_sub",
+        "kind": "function",
+        "name": "test_sub",
+        "range": {
+         "end": {
+          "character": 21,
+          "line": 5
+         },
+         "start": {
+          "character": 0,
+          "line": 4
+         }
+        },
+        "selectionRange": {
+         "end": {
+          "character": 12,
+          "line": 4
+         },
+         "start": {
+          "character": 4,
+          "line": 4
+         }
+        },
+        "unittest": false
+       }
+      ],
+      "uri": "file:///probe/tests/test_calc.by"
+     }
+    ]
+   },
+   "testItemsChanged": [],
+   "testItemsSettled": {
+    "collecting": false,
+    "errors": [],
+    "files": [
+     {
+      "runner": "pytest",
+      "source": "pytest",
+      "tests": [
+       {
+        "children": [],
+        "id": "test_add",
+        "kind": "function",
+        "name": "test_add",
+        "range": {
+         "end": {
+          "character": 21,
+          "line": 1
+         },
+         "start": {
+          "character": 0,
+          "line": 0
+         }
+        },
+        "selectionRange": {
+         "end": {
+          "character": 12,
+          "line": 0
+         },
+         "start": {
+          "character": 4,
+          "line": 0
+         }
+        },
+        "unittest": false
+       },
+       {
+        "children": [],
+        "id": "test_sub",
+        "kind": "function",
+        "name": "test_sub",
+        "range": {
+         "end": {
+          "character": 21,
+          "line": 5
+         },
+         "start": {
+          "character": 0,
+          "line": 4
+         }
+        },
+        "selectionRange": {
+         "end": {
+          "character": 12,
+          "line": 4
+         },
+         "start": {
+          "character": 4,
+          "line": 4
+         }
+        },
+        "unittest": false
+       }
+      ],
+      "uri": "file:///probe/tests/test_calc.by"
+     }
+    ]
+   },
+   "what": "the clean project with a conftest that sleeps 3 s as pytest loads it, its by/collectTests cancelled 300 ms in"
+  }
+ ],
+ "pytest": "9.2.0",
+ "python": "3.15.2",
+ "recorded": "initialize (advertised: its experimental.collectTests), by/testItems with the probe's testCollection until an answer that is not collecting (testItems), by/testCollectionOutput with the project's uri (outputBefore), then by/collectTests with no params, a by/testItems sent 50 ms after it (collectingWhileAsked: its collecting), its answer (collectTests, or collectTestsError), each by/testItemsChanged between the request and the answer and whether it came before the answer, by/testItems again (testItemsAfter; for the cancel probe testItemsAfterCancel right after the cancelled answer, then testItemsSettled), by/testCollectionOutput again (outputAfter, collectedAgain: its startedAt changed), then by/collectTests with a file's uri, with a uri no project holds and with [] as the params; the cancel probe sends $/cancelRequest 300 ms after its by/collectTests; over stdio, by run from the project's .venv/bin/by, each project's root written /probe, the interpreter's own directory /python and the temporary directory /tmp, nothing else changed"
+}

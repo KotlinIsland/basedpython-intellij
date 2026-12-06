@@ -19,6 +19,7 @@ import dev.basedpython.pycharm.lsp.ByLspServerSupportProvider
 import dev.basedpython.pycharm.lsp.ext.ByRunModulesResponse
 import dev.basedpython.pycharm.lsp.ext.ByTestCollectionOutput
 import dev.basedpython.pycharm.lsp.ext.ByTestCollectionOutputParams
+import dev.basedpython.pycharm.lsp.ext.ByCollectTestsParams
 import dev.basedpython.pycharm.lsp.ext.ByTestFileReply
 import dev.basedpython.pycharm.lsp.ext.ByTestItemReply
 import dev.basedpython.pycharm.lsp.ext.ByTestItemsChangedParams
@@ -582,14 +583,20 @@ class ByTestItemsSyncTest {
         notifies: Boolean,
         /** Answers `by/testCollectionOutput`; null for a `by` from before it, which has no such method. */
         private val output: ((ByTestCollectionOutputParams) -> CompletableFuture<ByTestCollectionOutput?>)? = null,
+        /** Answers `by/collectTests`, which it then advertises; null for a `by` from before it. */
+        private val collect: ((ByCollectTestsParams) -> CompletableFuture<ByTestItemsResponse?>)? = null,
         private val answer: (ByTestItemsParams) -> CompletableFuture<ByTestItemsResponse?>,
     ) : LspClient {
         val asked: MutableList<ByTestItemsParams> = CopyOnWriteArrayList()
         val askedOutput: MutableList<ByTestCollectionOutputParams> = CopyOnWriteArrayList()
+        val askedCollect: MutableList<ByCollectTestsParams> = CopyOnWriteArrayList()
         val askedModules = AtomicInteger()
 
-        override val initializeResult: InitializeResult =
-            if (notifies) AnsweringClient.experimental(ByExperimental.TEST_ITEMS_CHANGED) else InitializeResult(ServerCapabilities())
+        override val initializeResult: InitializeResult = when {
+            !notifies -> InitializeResult(ServerCapabilities())
+            collect != null -> AnsweringClient.experimental(ByExperimental.TEST_ITEMS_CHANGED, ByExperimental.COLLECT_TESTS)
+            else -> AnsweringClient.experimental(ByExperimental.TEST_ITEMS_CHANGED)
+        }
 
         private val server = Proxy.newProxyInstance(javaClass.classLoader, arrayOf(ByDataFlowServer::class.java)) { _, method, args ->
             if (method.getAnnotation(JsonRequest::class.java)?.value == "by/runModules") {
@@ -602,6 +609,14 @@ class ByTestItemsSyncTest {
                 return@newProxyInstance output?.invoke(params)
                     ?: CompletableFuture.failedFuture<ByTestCollectionOutput?>(
                         ResponseErrorException(ResponseError(ResponseErrorCode.MethodNotFound, "Unhandled method by/testCollectionOutput", null)),
+                    )
+            }
+            if (method.getAnnotation(JsonRequest::class.java)?.value == "by/collectTests") {
+                val params = args!!.single() as ByCollectTestsParams
+                askedCollect += params
+                return@newProxyInstance collect?.invoke(params)
+                    ?: CompletableFuture.failedFuture<ByTestItemsResponse?>(
+                        ResponseErrorException(ResponseError(ResponseErrorCode.MethodNotFound, "Unhandled method by/collectTests", null)),
                     )
             }
             check(method.getAnnotation(JsonRequest::class.java)?.value == "by/testItems") { "unexpected ${method.name}" }

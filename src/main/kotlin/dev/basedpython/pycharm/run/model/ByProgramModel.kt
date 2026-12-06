@@ -31,6 +31,7 @@ import dev.basedpython.pycharm.lsp.askBy
 import dev.basedpython.pycharm.lsp.awaitBy
 import dev.basedpython.pycharm.lsp.build.ByBuildOutputs
 import dev.basedpython.pycharm.lsp.byServerFor
+import dev.basedpython.pycharm.lsp.ext.ByCollectTestsParams
 import dev.basedpython.pycharm.lsp.ext.ByEntryPointParams
 import dev.basedpython.pycharm.lsp.ext.ByEntryPointResponse
 import dev.basedpython.pycharm.lsp.ext.ByRunModulesParams
@@ -38,6 +39,7 @@ import dev.basedpython.pycharm.lsp.ext.ByRunModulesProjectReply
 import dev.basedpython.pycharm.lsp.ext.ByServerExtensions
 import dev.basedpython.pycharm.lsp.ext.ByTestCollectionOutputParams
 import dev.basedpython.pycharm.lsp.ext.ByTestItemsParams
+import dev.basedpython.pycharm.lsp.ext.ByTestItemsResponse
 import dev.basedpython.pycharm.run.test.ByTestCollection
 import dev.basedpython.pycharm.run.test.ByTestRunner
 import dev.basedpython.pycharm.lang.dialect.BasedPythonSources
@@ -49,7 +51,8 @@ import dev.basedpython.pycharm.util.DebouncedPerKey
 import java.net.URI
 import java.nio.file.Path
 import java.nio.file.Paths
-import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.plus
@@ -131,10 +134,20 @@ internal class ByProgramModel(private val project: Project, scope: CoroutineScop
     /** What [tests] is put together from. */
     private val testAnswers = ByTestAnswers<VirtualFile, ByTestFileAnswer, ByTestTopError<VirtualFile>>()
 
-    private val modulesRefresh = Debounced(scope, REFRESH_DEBOUNCE) { refreshModules() }
-    /** Whether the next [refreshTests] is [collectAgain]'s; above [testsRefresh], which reads it. */
-    private val collectAgainAsked = AtomicBoolean(false)
+    /** How many [collectAgain] requests are waiting for their collection, which [tests] says as `collecting`. */
+    private val collectsWaiting = AtomicInteger()
 
+    /**
+     * What a [collectAgain] collected while the tests are read from the text, which [tests] is until the
+     * text's answer changes; null otherwise. See [collectAgain].
+     */
+    @Volatile
+    private var collectedOnRequest: CollectedOnRequest? = null
+
+    /** [tests] as pytest collected them on request, and the text's tests then, whose change ends it. */
+    private class CollectedOnRequest(val tests: ByProjectTests, val textThen: Map<VirtualFile, List<ByTestItem>>)
+
+    private val modulesRefresh = Debounced(scope, REFRESH_DEBOUNCE) { refreshModules() }
     private val testsRefresh = Debounced(scope, REFRESH_DEBOUNCE) { refreshTests() }
 
     /** One file's tests asked again, a moment after it was edited, of a `by` that does not say when they change. */
@@ -390,32 +403,80 @@ internal class ByProgramModel(private val project: Project, scope: CoroutineScop
     }
 
     /**
-     * *Refresh* in the *basedpython Tests* window: has `by` collect the project's tests afresh, where
-     * the tests are pytest's, and asks for them again either way. Any thread.
+     * *Collect Again* in the *basedpython Tests* window: `by/collectTests` with no `uri`, so every project
+     * of `by`'s is collected, as the window shows every project's tests and the answer is then what a
+     * project-wide `by/testItems` answers. Suspends until that collection has finished, with no time
+     * limit, as `by` sets none: cancelling the caller cancels the request (the platform sends
+     * `$/cancelRequest`). Any thread.
      *
-     * `by` collects on its own whenever the project changes on disk, and has no request that only asks
-     * it to collect again; what does is the rule a request's `testCollection` keeps (`editor.md`, *what
-     * the collection wrote*): a request that takes the tests to the text ends every collection, and one
-     * that takes them back to pytest's has every project collected anew. So a refresh sends the first,
-     * whose answer nobody is shown, then the ordinary request ([refreshTests]), which answers from the
-     * collection before with `collecting`, and `by/testItemsChanged` follows once the new one is in
-     * (measured with `by` main at `50396fd10`: 1.0 s from the request to the notification, the tree the
-     * last collection's meanwhile, never the text's). A second request for pytest alone collects
-     * nothing (measured: the collection's `startedAt` unchanged 4 s on).
+     * While it waits [projectTests] says `collecting`, which `by`'s own `collecting` does not in static
+     * mode, and `by/testItemsChanged` comes as the collection ends, before the answer, so the tree has the
+     * new collection either way. Where the tests are pytest's the answer is taken as any project-wide
+     * answer. Where they are the text's, `by` runs this one collection and goes on reading the text, so
+     * the answer, pytest's tests, is [projectTests] until the text's answer next changes (an edit that
+     * changes a file's tests, a file added or removed), Settings choose the other collection, or another
+     * Collect Again answers: as the CLI collection did, which stood until the static model next changed.
+     * A `RequestFailed`, `by`'s queue full, keeps the collection, so the tests are asked again.
+     * Stopped, it asks them again too, as `by` goes on collecting where they are pytest's and says so.
      *
-     * Where the tests are the text's, as Settings or an untrusted project has them, and for a `by` that
-     * takes no `testCollection`, nothing is collected, so the text is read again. One at a time with
-     * the ordinary refresh, as it is one.
+     * A `by` that does not advertise it is asked `by/testItems` again, and nothing is collected.
      */
-    fun collectAgain() {
-        collectAgainAsked.set(true)
-        testFileRefresh.cancelAll()
-        testFileNotified.cancelAll()
-        testsRefresh.request(Duration.ZERO)
+    suspend fun collectAgain() {
+        val client = testsClient() ?: return
+        if (!ByExperimental.advertises(client, ByExperimental.COLLECT_TESTS)) {
+            testFileRefresh.cancelAll()
+            testFileNotified.cancelAll()
+            testsRefresh.request(Duration.ZERO)
+            return
+        }
+        collectsWaiting.incrementAndGet()
+        testsChanged()
+        try {
+            val answer = client.awaitBy("by/collectTests", Long.MAX_VALUE) {
+                (it as ByServerExtensions).collectTests(ByCollectTestsParams())
+            }
+            when (answer) {
+                is ByAnswer.Answer -> takeCollected(client, answer.value)
+                ByAnswer.None -> Unit
+                ByAnswer.Failed -> testsRefresh.request(Duration.ZERO)
+            }
+        } catch (e: CancellationException) {
+            // Stopped: `by` goes on collecting where the tests are pytest's, and its `by/testItems` says
+            // so, where the answer held says nothing of it, as `by` tells of no collection starting, only
+            // of one ending (measured: the window read not collecting from the moment it was stopped
+            // until that collection ended, 3.6 s later; asked again, it read collecting until then).
+            testsRefresh.request(Duration.ZERO)
+            throw e
+        } finally {
+            collectsWaiting.decrementAndGet()
+            testsChanged()
+        }
+    }
+
+    /** What a [collectAgain] answered: see there. */
+    private suspend fun takeCollected(client: LspClient, reply: ByTestItemsResponse) {
+        val issued = testAnswers.issue()
+        val (files, topErrors) = taken(reply)
+        if (collectionFor(client) == ByTestCollection.STATIC.id) {
+            val collected = projectTestsOf(files, reply.status(), topErrors)
+            collectedOnRequest = CollectedOnRequest(
+                collected.copy(collection = collected.collection.copy(onRequest = true)),
+                textTests(testAnswers.snapshot()),
+            )
+        } else {
+            collectedOnRequest = null
+            testAnswers.project(issued, files, reply.status(), topErrors)
+            forgetStaleFileAnswers()
+        }
+        testsChanged()
     }
 
     /** Settings chose the other collection, or the project's trust changed: the whole tree is asked again. */
     fun testCollectionChanged() {
+        if (collectedOnRequest != null) {
+            collectedOnRequest = null
+            testsChanged()
+        }
         testFileRefresh.cancelAll()
         testFileNotified.cancelAll()
         testsRefresh.request()
@@ -519,22 +580,23 @@ internal class ByProgramModel(private val project: Project, scope: CoroutineScop
 
     private suspend fun refreshTests() {
         val client = testsClient() ?: return
-        val collection = collectionFor(client)
-        if (collectAgainAsked.getAndSet(false) && collection == ByTestCollection.PYTEST.id) {
-            // To the text and back, which is what has `by` collect again: see [collectAgain].
-            client.awaitBy("by/testItems", ANSWER_TIMEOUT_MS) {
-                (it as ByServerExtensions).testItems(ByTestItemsParams(testCollection = ByTestCollection.STATIC.id))
-            }
-        }
         val issued = testAnswers.issue()
         val reply = client.awaitBy("by/testItems", ANSWER_TIMEOUT_MS) {
-            (it as ByServerExtensions).testItems(ByTestItemsParams(testCollection = collection))
+            (it as ByServerExtensions).testItems(ByTestItemsParams(testCollection = collectionFor(client)))
         }.value
         if (reply == null) {
             // Said, though nothing changed, so that a view waiting on the answer stops waiting.
             if (!project.isDisposed) project.messageBus.syncPublisher(CHANGED).run()
             return
         }
+        val (files, topErrors) = taken(reply)
+        testAnswers.project(issued, files, reply.status(), topErrors)
+        forgetStaleFileAnswers()
+        testsChanged()
+    }
+
+    /** A project-wide answer's files and errors that are no file's, each file found and its staging known. */
+    private suspend fun taken(reply: ByTestItemsResponse): Pair<Map<VirtualFile, ByTestFileAnswer>, List<ByTestTopError<VirtualFile>>> {
         // Found with a refresh: `by` reads the disk, and a file it collected from can be one the VFS has
         // not heard of yet, made by a tool outside the IDE. Looked up only in the VFS, such a file was
         // left out of the tree until the next answer, which may never come (measured: a test module
@@ -552,9 +614,7 @@ internal class ByProgramModel(private val project: Project, scope: CoroutineScop
                 if (answer.items.any { it.runnable } && file.extension == BY_EXTENSION && outputs.cached(file) == null) outputs.of(file)
             }
         }
-        testAnswers.project(issued, files, reply.status(), topErrors)
-        forgetStaleFileAnswers()
-        testsChanged()
+        return files to topErrors
     }
 
     /**
@@ -575,24 +635,43 @@ internal class ByProgramModel(private val project: Project, scope: CoroutineScop
         }
     }
 
-    /** Makes [tests] what [testAnswers] holds, once a project-wide answer is among it, and says so. */
+    /**
+     * Makes [tests] what [testAnswers] holds, once a project-wide answer is among it, or what a
+     * [collectAgain] collected while the text's tests are what they were then, and says so; `collecting`
+     * while a [collectAgain] waits, too.
+     */
     private fun testsChanged() {
-        if (!testAnswers.hasProjectAnswer) return
+        val onRequest = collectedOnRequest
+        if (!testAnswers.hasProjectAnswer && onRequest == null) return
         val held = testAnswers.snapshot()
-        tests = ByProjectTests(
-            // A file whose only items are errors holds no tests: those are its collection's errors.
-            byFile = held.files.filterValues { answer -> answer.items.any { it.runnable } }.mapValues { it.value.items },
-            runners = held.files.mapNotNull { (file, answer) -> answer.runner?.let { file to it } }.toMap(),
-            collection = ByTestCollectionFacts(
-                unsaved = held.files.filterValues { it.unsaved }.keys,
-                fileErrors = held.files.filterValues { it.errors.isNotEmpty() }.mapValues { it.value.errors },
-                errors = held.errors,
-                collecting = held.status.collecting,
-                unavailable = held.status.unavailable,
-            ),
-        )
+        if (onRequest != null && testAnswers.hasProjectAnswer && textTests(held) != onRequest.textThen) collectedOnRequest = null
+        val waiting = collectsWaiting.get() > 0
+        val shown = collectedOnRequest?.tests ?: projectTestsOf(held.files, held.status, held.errors)
+        tests = shown.copy(collection = shown.collection.copy(collecting = shown.collection.collecting || waiting))
         if (!project.isDisposed) project.messageBus.syncPublisher(CHANGED).run()
     }
+
+    /** The tests of a project-wide answer's [files]. */
+    private fun projectTestsOf(
+        files: Map<VirtualFile, ByTestFileAnswer>,
+        status: ByTestAnswers.Status,
+        errors: List<ByTestTopError<VirtualFile>>,
+    ): ByProjectTests = ByProjectTests(
+        // A file whose only items are errors holds no tests: those are its collection's errors.
+        byFile = files.filterValues { answer -> answer.items.any { it.runnable } }.mapValues { it.value.items },
+        runners = files.mapNotNull { (file, answer) -> answer.runner?.let { file to it } }.toMap(),
+        collection = ByTestCollectionFacts(
+            unsaved = files.filterValues { it.unsaved }.keys,
+            fileErrors = files.filterValues { it.errors.isNotEmpty() }.mapValues { it.value.errors },
+            errors = errors,
+            collecting = status.collecting,
+            unavailable = status.unavailable,
+        ),
+    )
+
+    /** Each file's tests in [held]: what a [CollectedOnRequest] stands while they are unchanged. */
+    private fun textTests(held: ByTestAnswers.Snapshot<VirtualFile, ByTestFileAnswer, ByTestTopError<VirtualFile>>): Map<VirtualFile, List<ByTestItem>> =
+        held.files.mapValues { it.value.items }
 
     /** The server the project's tests are asked of. */
     private fun testsClient(): LspClient? = testsClientForTests ?: anyClient()
@@ -710,7 +789,8 @@ internal class ByProgramModel(private val project: Project, scope: CoroutineScop
         tests = null
         testAnswers.clear()
         cancelRefreshes()
-        collectAgainAsked.set(false)
+        collectsWaiting.set(0)
+        collectedOnRequest = null
         testsClientForTests = null
         trustedForTests = null
     }

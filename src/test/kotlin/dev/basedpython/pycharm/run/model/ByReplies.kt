@@ -91,7 +91,7 @@ internal object ByReplies {
 
     /**
      * A project and what a real `by` answered about its collection, recorded in
-     * `by-replies/test-collection-output.json` from `by` main at `50396fd10` with pytest 9.2.0: [items],
+     * `by-replies/test-collection-output.json` from `by` main at `69ec4b6c6` with pytest 9.2.0: [items],
      * `by/testItems` for the whole project once it was not collecting; [output], `by/testCollectionOutput`
      * with the project's uri then; [before], its answer before any collection had finished. Read as lsp4j
      * reads them off the wire, the project's root written `/probe`, the interpreter's directory `/python`
@@ -126,6 +126,55 @@ internal object ByReplies {
 
     /** The version of `by` the output probes were recorded with. */
     val outputProbesBy: String get() = outputProbes["by"].asString
+
+    private val collectProbes: JsonObject by lazy {
+        val stream = checkNotNull(ByReplies::class.java.getResourceAsStream("/by-replies/collect-tests.json")) {
+            "by-replies/collect-tests.json missing from the test classpath"
+        }
+        stream.reader().use { Gson().fromJson(it, JsonObject::class.java) }
+    }
+
+    /**
+     * A project and what a real `by` answered to `by/collectTests`, recorded in `by-replies/collect-tests.json`
+     * from `by` main at `69ec4b6c6` with pytest 9.2.0: [items], `by/testItems` for the whole project with
+     * [testCollection] once it was not collecting; [collected], `by/collectTests` with no params, or null
+     * where it was answered with [error]; [after], `by/testItems` once that was answered; and [entry], the
+     * rest of the recording, read as it was written. Read as lsp4j reads them off the wire, the project's
+     * root written `/probe`.
+     */
+    class CollectProbe(
+        val files: Map<String, String>,
+        val testCollection: String,
+        val items: ByTestItemsResponse,
+        val collected: ByTestItemsResponse?,
+        val error: JsonObject?,
+        val after: ByTestItemsResponse?,
+        val entry: JsonObject,
+    )
+
+    /**
+     * The probe recorded as [name]: `clean`, `broken-conftest`, `broken-import` and `untrusted` as for
+     * [outputProbe], `static` (the tests read from the text, beside a test made by a `parametrize`) or
+     * `cancel` (its request cancelled 300 ms in, while a `conftest.by` sleeps 3 s).
+     */
+    fun collectProbe(name: String): CollectProbe {
+        val entry = collectProbes.getAsJsonArray("probes").map { it.asJsonObject }.firstOrNull { it["name"].asString == name }
+            ?: error("no recorded probe $name")
+        val gson = MessageJsonHandler(emptyMap()).gson
+        fun answer(key: String) = entry[key]?.takeUnless { it.isJsonNull }?.let { gson.fromJson(it, ByTestItemsResponse::class.java) }
+        return CollectProbe(
+            files = entry.getAsJsonObject("files").entrySet().associate { (path, text) -> path to text.asString },
+            testCollection = entry["testCollection"].asString,
+            items = checkNotNull(answer("testItems")),
+            collected = answer("collectTests"),
+            error = entry["collectTestsError"]?.takeUnless { it.isJsonNull }?.asJsonObject,
+            after = answer("testItemsAfter"),
+            entry = entry,
+        )
+    }
+
+    /** The version of `by` the collect probes were recorded with. */
+    val collectProbesBy: String get() = collectProbes["by"].asString
 
     /**
      * A pytest run of a project with a test of each outcome pytest has — a setup error, a teardown error
