@@ -120,8 +120,8 @@ Edit, type check, refactor, run, test and debug both Python and [basedpython](ht
   *always*, or **push-to-hint**: drawn only while you hold a key (`Ctrl+Alt` by default,
   configurable). Hold it to read the inferred types, let go and the code is as you wrote
   it. A kind set to never is switched off in `by` itself, so it is never even inferred.
-- Optional status bar widget showing live `by` LSP health (green = running,
-  gray = stopped, red = binary missing), `buff` counted as part of it.
+- `by` has a row in the IDE's *Language Services* status bar popup, with its version, restart,
+  *Show Server Log* and settings; a `buff` that stopped marks it as an error.
 
 ### Semantic highlighting
 - Driven by the `by` LSP, which is always preferred when available: it knows the types and

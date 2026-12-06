@@ -1,9 +1,7 @@
-package dev.basedpython.pycharm.statusbar
+package dev.basedpython.pycharm.lsp
 
-import com.intellij.platform.lsp.api.LspClientManager
 import com.intellij.testFramework.PlatformTestUtil
 import com.intellij.testFramework.junit5.fixture.TestFixtures
-import dev.basedpython.pycharm.lsp.ByLspServerSupportProvider
 import dev.basedpython.pycharm.settings.BasedPythonSettings
 import dev.basedpython.pycharm.testFramework.codeInsightFixture
 import dev.basedpython.pycharm.testFramework.onEdt
@@ -16,15 +14,15 @@ import java.nio.file.Path
 import java.nio.file.attribute.PosixFilePermission
 
 /**
- * What the status bar widget reads on every paint, which is on the EDT and so must not be where the
- * binaries are looked for.
+ * What [ByServerStatus] reads from any thread, the EDT included, and so must not be where the binaries
+ * are looked for.
  */
 @TestFixtures
 class LspServerStateServiceTest {
 
     private val fixture by codeInsightFixture()
 
-    private val temp: Path = Files.createTempDirectory("status-bar-test")
+    private val temp: Path = Files.createTempDirectory("server-state-test")
 
     @AfterEach
     fun cleanUp() = onEdt {
@@ -50,12 +48,7 @@ class LspServerStateServiceTest {
             val before = service.snapshot()
             assertEquals(false, before.resolved)
             assertNull(before.byPath, "the snapshot looked for the binary itself")
-            // Not looked for is not missing: whatever the light says, it is not a missing binary. The
-            // light project is shared with the rest of the suite, so the server state is whatever
-            // it was left in, and the expectation is built from that.
-            val state = LspClientManager.getInstance(fixture.project)
-                .getClients(ByLspServerSupportProvider::class.java).firstOrNull()?.state
-            assertEquals(ServerLightMapping.lightFor(true, binaryMissing = false, state = state), before.byLight)
+            assertEquals(false, before.byMissing, "not looked for is not missing")
 
             var done = false
             service.refresh { done = true }
@@ -64,8 +57,7 @@ class LspServerStateServiceTest {
             val after = service.snapshot()
             assertEquals(true, after.resolved)
             assertEquals(exe.toString(), after.byPath)
-            // No server has started in a light test, so there is nothing to report a version for.
-            assertNull(after.byVersion)
+            assertEquals(false, after.byMissing)
         } finally {
             com.intellij.openapi.util.Disposer.dispose(service)
         }

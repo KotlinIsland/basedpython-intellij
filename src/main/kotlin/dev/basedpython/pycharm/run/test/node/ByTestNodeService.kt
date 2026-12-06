@@ -21,7 +21,7 @@ import com.intellij.ide.trustedProjects.TrustedProjectsLocator
 import dev.basedpython.pycharm.lsp.ByCommandFlags
 import dev.basedpython.pycharm.lsp.ByLspLifecycleListener
 import dev.basedpython.pycharm.lsp.ByServerStatus
-import dev.basedpython.pycharm.statusbar.LspServerStateService
+import dev.basedpython.pycharm.lsp.LspServerStateService
 import dev.basedpython.pycharm.lsp.build.ByBuildOutputs
 import dev.basedpython.pycharm.run.model.ByProgramModel
 import dev.basedpython.pycharm.run.model.ByProjectTests

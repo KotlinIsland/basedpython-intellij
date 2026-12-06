@@ -54,7 +54,6 @@ import com.intellij.platform.lsp.api.customization.LspSemanticTokensDisabled
 import com.intellij.platform.lsp.api.customization.LspSignatureHelpDisabled
 import com.intellij.platform.lsp.api.customization.LspTypeHierarchyDisabled
 import com.intellij.platform.lsp.api.lsWidget.LspClientWidgetItem
-import dev.basedpython.pycharm.BasedPythonIcons
 import dev.basedpython.pycharm.debug.dfa.ByDataFlowServer
 import dev.basedpython.pycharm.env.ByLaunch
 import dev.basedpython.pycharm.lang.dialect.BasedPythonProjectDetector
@@ -246,17 +245,9 @@ internal class ByLspServerSupportProvider : LspIntegrationProvider {
     clientStarter.ensureClientStarted(descriptor)
   }
 
-  /**
-   * The `by` row in the language services popup, carrying the basedpython mark.
-   *
-   * Without this the platform draws `AllIcons.Json.Object` — the `{}` it gives every LSP
-   * integration that never says otherwise — so the row for our own type checker looked like any
-   * other server's. The icon is the file type's ([dev.basedpython.pycharm.lang.BasedPythonFileType],
-   * via [BasedPythonIcons.Logo]) rather than one drawn for the widget: the row names the server
-   * that owns `.by` files, and the popup is where a user goes looking for it by that mark.
-   */
+  /** The `by` row in the language services popup; see [ByLspWidgetItem]. */
   override fun createWidgetItem(lspClient: LspClient, currentFile: VirtualFile?): LspClientWidgetItem =
-    LspClientWidgetItem(lspClient, currentFile, BasedPythonIcons.Logo)
+    ByLspWidgetItem(lspClient, currentFile)
 }
 
 /**
@@ -274,7 +265,7 @@ internal class ByLspServerDescriptor(
 
   override fun isSupportedFile(file: VirtualFile): Boolean = file.isByServerFile() && isProjectsFile(project, file)
 
-  /** Start/stop for [dev.basedpython.pycharm.lsp.reload.BasedPythonLspReloader] and the status widget. */
+  /** Start/stop for [dev.basedpython.pycharm.lsp.reload.BasedPythonLspReloader] and the rest of [ByLspLifecycleListener.TOPIC]. */
   override val lspServerListener: LspServerListener = ByLspLifecycleListener.Broadcaster(ByLspLifecycle.getInstance(project), "by")
 
   override fun createCommandLine(): GeneralCommandLine =
@@ -526,7 +517,7 @@ internal class ByLspServerDescriptor(
 // An implementation detail of `by`, to be merged into it: it runs whenever `by` does, from the
 // binary beside `by`'s ([BasedPythonBinaries.buffBeside]), and has no settings of its own but which
 // of its features are on. Nothing names it to the user as a server of its own: not the settings
-// pages, not the Language Services widget, not this plugin's status bar widget.
+// pages, and not the Language Services widget, where `by`'s row stands for it.
 
 /**
  * Starts `buff` for [project] with no file opened, as [startByServer] starts `by`: when `by` is
@@ -576,7 +567,7 @@ internal class BuffLspServerDescriptor(
 
   override fun isSupportedFile(file: VirtualFile): Boolean = file.isBasedPythonSource() && isProjectsFile(project, file)
 
-  /** Start/stop for [dev.basedpython.pycharm.lsp.reload.BasedPythonLspReloader] and the status widget. */
+  /** Start/stop for [dev.basedpython.pycharm.lsp.reload.BasedPythonLspReloader] and the rest of [ByLspLifecycleListener.TOPIC]. */
   override val lspServerListener: LspServerListener = ByLspLifecycleListener.Broadcaster(ByLspLifecycle.getInstance(project), "buff")
 
   override fun createCommandLine(): GeneralCommandLine =

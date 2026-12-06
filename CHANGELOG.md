@@ -7,6 +7,15 @@
   command they need: a staged `.by` and a plain `.py` test, or pytest and Django's runner, are run
   apart. *Copy Error Report* copies every selected report, and the selection is kept when the tree
   is refreshed.
+- `by`'s row in the *Language Services* status bar popup has *Show Server Log*, which opens its
+  console in the Services tool window, and the settings, as the IDE's own servers' rows have, and a
+  click on the row opens the settings. Restart and stop act on `buff` too, and a `buff` that stopped
+  marks the row as an error and says so.
+
+### Removed
+
+- The basedpython status bar widget: the *Language Services* popup has everything it had. A `by`
+  that cannot be found is still reported by the banner above `.by` files.
 
 ## [0.0.9]
 

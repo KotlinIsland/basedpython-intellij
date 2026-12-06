@@ -206,7 +206,7 @@
              Notifications without silencing errors. -->
         <notificationGroup id="basedpython.Suggestions" displayType="BALLOON" key="notification.group.suggestions"/>
 
-        <!-- ===== Stream E: settings UI + status bar ===== -->
+        <!-- ===== Stream E: settings UI ===== -->
         <projectConfigurable
             groupId="language"
             id="dev.basedpython.pycharm.settings"
@@ -230,9 +230,6 @@
             id="dev.basedpython.pycharm.settings.inlayHints"
             displayName="Inlay Hints"
             provider="dev.basedpython.pycharm.settings.ui.ByInlayHintsConfigurableProvider"/>
-        <statusBarWidgetFactory
-            id="dev.basedpython.pycharm.statusbar"
-            implementation="dev.basedpython.pycharm.statusbar.BasedPythonStatusBarWidgetFactory"/>
 
         <!-- ===== Stream F: colors + templates ===== -->
         <!-- The page's name, which the settings tree is built from without loading the page, is
@@ -1133,7 +1130,8 @@
 
         <!-- ===== Stream B ===== -->
         <action id="basedpython.RestartLsp"
-                class="dev.basedpython.pycharm.lsp.RestartLspAction"/>
+                class="dev.basedpython.pycharm.lsp.RestartLspAction"
+                icon="AllIcons.Actions.StopAndRestart"/>
 
         <!-- Shares Ctrl+Alt+F8 with the IDE's own Add Logpoint and disables itself where that is
              enabled, so the action system hands the keystroke to whichever one is. -->

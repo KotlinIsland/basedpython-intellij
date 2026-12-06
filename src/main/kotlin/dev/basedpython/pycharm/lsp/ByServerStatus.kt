@@ -5,7 +5,6 @@ import com.intellij.openapi.project.Project
 import com.intellij.platform.lsp.api.LspClientManager
 import com.intellij.platform.lsp.api.LspServerState
 import dev.basedpython.pycharm.settings.BasedPythonSettings
-import dev.basedpython.pycharm.statusbar.LspServerStateService
 
 /**
  * Where the project's `by` is, for a view that has nothing from it yet and has to say why: on its way,

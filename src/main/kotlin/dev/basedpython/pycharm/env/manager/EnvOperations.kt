@@ -7,11 +7,9 @@ import com.intellij.openapi.progress.ProgressManager
 import com.intellij.openapi.progress.Task
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.ui.Messages
-import com.intellij.platform.lsp.api.LspClientManager
 import com.intellij.ui.EditorNotifications
 import dev.basedpython.pycharm.env.modules.UvWorkspace
-import dev.basedpython.pycharm.lsp.BuffLspServerSupportProvider
-import dev.basedpython.pycharm.lsp.ByLspServerSupportProvider
+import dev.basedpython.pycharm.lsp.ByServers
 import dev.basedpython.pycharm.ui.log.BasedPythonLogNotifications
 import dev.basedpython.pycharm.util.BasedPythonBundle
 
@@ -363,9 +361,7 @@ internal object EnvOperations {
     fun afterEnvironmentChanged(project: Project) {
         ApplicationManager.getApplication().invokeLater({
             if (project.isDisposed) return@invokeLater
-            val manager = LspClientManager.getInstance(project)
-            manager.stopAndRestartClientsIfNeeded(ByLspServerSupportProvider::class.java)
-            manager.stopAndRestartClientsIfNeeded(BuffLspServerSupportProvider::class.java)
+            ByServers.restart(project)
             EditorNotifications.getInstance(project).updateAllNotifications()
         }, project.disposed)
     }

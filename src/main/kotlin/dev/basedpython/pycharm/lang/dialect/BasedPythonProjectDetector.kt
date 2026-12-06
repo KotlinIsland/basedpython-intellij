@@ -54,8 +54,8 @@ enum class ProjectKind {
  *
  *  - [isBasedPythonProject] gates anything that claims files or speaks to `by`: re-typing `.py`,
  *    starting the language servers for `.py`, the welcome notification.
- *  - [isPythonProject] gates the merely-visible: the status bar widget. A Rust project with one
- *    stray script should not grow a basedpython widget, and it definitely should not spawn `by`.
+ *  - [isPythonProject] gates the merely-visible: settings pages, inlay hint options. A Rust project
+ *    with one stray script should not grow basedpython settings, and it definitely should not spawn `by`.
  *
  * A bare `pyproject.toml` used to be enough to call a project basedpython, which meant *every*
  * Python project got its `.py` files re-typed and a language server spawned. It now only counts
