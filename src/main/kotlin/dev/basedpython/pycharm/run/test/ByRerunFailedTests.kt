@@ -79,10 +79,30 @@ object ByRerunTargets {
      */
     fun ofFailed(failed: List<AbstractTestProxy>): List<String> = nodeIds(
         failed.filter { !it.isSuiteNode() }.map { proxy ->
-            val test = generateSequence(proxy) { it.parent?.takeUnless { parent -> parent.isSuiteNode() } }.last()
+            val test = testOf(proxy)
             nodeId(test.locationUrl, (test as? SMTestProxy)?.metainfo)
         },
     )
+
+    /**
+     * The node ids a run of the [selected] nodes of a results tree runs: each one's, file, class or
+     * test, but for a node under another selected node, which running that one runs already, and a
+     * subtest by its test's, as [ofFailed] names it. Null when the root is among them, which is the
+     * whole run.
+     */
+    fun ofSelected(selected: List<AbstractTestProxy>): List<String>? {
+        if (selected.any { it.parent == null }) return null
+        val chosen = selected.toSet()
+        return nodeIds(
+            selected
+                .filter { proxy -> generateSequence(proxy.parent) { it.parent }.none { it in chosen } }
+                .map { proxy -> testOf(proxy).let { nodeId(it.locationUrl, (it as? SMTestProxy)?.metainfo) } },
+        )
+    }
+
+    /** The test [proxy] is, or for a subtest, the test it is in; a suite is itself. */
+    private fun testOf(proxy: AbstractTestProxy): AbstractTestProxy =
+        generateSequence(proxy) { it.parent?.takeUnless { parent -> parent.isSuiteNode() } }.last()
 
     /** Whether [this] is a suite, a file or a class, rather than a test; the root is one. */
     private fun AbstractTestProxy.isSuiteNode(): Boolean = (this as? SMTestProxy)?.isSuite ?: !isLeaf

@@ -8,6 +8,12 @@ import dev.basedpython.pycharm.run.test.tree.ByTestLocations
 import com.intellij.execution.Executor
 import com.intellij.execution.ProgramRunnerUtil
 import com.intellij.execution.RunManager
+import com.intellij.execution.RunnerAndConfigurationSettings
+import com.intellij.openapi.Disposable
+import com.intellij.openapi.util.Disposer
+import com.intellij.util.execution.ParametersListUtil
+import dev.basedpython.pycharm.run.test.ByTestTargets
+import org.jetbrains.annotations.TestOnly
 import com.intellij.openapi.fileEditor.OpenFileDescriptor
 import com.intellij.openapi.project.Project
 import dev.basedpython.pycharm.run.test.ByTestConfiguration
@@ -32,49 +38,83 @@ internal object ByTestNodeActions {
      */
     fun runAll(project: Project, executor: Executor, sources: Set<ByTestSource>) {
         val kinds = sources.ifEmpty { setOf(ByTestSource.TRANSPILED) }
-        for (source in kinds.sortedBy { it.ordinal }) run(project, null, executor, source)
+        for (source in kinds.sortedBy { it.ordinal }) run(project, Launch(source, ByTestRunners.forProject(project), emptyList()), executor)
+    }
+
+    /** One run of the node view: [targets] (none meaning every test of [source]), as [source]'s command runs them, by [runner]. */
+    data class Launch(val source: ByTestSource, val runner: ByTestRunner, val targets: List<String>)
+
+    /** A node picked to run: its [target] as the tree stores it, and the collection it is read by. */
+    data class Picked(val target: String, val source: ByTestSource)
+
+    /**
+     * The launches that run every one of [picked]: one per command that has to run them, each with all
+     * of its targets in one pytest run, as *Rerun Failed Tests* names several.
+     *
+     * A staged collection's two halves are two commands ([runAll]), and pytest and Django's
+     * `manage.py test` ([runnerOf]) are two more, so the targets are grouped by both; within a group
+     * they keep the order they were picked in, once each. Kinds come in [runAll]'s order.
+     */
+    fun launches(picked: List<Picked>, runnerOf: (Picked) -> ByTestRunner): List<Launch> =
+        picked.distinct()
+            .groupBy { it.source to runnerOf(it) }
+            .entries
+            .sortedBy { (key, _) -> key.first.ordinal }
+            .map { (key, group) -> Launch(key.first, key.second, group.map { it.target }) }
+
+    /** Runs every one of [picked] under [executor], in as few launches as [launches] says it takes. */
+    fun run(project: Project, picked: List<Picked>, executor: Executor) {
+        for (launch in launches(picked) { runnerFor(project, it.target, it.source) }) run(project, launch, executor)
     }
 
     /**
-     * Runs [target] (null meaning the whole project) under [executor].
+     * Runs [launch] under [executor].
      *
      * The configuration is created as a temporary one, the same thing the gutter icons and
      * right-click Run produce: it shows up in the run combo box, can be edited or saved from
      * there, and is evicted once enough others accumulate.
      */
-    fun run(
-        project: Project,
-        target: String?,
-        executor: Executor,
-        source: ByTestSource = ByTestSource.TRANSPILED,
-    ) {
-        // Every kind of target is already what its pytest run takes: a transpiled one names the file
-        // where `by run` stages it, and one collected in place or by plain pytest names the file in
-        // the project.
-        val plain = source == ByTestSource.PYTHON
-        val paths = target.orEmpty()
-        val runner = runnerFor(project, target, source)
-        val framework = if (runner == ByTestRunner.DJANGO) "Django tests" else "pytest"
-        val runManager = RunManager.getInstance(project)
-        val settings = runManager.createConfiguration(
-            when {
-                paths.isNotBlank() -> "$framework $paths"
-                plain -> "$framework (.py tests)"
-                else -> framework
-            },
+    fun run(project: Project, launch: Launch, executor: Executor) {
+        val settings = configuration(project, launch)
+        RunManager.getInstance(project).setTemporaryConfiguration(settings)
+        // Show the scope as running before the process has said anything; see [markRunning].
+        ByTestNodeService.getInstance(project).markRunning(launch.targets, launch.source)
+        execute(settings, executor)
+    }
+
+    /**
+     * The configuration that runs [launch]. Every kind of target is already what its pytest run takes:
+     * a transpiled one names the file where `by run` stages it, and one collected in place or by plain
+     * pytest names the file in the project. Several are joined as
+     * [dev.basedpython.pycharm.run.test.ByTestOptions.paths] reads them, so a case whose parameters
+     * hold a space stays one target.
+     */
+    fun configuration(project: Project, launch: Launch): RunnerAndConfigurationSettings {
+        val plain = launch.source == ByTestSource.PYTHON
+        val scope = ByTestTargets.scopeOf(launch.targets) ?: if (plain) "(.py tests)" else null
+        val settings = RunManager.getInstance(project).createConfiguration(
+            ByTestTargets.configurationName(launch.runner, scope),
             ByTestConfigurationType.getInstance().testFactory,
         )
         val configuration = settings.configuration as ByTestConfiguration
-        configuration.options.paths = paths
+        configuration.options.paths = ParametersListUtil.join(launch.targets)
         configuration.options.plainPytest = plain
-        configuration.options.runner = runner
+        configuration.options.runner = launch.runner
         if (configuration.options.workingDir.isBlank()) {
             project.basePath?.let { configuration.options.workingDir = it }
         }
-        runManager.setTemporaryConfiguration(settings)
-        // Show the scope as running before the process has said anything; see [markRunning].
-        ByTestNodeService.getInstance(project).markRunning(target, source)
-        ProgramRunnerUtil.executeConfiguration(settings, executor)
+        return settings
+    }
+
+    /** What starts a configuration; the platform's, but for a test that has to see what would have run. */
+    @Volatile
+    private var execute: (RunnerAndConfigurationSettings, Executor) -> Unit = ProgramRunnerUtil::executeConfiguration
+
+    /** Has [launcher] start the configurations launched until [parent] is disposed, in place of the platform. */
+    @TestOnly
+    fun launchWithForTests(parent: Disposable, launcher: (RunnerAndConfigurationSettings, Executor) -> Unit) {
+        execute = launcher
+        Disposer.register(parent) { execute = ProgramRunnerUtil::executeConfiguration }
     }
 
     /**

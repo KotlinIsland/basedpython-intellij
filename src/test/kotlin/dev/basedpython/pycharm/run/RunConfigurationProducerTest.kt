@@ -1,6 +1,18 @@
 package dev.basedpython.pycharm.run
 
+import com.intellij.execution.Location
+import com.intellij.execution.PsiLocation
 import com.intellij.execution.RunManager
+import com.intellij.execution.configurations.RunConfiguration
+import com.intellij.execution.executors.DefaultRunExecutor
+import com.intellij.openapi.util.Disposer
+import javax.swing.tree.TreeSelectionModel
+import com.intellij.execution.testframework.AbstractTestProxy
+import com.intellij.execution.testframework.sm.runner.SMTestProxy
+import com.intellij.openapi.actionSystem.ActionPlaces
+import com.intellij.openapi.actionSystem.CommonDataKeys
+import com.intellij.openapi.actionSystem.impl.SimpleDataContext
+import dev.basedpython.pycharm.run.test.ByTestConfigurationType
 import com.intellij.execution.RunnerAndConfigurationSettings
 import com.intellij.execution.actions.ConfigurationContext
 import com.intellij.execution.actions.PreferredProducerFind
@@ -472,6 +484,62 @@ class RunConfigurationProducerTest {
         val configurations = PreferredProducerFind.getConfigurationsFromContext(context.location, context, true, false)
 
         assertEquals(listOf("pytest test_context.by::test_addition"), configurations?.map { it.configuration.name })
+    }
+
+    /**
+     * Several nodes selected in a run's test tree, which now selects several ([ByTestConfiguration]'s
+     * console), run by their node ids, as *Rerun Failed Tests* runs failed ones, in a copy of the run's
+     * configuration: a case by its own id, where its location is its test's `def`, a test under a
+     * selected file by the file, and with the root selected, what the run ran. The run's tree asks
+     * with its first selected node's location, as `TestTreeView` gives it.
+     */
+    @Test
+    fun `several nodes selected in a run's tree run by their node ids, in a copy of the run`() = onEdt {
+        val text = "def test_addition():\n    assert 1 + 1 == 2\n"
+        val file = addTestFile("tests/test_picked.by", text, staged = "tests/test_picked.py")
+        val run = ByTestConfiguration(project, ByTestConfigurationType.getInstance().testFactory, "pytest tests")
+        run.options.paths = "tests"
+        run.options.extraArgs = "-x"
+        val root = SMTestProxy.SMRootTestProxy()
+        fun SMTestProxy.child(name: String, suite: Boolean, nodeId: String): SMTestProxy =
+            SMTestProxy(name, suite, null, nodeId, false).also(::addChild)
+        val suite = root.child("test_picked.py", suite = true, "tests/test_picked.py")
+        val test = suite.child("test_addition", suite = true, "tests/test_picked.py::test_addition")
+        val case = test.child("[a b]", suite = false, "tests/test_picked.py::test_addition[a b]")
+        val other = root.child("test_other.py", suite = true, "tests/test_other.py")
+        val location = PsiLocation.fromPsiElement(file.findElementAt(text.indexOf("test_addition"))!!)
+
+        fun selecting(vararg proxies: SMTestProxy): ByTestConfiguration? {
+            val data = SimpleDataContext.builder()
+                .add(CommonDataKeys.PROJECT, project)
+                .add(Location.DATA_KEY, location)
+                .add(Location.DATA_KEYS, Array(proxies.size) { location })
+                .add(AbstractTestProxy.DATA_KEYS, arrayOf<AbstractTestProxy>(*proxies))
+                .add(RunConfiguration.DATA_KEY, run)
+                .build()
+            val context = ConfigurationContext.getFromContext(data, ActionPlaces.UNKNOWN)
+            assertTrue(context.containsMultipleSelection())
+            return producer<ByTestFromFileProducer>().createConfigurationFromContext(context)?.configuration as? ByTestConfiguration
+        }
+
+        val picked = checkNotNull(selecting(case, other))
+        assertEquals(listOf("tests/test_picked.py::test_addition[a b]", "tests/test_other.py"), ParametersListUtil.parse(picked.options.paths))
+        assertEquals("pytest (2 selected)", picked.name)
+        assertEquals("-x", picked.options.extraArgs, "the run's other options")
+        assertEquals("tests/test_picked.py", selecting(suite, case)?.options?.paths)
+        assertEquals("tests", selecting(root, case)?.options?.paths)
+    }
+
+    /** A run's test tree takes shift- and Cmd-clicks, where the platform's default selects one row. */
+    @Test
+    fun `a run's test tree selects several rows`() = onEdt {
+        val configuration = ByTestConfiguration(project, ByTestConfigurationType.getInstance().testFactory, "pytest")
+        val properties = configuration.testConsoleProperties(configuration, DefaultRunExecutor.getRunExecutorInstance(), null, projectPaths = true)
+        try {
+            assertEquals(TreeSelectionModel.DISCONTIGUOUS_TREE_SELECTION, properties.selectionMode)
+        } finally {
+            Disposer.dispose(properties)
+        }
     }
 
     @Test

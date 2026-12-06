@@ -199,7 +199,8 @@ internal class ByTestNodeService(
     }
 
     /**
-     * Marks every test under [target] (null meaning all of [source]) as running.
+     * Marks every test under any of [targets] (an empty list meaning all of [source]) as running, in
+     * one change: a launch of several selected tests reports them once rather than once per target.
      *
      * Called when a run is launched rather than when a test reports, because pytest's `-v` output
      * gives no earlier moment: it prints the node id and the outcome on one line, so a parsed run
@@ -209,11 +210,11 @@ internal class ByTestNodeService(
      *
      * Outcomes overwrite these as they arrive, and [clearRunning] sweeps up whatever never reported.
      */
-    fun markRunning(target: String?, source: ByTestSource) {
+    fun markRunning(targets: List<String>, source: ByTestSource) {
         val tree = (state as? State.Collected)?.tree ?: return
         val running = HashMap(outcomes)
         forEachTest(tree) { node ->
-            if (node.source == source && node.target != null && covers(target, node.target)) {
+            if (node.source == source && node.target != null && (targets.isEmpty() || targets.any { covers(it, node.target) })) {
                 running[node.target] = ByTestState.RUNNING
             }
         }
@@ -222,9 +223,8 @@ internal class ByTestNodeService(
         fireOutcomes()
     }
 
-    /** True when a run of [target] includes [nodeId]; a null target is the whole project. */
-    private fun covers(target: String?, nodeId: String): Boolean = when {
-        target == null -> true
+    /** True when a run of [target] includes [nodeId]. */
+    private fun covers(target: String, nodeId: String): Boolean = when {
         nodeId == target -> true
         // The boundaries matter: `tests/test_a.py` must not swallow `tests/test_ab.py`, while
         // `…::test_param` has to take its `[1-2]` cases with it.

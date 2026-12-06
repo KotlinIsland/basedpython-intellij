@@ -43,6 +43,7 @@ import java.awt.BorderLayout
 import java.awt.datatransfer.StringSelection
 import java.awt.event.MouseEvent
 import org.jetbrains.annotations.Nls
+import org.jetbrains.annotations.TestOnly
 import javax.swing.Icon
 import javax.swing.JPanel
 import javax.swing.JTree
@@ -95,7 +96,9 @@ internal class ByTestNodePanel(private val project: Project) :
         // never show its empty text. See [render].
         tree.isRootVisible = false
         tree.showsRootHandles = true
-        tree.selectionModel.selectionMode = TreeSelectionModel.SINGLE_TREE_SELECTION
+        // Shift-click, Cmd/Ctrl-click and Shift-arrows pick several rows, as in the platform's own
+        // trees; every action reads the whole selection ([selectedNodes]).
+        tree.selectionModel.selectionMode = TreeSelectionModel.DISCONTIGUOUS_TREE_SELECTION
         tree.cellRenderer = NodeRenderer { states }
         // An error row's tooltip is its whole report; the tree asks the renderer for it.
         ToolTipManager.sharedInstance().registerComponent(tree)
@@ -106,7 +109,9 @@ internal class ByTestNodePanel(private val project: Project) :
 
         object : DoubleClickListener() {
             override fun onDoubleClick(event: MouseEvent): Boolean {
-                val node = selectedNode() ?: return false
+                // The row clicked, whatever else is selected: a double-click is about one row.
+                val path = TreeUtil.getPathForLocation(tree, event.x, event.y) ?: return false
+                val node = nodeOf(path) ?: return false
                 return ByTestNodeActions.navigate(project, node.target, node.source, node.line)
             }
         }.installOn(tree)
@@ -167,7 +172,7 @@ internal class ByTestNodePanel(private val project: Project) :
         renderEmptyText(state, waiting)
 
         val expanded = expandedPaths()
-        val selected = selectedNode()?.target
+        val selected = selectedNodes().map(::keyOf)
 
         // States belong to the collected tree: computing them after filtering would ask a pruned
         // parent what its remaining children did, which is not what its icon should say.
@@ -190,7 +195,7 @@ internal class ByTestNodePanel(private val project: Project) :
         } else {
             restoreExpanded(expanded)
         }
-        selected?.let(::selectTarget)
+        selectKeys(selected)
     }
 
     /**
@@ -295,16 +300,34 @@ internal class ByTestNodePanel(private val project: Project) :
     }
 
     /**
-     * Runs the selected node, or — with nothing selected — everything, which is one launch per kind
-     * of test in the tree (see [ByTestNodeActions.runAll]).
+     * Runs the selected nodes, or — with nothing selected, or the root among them — everything, which
+     * is one launch per kind of test in the tree (see [ByTestNodeActions.runAll]). Several are run in
+     * as few launches as their commands allow ([ByTestNodeActions.launches]).
      */
     private fun launch(executor: com.intellij.execution.Executor) {
-        val node = selectedNode()
-        if (node == null || node.target == null) {
-            ByTestNodeActions.runAll(project, executor, sourcesInTree())
-        } else {
-            ByTestNodeActions.run(project, node.target, executor, node.source)
-        }
+        val picked = pickedToRun() ?: return ByTestNodeActions.runAll(project, executor, sourcesInTree())
+        ByTestNodeActions.run(project, picked, executor)
+    }
+
+    /**
+     * What running the selection runs: each selected node's target, top to bottom, but for a node under
+     * another selected node, which running that one runs already, and an error row, which names nothing
+     * pytest can run; null for everything, as with nothing selected or the root selected.
+     */
+    fun pickedToRun(): List<ByTestNodeActions.Picked>? {
+        val paths = selectedPaths()
+        if (paths.isEmpty() || paths.any { nodeOf(it)?.kind == ByTestNodeKind.ROOT }) return null
+        return paths
+            .filter { path -> paths.none { it !== path && it.isDescendant(path) } }
+            .mapNotNull(::nodeOf)
+            .filter { it.kind != ByTestNodeKind.ERROR }
+            .mapNotNull { node -> node.target?.let { ByTestNodeActions.Picked(it, node.source) } }
+    }
+
+    /** Whether Run and Debug have anything to run: everything with nothing selected, else a selected row that is not an error. */
+    private fun canRun(): Boolean {
+        val nodes = selectedNodes()
+        return nodes.isEmpty() || nodes.any { it.kind != ByTestNodeKind.ERROR }
     }
 
     /** Which kinds of test the current tree holds; empty before anything is collected. */
@@ -399,17 +422,49 @@ internal class ByTestNodePanel(private val project: Project) :
 
     // ---- selection ---------------------------------------------------------
 
-    private fun selectedNode(): ByTestNode? =
-        (TreeUtil.getSelectedPathIfOne(tree)?.lastPathComponent as? DefaultMutableTreeNode)
-            ?.userObject as? ByTestNode
+    private fun nodeOf(path: TreePath): ByTestNode? =
+        (path.lastPathComponent as? DefaultMutableTreeNode)?.userObject as? ByTestNode
 
-    /** Re-selects the node with [target] after a rebuild, if it is still there. */
-    private fun selectTarget(target: String) {
-        TreeUtil.treePathTraverser(tree).find { path ->
-            (path.lastPathComponent as? DefaultMutableTreeNode)?.let {
-                (it.userObject as? ByTestNode)?.target
-            } == target
-        }?.let { TreeUtil.selectPath(tree, it, false) }
+    /** The selected rows, top to bottom. */
+    private fun selectedPaths(): List<TreePath> =
+        tree.selectionPaths.orEmpty().sortedBy { tree.getRowForPath(it) }
+
+    /** The selected nodes, top to bottom. */
+    fun selectedNodes(): List<ByTestNode> = selectedPaths().mapNotNull(::nodeOf)
+
+    /**
+     * The node *Jump to Source* goes to with several selected: the first selected, the one the
+     * platform's test tree of a run goes to as well, since it gives *Jump to Source* the node at
+     * `getSelectionPath()` alone (`TestTreeView.uiDataSnapshot`).
+     */
+    private fun navigationNode(): ByTestNode? = tree.selectionPath?.let(::nodeOf)
+
+    /**
+     * What finds a node again in a rebuilt tree, whose nodes are all new: its target, and its name only
+     * where it has none, as an error row of no file, since a file's name changes once `by` says which
+     * `.by` it stands for while its target does not.
+     */
+    private data class NodeKey(val kind: ByTestNodeKind, val target: String?, val source: ByTestSource, val name: String?)
+
+    private fun keyOf(node: ByTestNode) = NodeKey(node.kind, node.target, node.source, node.name.takeIf { node.target == null })
+
+    /** Re-selects every node of [keys] still there after a rebuild. */
+    private fun selectKeys(keys: List<NodeKey>) {
+        if (keys.isEmpty()) return
+        val wanted = keys.toSet()
+        val paths = TreeUtil.treePathTraverser(tree).filter { path -> nodeOf(path)?.let(::keyOf) in wanted }.toList()
+        if (paths.isEmpty()) return
+        tree.selectionPaths = paths.toTypedArray()
+        tree.scrollPathToVisible(paths.first())
+    }
+
+    /** Selects the nodes [targets] name, as a user's shift- and cmd-clicks would; for tests. */
+    @TestOnly
+    fun selectForTests(targets: List<String?>) {
+        val paths = targets.map { target ->
+            checkNotNull(TreeUtil.treePathTraverser(tree).find { nodeOf(it)?.target == target }) { "no node $target" }
+        }
+        tree.selectionPaths = paths.toTypedArray()
     }
 
     // ---- expansion ---------------------------------------------------------
@@ -578,7 +633,7 @@ internal class ByTestNodePanel(private val project: Project) :
         override fun getActionUpdateThread(): ActionUpdateThread = ActionUpdateThread.EDT
 
         override fun update(e: AnActionEvent) {
-            e.presentation.isEnabled = selectedNode()?.kind != ByTestNodeKind.ERROR
+            e.presentation.isEnabled = canRun()
         }
 
         override fun actionPerformed(e: AnActionEvent) = launch(DefaultRunExecutor.getRunExecutorInstance())
@@ -592,7 +647,7 @@ internal class ByTestNodePanel(private val project: Project) :
         override fun getActionUpdateThread(): ActionUpdateThread = ActionUpdateThread.EDT
 
         override fun update(e: AnActionEvent) {
-            e.presentation.isEnabled = selectedNode()?.kind != ByTestNodeKind.ERROR
+            e.presentation.isEnabled = canRun()
         }
 
         override fun actionPerformed(e: AnActionEvent) = launch(DefaultDebugExecutor.getDebugExecutorInstance())
@@ -606,16 +661,16 @@ internal class ByTestNodePanel(private val project: Project) :
         override fun getActionUpdateThread(): ActionUpdateThread = ActionUpdateThread.EDT
 
         override fun update(e: AnActionEvent) {
-            e.presentation.isEnabled = selectedNode()?.target != null
+            e.presentation.isEnabled = navigationNode()?.target != null
         }
 
         override fun actionPerformed(e: AnActionEvent) {
-            val node = selectedNode() ?: return
+            val node = navigationNode() ?: return
             ByTestNodeActions.navigate(project, node.target, node.source, node.line)
         }
     }
 
-    /** Copies the selected error row's whole report, of which the row shows one line. */
+    /** Copies the selected error rows' whole reports, of which each row shows one line. */
     private inner class CopyReportAction : DumbAwareAction(
         BasedPythonBundle.messagePointer("testNodes.action.copyReport"),
         BasedPythonBundle.messagePointer("testNodes.action.copyReport.description"),
@@ -624,23 +679,30 @@ internal class ByTestNodePanel(private val project: Project) :
         override fun getActionUpdateThread(): ActionUpdateThread = ActionUpdateThread.EDT
 
         override fun update(e: AnActionEvent) {
-            e.presentation.isEnabledAndVisible = selectedNode()?.report != null
+            e.presentation.isEnabledAndVisible = selectedReports() != null
         }
 
         override fun actionPerformed(e: AnActionEvent) {
-            selectedNode()?.report?.let { CopyPasteManager.getInstance().setContents(StringSelection(it)) }
+            selectedReports()?.let { CopyPasteManager.getInstance().setContents(StringSelection(it)) }
         }
     }
 
-    /** Edit | Copy and its shortcut on an error row copy its report, as [CopyReportAction] does. */
+    /** Edit | Copy and its shortcut on error rows copy their reports, as [CopyReportAction] does. */
     override fun uiDataSnapshot(sink: DataSink) {
         super.uiDataSnapshot(sink)
         copyProvider()?.let { sink[PlatformDataKeys.COPY_PROVIDER] = it }
     }
 
-    /** What copies the selected error row's report; null when no error row is selected. */
+    /**
+     * The reports of the selected error rows, top to bottom, a blank line between them; null when no
+     * error row is selected. The other rows have no report, and are left out.
+     */
+    fun selectedReports(): String? =
+        selectedNodes().mapNotNull { it.report }.takeIf { it.isNotEmpty() }?.joinToString("\n\n")
+
+    /** What copies the selected error rows' reports; null when no error row is selected. */
     fun copyProvider(): CopyProvider? {
-        val report = selectedNode()?.report ?: return null
+        val report = selectedReports() ?: return null
         return object : CopyProvider {
             override fun getActionUpdateThread(): ActionUpdateThread = ActionUpdateThread.EDT
             override fun isCopyEnabled(dataContext: DataContext): Boolean = true

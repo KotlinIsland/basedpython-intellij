@@ -29,6 +29,25 @@ internal object ByTestTargets {
     fun of(project: Project, file: VirtualFile): String? = ByTestSources.relativePath(project, file)
 
     /**
+     * What a configuration running [scope] with [runner] is called: `pytest` or `Django tests`, then
+     * the scope where there is one, as [scopeOf] names it for targets.
+     */
+    fun configurationName(runner: ByTestRunner, scope: String?): String {
+        val framework = if (runner == ByTestRunner.DJANGO) "Django tests" else "pytest"
+        return if (scope.isNullOrBlank()) framework else "$framework $scope"
+    }
+
+    /**
+     * The scope a run of [targets] is named by: the one target, or how many were picked together, as a
+     * name of each would run off the run combo box; null for none, a run of everything.
+     */
+    fun scopeOf(targets: List<String>): String? = when (targets.size) {
+        0 -> null
+        1 -> targets.single()
+        else -> "(${targets.size} selected)"
+    }
+
+    /**
      * Whether a run of test files with [extensions] is the project's interpreter's rather than `by
      * run`'s; null when it is neither's, as one run.
      *

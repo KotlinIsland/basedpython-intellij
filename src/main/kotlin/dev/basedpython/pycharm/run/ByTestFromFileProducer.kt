@@ -10,6 +10,8 @@ import dev.basedpython.pycharm.run.test.ByTestRunners
 import dev.basedpython.pycharm.run.test.ByTestTargets
 import dev.basedpython.pycharm.lang.dialect.BasedPythonSources
 import com.intellij.execution.actions.ConfigurationContext
+import com.intellij.execution.testframework.AbstractTestProxy
+import dev.basedpython.pycharm.run.test.ByRerunTargets
 import com.intellij.execution.actions.LazyRunConfigurationProducer
 import com.intellij.execution.configurations.ConfigurationFactory
 import com.intellij.openapi.util.Ref
@@ -82,9 +84,13 @@ class ByTestFromFileProducer : LazyRunConfigurationProducer<ByTestConfiguration>
 }
 
 /** What a context runs: pytest's targets, who starts it and with which runner, and what the configuration is called. */
-private class TestTarget(val paths: String, val plain: Boolean, val runner: ByTestRunner, scope: String = paths) {
-    val name: String = (if (runner == ByTestRunner.DJANGO) "Django tests " else "pytest ") + scope
-}
+private class TestTarget(
+    val paths: String,
+    val plain: Boolean,
+    val runner: ByTestRunner,
+    scope: String = paths,
+    val name: String = ByTestTargets.configurationName(runner, scope),
+)
 
 /** A file's target: its node id, and whether it runs on the project's interpreter rather than through `by run`. */
 private class FileTarget(val path: String, val plain: Boolean, val runner: ByTestRunner)
@@ -99,6 +105,7 @@ private class FileTarget(val path: String, val plain: Boolean, val runner: ByTes
  * project-wide `by/testItems` answer; null while it is not known yet.
  */
 private fun testTargetFor(context: ConfigurationContext): TestTarget? {
+    selectedTestsTarget(context)?.let { return it }
     val directory = (context.psiLocation as? PsiDirectory)?.virtualFile
         ?: return fileTargetFor(context)?.let { TestTarget(it.path, it.plain, it.runner) }
     val project = context.project
@@ -112,6 +119,28 @@ private fun testTargetFor(context: ConfigurationContext): TestTarget? {
     val runners = files.map { file -> ByTestRunners.forFile(project, file, unittest = tests.getValue(file).any { it.holdsUnittest }) }.toSet()
     val runner = runners.singleOrNull() ?: ByTestRunner.PYTEST
     return TestTarget(ParametersListUtil.join(paths), plain, runner, "in ${directory.name}")
+}
+
+/**
+ * What several nodes selected in a run's test tree run: their node ids, as *Rerun Failed Tests* names
+ * failed ones ([ByRerunTargets.ofSelected]), by the command and runner of the run they are from, which
+ * is what those ids name tests for; the run's own targets where its root is among them. Null for any
+ * other context, which [testTargetFor] reads by its one location as before.
+ *
+ * Read from the nodes rather than from their locations, which are the `def`s: a parametrized test's
+ * case has no location of its own, and one node per location would run each of a test's selected
+ * cases as the whole test.
+ */
+private fun selectedTestsTarget(context: ConfigurationContext): TestTarget? {
+    if (!context.containsMultipleSelection()) return null
+    val selected = context.dataContext.getData(AbstractTestProxy.DATA_KEYS)?.takeIf { it.size > 1 } ?: return null
+    // the run's configuration, of which the platform hands this producer a copy to fill in
+    val run = context.getOriginalConfiguration(ByTestConfigurationType.getInstance()) as? ByTestConfiguration ?: return null
+    val options = run.options
+    val ids = ByRerunTargets.ofSelected(selected.toList())
+        ?: return TestTarget(options.paths, options.plainPytest, options.runner, name = run.name)
+    if (ids.isEmpty()) return null
+    return TestTarget(ParametersListUtil.join(ids), options.plainPytest, options.runner, ByTestTargets.scopeOf(ids).orEmpty())
 }
 
 /**

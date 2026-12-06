@@ -1,7 +1,19 @@
 package dev.basedpython.pycharm.run.test.node
 
 import com.intellij.openapi.actionSystem.ActionUiKind
+import com.intellij.openapi.actionSystem.AnAction
 import com.intellij.openapi.actionSystem.AnActionEvent
+import com.intellij.openapi.ide.CopyPasteManager
+import com.intellij.util.execution.ParametersListUtil
+import dev.basedpython.pycharm.lsp.build.ByBuildOutputs
+import dev.basedpython.pycharm.lsp.ext.ByBuildOutput
+import dev.basedpython.pycharm.run.model.ByReplies
+import dev.basedpython.pycharm.run.model.ByTestCollectionFacts
+import dev.basedpython.pycharm.run.model.ByTestFileError
+import dev.basedpython.pycharm.run.test.ByTestConfiguration
+import dev.basedpython.pycharm.run.test.ByTestRunner
+import java.awt.datatransfer.DataFlavor
+import org.junit.jupiter.api.Assertions.assertFalse
 import com.intellij.openapi.actionSystem.impl.ActionToolbarImpl
 import com.intellij.openapi.actionSystem.impl.SimpleDataContext
 import com.intellij.openapi.util.Disposer
@@ -235,6 +247,232 @@ class ByTestNodePanelTest {
                 )
                 action.update(event)
             }
+        }
+    }
+
+    // ---- several selected ----------------------------------------------------
+
+    private val model get() = ByProgramModel.getInstance(fixture.project)
+    private val service get() = ByTestNodeService.getInstance(fixture.project)
+
+    private val classAndTop = "import pytest\n\nclass TestA:\n    def test_one(self):\n        assert True\n\n" +
+        "def outer():\n    def test_inner():\n        assert False\n\ndef test_top():\n    assert True\n"
+    private val oneTest = "def test_addition():\n    assert 1 + 1 == 2\n"
+
+    /**
+     * A tree of both halves of a staged project: two `.by` files, collected where `by run` stages them
+     * ([ByTestSource.TRANSPILED]), and two `.py` files plain pytest collects in the project
+     * ([ByTestSource.PYTHON]), as the server's static answer gives them.
+     */
+    private fun withSelectionTree(body: suspend (ByTestNodePanel, Tree) -> Unit) = onEdt {
+        model.forgetAll()
+        for ((path, text) in listOf(
+            "tests/test_sel_a.by" to classAndTop,
+            "tests/test_sel_b.by" to oneTest,
+            "tests/test_sel_c.py" to oneTest,
+            "tests/test_sel_d.py" to oneTest,
+        )) {
+            val file = fixture.findFileInTempDir(path) ?: fixture.addFileToProject(path, text).virtualFile
+            model.rememberProjectTests(file, ByReplies.testItems(text))
+            if (path.endsWith(".by")) {
+                ByBuildOutputs.getInstance(fixture.project).remember(
+                    file,
+                    ByBuildOutput(projectRoot = "/p", buildDirectory = "/p/build", generated = "/p/build/" + path.removeSuffix(".by") + ".py"),
+                )
+            }
+        }
+        service.showStatic()
+        val panel = ByTestNodePanel(fixture.project)
+        try {
+            body(panel, checkNotNull(find(panel, Tree::class.java)))
+        } finally {
+            Disposer.dispose(panel)
+            service.clearRunning()
+            model.forgetAll()
+        }
+    }
+
+    private fun picked(target: String, source: ByTestSource) = ByTestNodeActions.Picked(target, source)
+
+    private fun toolbarAction(panel: ByTestNodePanel, text: String): AnAction {
+        val toolbar = panel.toolbar as ActionToolbarImpl
+        PlatformTestUtil.waitForFuture(toolbar.updateActionsAsync())
+        return toolbar.actions.single { it.templateText == text }
+    }
+
+    private fun updated(action: AnAction): AnActionEvent {
+        val event = AnActionEvent.createEvent(
+            SimpleDataContext.getProjectContext(fixture.project),
+            action.templatePresentation.clone(),
+            "test",
+            ActionUiKind.TOOLBAR,
+            null,
+        )
+        action.update(event)
+        return event
+    }
+
+    /** Clicks the toolbar's Run, and says what it launched: each configuration's name, paths and whether it is plain pytest. */
+    private fun clickRun(panel: ByTestNodePanel): List<Triple<String, String, Boolean>> {
+        val launched = mutableListOf<Triple<String, String, Boolean>>()
+        val scope = Disposer.newDisposable()
+        try {
+            ByTestNodeActions.launchWithForTests(scope) { settings, _ ->
+                val options = (settings.configuration as ByTestConfiguration).options
+                launched += Triple(settings.name, options.paths, options.plainPytest)
+            }
+            val run = toolbarAction(panel, "Run")
+            val event = updated(run)
+            assertTrue(event.presentation.isEnabled, "Run is disabled")
+            run.actionPerformed(event)
+        } finally {
+            Disposer.dispose(scope)
+        }
+        return launched
+    }
+
+    /**
+     * Shift- and Cmd-clicks pick several rows, and Run runs every one: one launch per command, the
+     * staged `.by` tests by `by run pytest` and the `.py` ones by plain pytest, each with all of its
+     * targets, named by how many; and every one shown running, and only those.
+     */
+    @Test
+    fun `several selected tests run in one launch per command, each with all of its targets`() = withSelectionTree { panel, tree ->
+        val selected = listOf(
+            "tests/test_sel_a.py::TestA::test_one",
+            "tests/test_sel_b.py::test_addition",
+            "tests/test_sel_c.py::test_addition",
+            "tests/test_sel_d.py::test_addition",
+        )
+        panel.selectForTests(selected)
+        assertEquals(4, tree.selectionCount, "selected rows")
+
+        assertEquals(
+            listOf(
+                Triple("pytest (2 selected)", "tests/test_sel_a.py::TestA::test_one tests/test_sel_b.py::test_addition", false),
+                Triple("pytest (2 selected)", "tests/test_sel_c.py::test_addition tests/test_sel_d.py::test_addition", true),
+            ),
+            clickRun(panel),
+        )
+        assertEquals(selected.toSet(), service.outcomes.filterValues { it == ByTestState.RUNNING }.keys)
+    }
+
+    /** One selected test is still run as before: alone, and named by its node id. */
+    @Test
+    fun `one selected test runs alone, named by its node id`() = withSelectionTree { panel, _ ->
+        panel.selectForTests(listOf("tests/test_sel_a.py::test_top"))
+        assertEquals(listOf(Triple("pytest tests/test_sel_a.py::test_top", "tests/test_sel_a.py::test_top", false)), clickRun(panel))
+    }
+
+    /** A test selected with its file is run by the file, which runs it already; the root selected is everything. */
+    @Test
+    fun `a node selected under a selected node is run by that node`() = withSelectionTree { panel, _ ->
+        panel.selectForTests(
+            listOf(
+                "tests/test_sel_a.py",
+                "tests/test_sel_a.py::TestA",
+                "tests/test_sel_a.py::TestA::test_one",
+                "tests/test_sel_c.py::test_addition",
+            ),
+        )
+        assertEquals(
+            listOf(picked("tests/test_sel_a.py", ByTestSource.TRANSPILED), picked("tests/test_sel_c.py::test_addition", ByTestSource.PYTHON)),
+            panel.pickedToRun(),
+        )
+        panel.selectForTests(listOf(null, "tests/test_sel_c.py::test_addition"))
+        assertNull(panel.pickedToRun(), "the root among the selection runs everything")
+    }
+
+    /** A collection that comes in while rows are selected keeps every one of them selected. */
+    @Test
+    fun `every selected row stays selected when the tree is rebuilt`() = withSelectionTree { panel, tree ->
+        val targets = listOf("tests/test_sel_a.py::TestA", "tests/test_sel_b.py::test_addition", "tests/test_sel_d.py")
+        panel.selectForTests(targets)
+        val before = tree.model.getChild(tree.model.root, 0)
+
+        service.showStatic()
+        // Drawn later on the EDT, which this body yields while it waits.
+        withTimeout(10.seconds) { while (tree.model.getChild(tree.model.root, 0) === before) delay(10.milliseconds) }
+
+        assertEquals(targets, panel.selectedNodes().map { it.target })
+    }
+
+    /**
+     * The launches picked targets take: one per command, the collection's kind and the runner, a
+     * group's targets in the order picked, once each, and the kinds in run-all's order.
+     */
+    @Test
+    fun `picked targets are grouped by their collection and their runner`() {
+        val django = setOf("tests/test_views.py::ViewTest", "tests/test_models.py")
+        val picked = listOf(
+            picked("tests/test_c.py::test_x", ByTestSource.PYTHON),
+            picked("tests/test_a.py::test_one", ByTestSource.TRANSPILED),
+            picked("tests/test_views.py::ViewTest", ByTestSource.TRANSPILED),
+            picked("tests/test_b.py", ByTestSource.TRANSPILED),
+            picked("tests/test_models.py", ByTestSource.TRANSPILED),
+            picked("tests/test_a.py::test_one", ByTestSource.TRANSPILED),
+            picked("tests/test_views.py::ViewTest", ByTestSource.PYTHON),
+        )
+
+        val launches = ByTestNodeActions.launches(picked) { if (it.target in django) ByTestRunner.DJANGO else ByTestRunner.PYTEST }
+
+        assertEquals(
+            listOf(
+                ByTestNodeActions.Launch(ByTestSource.TRANSPILED, ByTestRunner.PYTEST, listOf("tests/test_a.py::test_one", "tests/test_b.py")),
+                ByTestNodeActions.Launch(ByTestSource.TRANSPILED, ByTestRunner.DJANGO, listOf("tests/test_views.py::ViewTest", "tests/test_models.py")),
+                ByTestNodeActions.Launch(ByTestSource.PYTHON, ByTestRunner.PYTEST, listOf("tests/test_c.py::test_x")),
+                ByTestNodeActions.Launch(ByTestSource.PYTHON, ByTestRunner.DJANGO, listOf("tests/test_views.py::ViewTest")),
+            ),
+            launches,
+        )
+    }
+
+    /** A launch's targets are joined as its configuration reads them: a case with a space in its parameters stays one target. */
+    @Test
+    fun `a launch's configuration carries each of its targets`() = onEdt {
+        val launch = ByTestNodeActions.Launch(ByTestSource.TRANSPILED, ByTestRunner.DJANGO, listOf("tests/test_a.py::test_x[a b]", "tests/test_b.py"))
+        val configuration = ByTestNodeActions.configuration(fixture.project, launch).configuration as ByTestConfiguration
+        assertEquals("Django tests (2 selected)", configuration.name)
+        assertEquals(launch.targets, ParametersListUtil.parse(configuration.options.paths))
+        assertEquals(ByTestRunner.DJANGO, configuration.options.runner)
+        assertFalse(configuration.options.plainPytest)
+    }
+
+    /**
+     * Error rows in a selection run nothing, as pytest refused what they name: Run is off for them
+     * alone, and runs the rest beside them. Copy Error Report copies every selected one's report, top
+     * to bottom, a blank line between, the other rows left out.
+     */
+    @Test
+    fun `selected error rows are left out of a run, and their reports are copied together`() = onEdt {
+        model.forgetAll()
+        val first = fixture.addFileToProject("tests/test_sel_broken1.py", "import nope\n").virtualFile
+        val second = fixture.addFileToProject("tests/test_sel_broken2.py", "import nope\n").virtualFile
+        val fine = fixture.addFileToProject("tests/test_sel_fine.py", oneTest).virtualFile
+        model.rememberProjectTests(fine, ByReplies.testItems(oneTest))
+        val reports = listOf("ImportError: first\nE   No module named 'nope'", "ImportError: second\nE   No module named 'nope'")
+        model.rememberTestCollection(
+            ByTestCollectionFacts(fileErrors = mapOf(first to listOf(ByTestFileError(reports[0])), second to listOf(ByTestFileError(reports[1])))),
+        )
+        service.showStatic()
+        val panel = ByTestNodePanel(fixture.project)
+        try {
+            val run = toolbarAction(panel, "Run")
+
+            panel.selectForTests(listOf("tests/test_sel_broken1.py", "tests/test_sel_broken2.py"))
+            assertEquals(listOf(ByTestNodeKind.ERROR, ByTestNodeKind.ERROR), panel.selectedNodes().map { it.kind })
+            assertFalse(updated(run).presentation.isEnabled, "Run on error rows alone")
+            assertEquals(reports.joinToString("\n\n"), panel.selectedReports())
+            checkNotNull(panel.copyProvider()).performCopy(SimpleDataContext.getProjectContext(fixture.project))
+            assertEquals(reports.joinToString("\n\n"), CopyPasteManager.getInstance().getContents<String>(DataFlavor.stringFlavor))
+
+            panel.selectForTests(listOf("tests/test_sel_broken2.py", "tests/test_sel_fine.py::test_addition"))
+            assertTrue(updated(run).presentation.isEnabled, "Run on an error row beside a test")
+            assertEquals(listOf(picked("tests/test_sel_fine.py::test_addition", ByTestSource.PYTHON)), panel.pickedToRun())
+            assertEquals(reports[1], panel.selectedReports())
+        } finally {
+            Disposer.dispose(panel)
+            model.forgetAll()
         }
     }
 }

@@ -1,5 +1,13 @@
 ## [Unreleased]
 
+### Added
+
+- Shift-click, Cmd/Ctrl-click and Shift-arrows select several tests in the *basedpython Tests*
+  window and in a `by` run's results. Run and Debug run every selected test, in one run for each
+  command they need: a staged `.by` and a plain `.py` test, or pytest and Django's runner, are run
+  apart. *Copy Error Report* copies every selected report, and the selection is kept when the tree
+  is refreshed.
+
 ## [0.0.9]
 
 ### Added

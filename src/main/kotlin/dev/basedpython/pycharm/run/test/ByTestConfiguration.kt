@@ -15,6 +15,7 @@ import com.intellij.execution.CantRunException
 import com.intellij.openapi.application.ApplicationManager
 import com.intellij.execution.configurations.RuntimeConfigurationError
 import java.nio.file.Path
+import javax.swing.tree.TreeSelectionModel
 import dev.basedpython.pycharm.run.test.tree.ByTestEventsConverter
 import dev.basedpython.pycharm.run.test.tree.ByDjangoTestEventsConverter
 import dev.basedpython.pycharm.run.django.ByDjangoManage
@@ -284,6 +285,8 @@ class ByTestConfiguration(project: Project, factory: ConfigurationFactory, name:
                 isIdBasedTestTree = true
             }
 
+            override fun getSelectionMode(): Int = SELECTION_MODE
+
             private val stackTraces = stackTraces(fromTarget, projectPaths, workingDir)
 
             override fun getTestStackTraceParser(url: String, proxy: SMTestProxy, project: Project): TestStackTraceParser =
@@ -357,6 +360,8 @@ class ByTestConfiguration(project: Project, factory: ConfigurationFactory, name:
                 ByAcceptActual.getInstance(project).watch(reports)
             }
 
+            override fun getSelectionMode(): Int = SELECTION_MODE
+
             private val stackTraces = ByTestStackTraces(places, ByReportedFailures(reports))
 
             override fun file(path: String): VirtualFile? = places.file(path, fromProject = true)
@@ -417,5 +422,12 @@ class ByTestConfiguration(project: Project, factory: ConfigurationFactory, name:
     private companion object {
         const val FRAMEWORK_NAME = "pytest (by)"
         const val DJANGO_FRAMEWORK_NAME = "Django tests (by)"
+
+        /**
+         * How a run's test tree selects: several rows, as shift- and Cmd/Ctrl-click pick them, where
+         * the platform's default is one. Running them runs every one, by their node ids as *Rerun
+         * Failed Tests* runs several ([dev.basedpython.pycharm.run.ByTestFromFileProducer]).
+         */
+        const val SELECTION_MODE = TreeSelectionModel.DISCONTIGUOUS_TREE_SELECTION
     }
 }
