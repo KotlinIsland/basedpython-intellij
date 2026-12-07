@@ -1,0 +1,604 @@
+{
+ "by": "by 0.0.6 (4b2da6a42 2026-12-07)",
+ "probes": [
+  {
+   "events": [
+    {
+     "atMs": 2,
+     "event": "testItemsChanged",
+     "params": {}
+    },
+    {
+     "answer": {
+      "collecting": true,
+      "errors": [],
+      "files": [
+       {
+        "runner": "pytest",
+        "source": "pytest",
+        "tests": [
+         {
+          "children": [],
+          "id": "test_add",
+          "kind": "function",
+          "name": "test_add",
+          "range": {
+           "end": {
+            "character": 21,
+            "line": 1
+           },
+           "start": {
+            "character": 0,
+            "line": 0
+           }
+          },
+          "selectionRange": {
+           "end": {
+            "character": 12,
+            "line": 0
+           },
+           "start": {
+            "character": 4,
+            "line": 0
+           }
+          },
+          "unittest": false
+         },
+         {
+          "children": [],
+          "id": "test_sub",
+          "kind": "function",
+          "name": "test_sub",
+          "range": {
+           "end": {
+            "character": 21,
+            "line": 5
+           },
+           "start": {
+            "character": 0,
+            "line": 4
+           }
+          },
+          "selectionRange": {
+           "end": {
+            "character": 12,
+            "line": 4
+           },
+           "start": {
+            "character": 4,
+            "line": 4
+           }
+          },
+          "unittest": false
+         }
+        ],
+        "unsaved": true,
+        "uri": "file:///probe/tests/test_calc.by"
+       }
+      ]
+     },
+     "atMs": 14,
+     "collecting": true,
+     "event": "testItemsAnswered",
+     "tests": 2
+    },
+    {
+     "atMs": 2733,
+     "event": "testItemsChanged",
+     "params": {}
+    },
+    {
+     "answer": {
+      "collecting": false,
+      "errors": [],
+      "files": [
+       {
+        "runner": "pytest",
+        "source": "pytest",
+        "tests": [
+         {
+          "children": [],
+          "id": "test_add",
+          "kind": "function",
+          "name": "test_add",
+          "range": {
+           "end": {
+            "character": 21,
+            "line": 1
+           },
+           "start": {
+            "character": 0,
+            "line": 0
+           }
+          },
+          "selectionRange": {
+           "end": {
+            "character": 12,
+            "line": 0
+           },
+           "start": {
+            "character": 4,
+            "line": 0
+           }
+          },
+          "unittest": false
+         },
+         {
+          "children": [],
+          "id": "test_sub",
+          "kind": "function",
+          "name": "test_sub",
+          "range": {
+           "end": {
+            "character": 21,
+            "line": 5
+           },
+           "start": {
+            "character": 0,
+            "line": 4
+           }
+          },
+          "selectionRange": {
+           "end": {
+            "character": 12,
+            "line": 4
+           },
+           "start": {
+            "character": 4,
+            "line": 4
+           }
+          },
+          "unittest": false
+         },
+         {
+          "children": [],
+          "id": "test_mul",
+          "kind": "function",
+          "name": "test_mul",
+          "range": {
+           "end": {
+            "character": 21,
+            "line": 9
+           },
+           "start": {
+            "character": 0,
+            "line": 8
+           }
+          },
+          "selectionRange": {
+           "end": {
+            "character": 12,
+            "line": 8
+           },
+           "start": {
+            "character": 4,
+            "line": 8
+           }
+          },
+          "unittest": false
+         }
+        ],
+        "uri": "file:///probe/tests/test_calc.by"
+       }
+      ]
+     },
+     "atMs": 2733,
+     "collecting": false,
+     "event": "testItemsAnswered",
+     "tests": 3
+    }
+   ],
+   "files": {
+    "pyproject.toml": "[project]\nname = \"probe\"\nversion = \"0.1.0\"\nrequires-python = \">=3.12\"\ndependencies = []\n\n[dependency-groups]\ndev = [\"pytest\"]\n\n[tool.pytest.ini_options]\ntestpaths = [\"tests\"]\n\n[tool.basedpython]\n",
+    "tests/conftest.by": "import time\n\ntime.sleep(2)\n",
+    "tests/test_calc.by": "def test_add():\n    assert 1 + 1 == 2\n\n\ndef test_sub():\n    assert 3 - 1 == 2\n"
+   },
+   "name": "save",
+   "notifiedOnOpen": [],
+   "testCollection": "pytest",
+   "testItems": {
+    "collecting": false,
+    "errors": [],
+    "files": [
+     {
+      "runner": "pytest",
+      "source": "pytest",
+      "tests": [
+       {
+        "children": [],
+        "id": "test_add",
+        "kind": "function",
+        "name": "test_add",
+        "range": {
+         "end": {
+          "character": 21,
+          "line": 1
+         },
+         "start": {
+          "character": 0,
+          "line": 0
+         }
+        },
+        "selectionRange": {
+         "end": {
+          "character": 12,
+          "line": 0
+         },
+         "start": {
+          "character": 4,
+          "line": 0
+         }
+        },
+        "unittest": false
+       },
+       {
+        "children": [],
+        "id": "test_sub",
+        "kind": "function",
+        "name": "test_sub",
+        "range": {
+         "end": {
+          "character": 21,
+          "line": 5
+         },
+         "start": {
+          "character": 0,
+          "line": 4
+         }
+        },
+        "selectionRange": {
+         "end": {
+          "character": 12,
+          "line": 4
+         },
+         "start": {
+          "character": 4,
+          "line": 4
+         }
+        },
+        "unittest": false
+       }
+      ],
+      "uri": "file:///probe/tests/test_calc.by"
+     }
+    ]
+   },
+   "testItemsAsked": 2,
+   "what": "a save of a test module, a test added, while pytest collects, its conftest sleeping 2 s"
+  },
+  {
+   "events": [
+    {
+     "atMs": 0,
+     "event": "testItemsChanged",
+     "params": {}
+    },
+    {
+     "answer": {
+      "collecting": true,
+      "errors": [],
+      "files": [
+       {
+        "runner": "pytest",
+        "source": "pytest",
+        "tests": [
+         {
+          "children": [],
+          "id": "test_add",
+          "kind": "function",
+          "name": "test_add",
+          "range": {
+           "end": {
+            "character": 21,
+            "line": 1
+           },
+           "start": {
+            "character": 0,
+            "line": 0
+           }
+          },
+          "selectionRange": {
+           "end": {
+            "character": 12,
+            "line": 0
+           },
+           "start": {
+            "character": 4,
+            "line": 0
+           }
+          },
+          "unittest": false
+         },
+         {
+          "children": [],
+          "id": "test_sub",
+          "kind": "function",
+          "name": "test_sub",
+          "range": {
+           "end": {
+            "character": 21,
+            "line": 5
+           },
+           "start": {
+            "character": 0,
+            "line": 4
+           }
+          },
+          "selectionRange": {
+           "end": {
+            "character": 12,
+            "line": 4
+           },
+           "start": {
+            "character": 4,
+            "line": 4
+           }
+          },
+          "unittest": false
+         }
+        ],
+        "uri": "file:///probe/tests/test_calc.by"
+       }
+      ]
+     },
+     "atMs": 0,
+     "collecting": true,
+     "event": "testItemsAnswered",
+     "tests": 2
+    },
+    {
+     "atMs": 2386,
+     "event": "testItemsChanged",
+     "params": {}
+    },
+    {
+     "answer": {
+      "collecting": false,
+      "errors": [],
+      "files": [
+       {
+        "runner": "pytest",
+        "source": "pytest",
+        "tests": [
+         {
+          "children": [],
+          "id": "test_add",
+          "kind": "function",
+          "name": "test_add",
+          "range": {
+           "end": {
+            "character": 21,
+            "line": 1
+           },
+           "start": {
+            "character": 0,
+            "line": 0
+           }
+          },
+          "selectionRange": {
+           "end": {
+            "character": 12,
+            "line": 0
+           },
+           "start": {
+            "character": 4,
+            "line": 0
+           }
+          },
+          "unittest": false
+         },
+         {
+          "children": [],
+          "id": "test_sub",
+          "kind": "function",
+          "name": "test_sub",
+          "range": {
+           "end": {
+            "character": 21,
+            "line": 5
+           },
+           "start": {
+            "character": 0,
+            "line": 4
+           }
+          },
+          "selectionRange": {
+           "end": {
+            "character": 12,
+            "line": 4
+           },
+           "start": {
+            "character": 4,
+            "line": 4
+           }
+          },
+          "unittest": false
+         }
+        ],
+        "uri": "file:///probe/tests/test_calc.by"
+       }
+      ]
+     },
+     "atMs": 2386,
+     "collecting": false,
+     "event": "testItemsAnswered",
+     "tests": 2
+    },
+    {
+     "atMs": 2386,
+     "collecting": false,
+     "event": "collectTestsAnswered",
+     "tests": 2
+    }
+   ],
+   "files": {
+    "pyproject.toml": "[project]\nname = \"probe\"\nversion = \"0.1.0\"\nrequires-python = \">=3.12\"\ndependencies = []\n\n[dependency-groups]\ndev = [\"pytest\"]\n\n[tool.pytest.ini_options]\ntestpaths = [\"tests\"]\n\n[tool.basedpython]\n",
+    "tests/conftest.by": "import time\n\ntime.sleep(2)\n",
+    "tests/test_calc.by": "def test_add():\n    assert 1 + 1 == 2\n\n\ndef test_sub():\n    assert 3 - 1 == 2\n"
+   },
+   "name": "collect-tests",
+   "notifiedOnOpen": [],
+   "testCollection": "pytest",
+   "testItems": {
+    "collecting": false,
+    "errors": [],
+    "files": [
+     {
+      "runner": "pytest",
+      "source": "pytest",
+      "tests": [
+       {
+        "children": [],
+        "id": "test_add",
+        "kind": "function",
+        "name": "test_add",
+        "range": {
+         "end": {
+          "character": 21,
+          "line": 1
+         },
+         "start": {
+          "character": 0,
+          "line": 0
+         }
+        },
+        "selectionRange": {
+         "end": {
+          "character": 12,
+          "line": 0
+         },
+         "start": {
+          "character": 4,
+          "line": 0
+         }
+        },
+        "unittest": false
+       },
+       {
+        "children": [],
+        "id": "test_sub",
+        "kind": "function",
+        "name": "test_sub",
+        "range": {
+         "end": {
+          "character": 21,
+          "line": 5
+         },
+         "start": {
+          "character": 0,
+          "line": 4
+         }
+        },
+        "selectionRange": {
+         "end": {
+          "character": 12,
+          "line": 4
+         },
+         "start": {
+          "character": 4,
+          "line": 4
+         }
+        },
+        "unittest": false
+       }
+      ],
+      "uri": "file:///probe/tests/test_calc.by"
+     }
+    ]
+   },
+   "testItemsAsked": 2,
+   "what": "by/collectTests with no params from idle, while pytest collects, its conftest sleeping 2 s"
+  },
+  {
+   "events": [
+    {
+     "atMs": 315,
+     "event": "testItemsChanged",
+     "params": {
+      "uri": "file:///probe/tests/test_calc.by"
+     }
+    }
+   ],
+   "files": {
+    "pyproject.toml": "[project]\nname = \"probe\"\nversion = \"0.1.0\"\nrequires-python = \">=3.12\"\ndependencies = []\n\n[dependency-groups]\ndev = [\"pytest\"]\n\n[tool.pytest.ini_options]\ntestpaths = [\"tests\"]\n\n[tool.basedpython]\n",
+    "tests/conftest.by": "import time\n\ntime.sleep(2)\n",
+    "tests/test_calc.by": "def test_add():\n    assert 1 + 1 == 2\n\n\ndef test_sub():\n    assert 3 - 1 == 2\n"
+   },
+   "name": "static-save",
+   "notifiedOnOpen": [],
+   "testCollection": "static",
+   "testItems": {
+    "collecting": false,
+    "errors": [],
+    "files": [
+     {
+      "runner": "pytest",
+      "source": "static",
+      "tests": [
+       {
+        "children": [],
+        "id": "test_add",
+        "kind": "function",
+        "name": "test_add",
+        "range": {
+         "end": {
+          "character": 21,
+          "line": 1
+         },
+         "start": {
+          "character": 0,
+          "line": 0
+         }
+        },
+        "selectionRange": {
+         "end": {
+          "character": 12,
+          "line": 0
+         },
+         "start": {
+          "character": 4,
+          "line": 0
+         }
+        },
+        "unittest": false
+       },
+       {
+        "children": [],
+        "id": "test_sub",
+        "kind": "function",
+        "name": "test_sub",
+        "range": {
+         "end": {
+          "character": 21,
+          "line": 5
+         },
+         "start": {
+          "character": 0,
+          "line": 4
+         }
+        },
+        "selectionRange": {
+         "end": {
+          "character": 12,
+          "line": 4
+         },
+         "start": {
+          "character": 4,
+          "line": 4
+         }
+        },
+        "unittest": false
+       }
+      ],
+      "uri": "file:///probe/tests/test_calc.by"
+     }
+    ]
+   },
+   "testItemsAsked": 0,
+   "what": "the same save while the tests are read from the text"
+  }
+ ],
+ "pytest": "9.2.0",
+ "python": "3.15.2",
+ "recorded": "initialize, by/testItems with the probe's testCollection until an answer that is not collecting (testItems), 1 s with nothing sent, textDocument/didOpen of tests/test_calc.by (notifiedOnOpen: each by/testItemsChanged in the second after it), then the probe's act: a save (the file written on disk with test_mul added, then textDocument/didChange with the whole text, textDocument/didSave and workspace/didChangeWatchedFiles) or by/collectTests with no params; from then on by/testItems with the probe's testCollection at once on each by/testItemsChanged without a uri, as the plugin asks, until 6 s passed with nothing new. events: each in the order it came, atMs counted from the act (as measured on one run, not a contract), testItemsAnswered with its answer; testItemsAsked: how many by/testItems the notifications drew. Over stdio, by run from the project's .venv/bin/by, each project's root written /probe, the interpreter's own directory /python and the temporary directory /tmp, nothing else changed"
+}

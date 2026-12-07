@@ -176,6 +176,47 @@ internal object ByReplies {
     /** The version of `by` the collect probes were recorded with. */
     val collectProbesBy: String get() = collectProbes["by"].asString
 
+    private val startProbes: JsonObject by lazy {
+        val stream = checkNotNull(ByReplies::class.java.getResourceAsStream("/by-replies/collect-start.json")) {
+            "by-replies/collect-start.json missing from the test classpath"
+        }
+        stream.reader().use { Gson().fromJson(it, JsonObject::class.java) }
+    }
+
+    /**
+     * What a real `by` told a client as a collection started and ended, recorded in
+     * `by-replies/collect-start.json` from `by` main at `4b2da6a42` with pytest 9.2.0, the client asking
+     * `by/testItems` for the whole project on each `by/testItemsChanged` without a uri, as the plugin
+     * does: [probe] the project, its `by/testItems` once settled as [CollectProbe.items] and the rest of
+     * the recording as its [CollectProbe.entry]; [answers], each `by/testItems` the notifications drew, in
+     * order. `save` is a save that adds `test_mul` to `tests/test_calc.by` while pytest collects,
+     * `collect-tests` a `by/collectTests` from idle, and `static-save` the save while the tests are read
+     * from the text; each project's conftest sleeps 2 s.
+     */
+    class StartProbe(val probe: CollectProbe, val answers: List<ByTestItemsResponse>)
+
+    fun startProbe(name: String): StartProbe {
+        val entry = startProbes.getAsJsonArray("probes").map { it.asJsonObject }.firstOrNull { it["name"].asString == name }
+            ?: error("no recorded probe $name")
+        val gson = MessageJsonHandler(emptyMap()).gson
+        val probe = CollectProbe(
+            files = entry.getAsJsonObject("files").entrySet().associate { (path, text) -> path to text.asString },
+            testCollection = entry["testCollection"].asString,
+            items = gson.fromJson(entry["testItems"], ByTestItemsResponse::class.java),
+            collected = null,
+            error = null,
+            after = null,
+            entry = entry,
+        )
+        val answers = entry.getAsJsonArray("events").map { it.asJsonObject }
+            .filter { it["event"].asString == "testItemsAnswered" }
+            .map { gson.fromJson(it["answer"], ByTestItemsResponse::class.java) }
+        return StartProbe(probe, answers)
+    }
+
+    /** The version of `by` the start probes were recorded with. */
+    val startProbesBy: String get() = startProbes["by"].asString
+
     /**
      * A pytest run of a project with a test of each outcome pytest has — a setup error, a teardown error
      * after a passing call and after a failing one, an xfail, an xpass and a strict one, a skip, a test

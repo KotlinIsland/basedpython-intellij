@@ -52,7 +52,8 @@ import kotlin.time.TimeSource
  * *Collect Again* in the *basedpython Tests* window, over what a real `by` answered to `by/collectTests`
  * (`by-replies/collect-tests.json`): one request with no `uri`, `collecting` and the tree kept while it
  * waits, *Stop Collecting* cancelling it, pytest's tests standing in static mode until the text's change,
- * and the fallbacks for a `by` without it and one whose queue is full.
+ * and the fallbacks for a `by` without it and one whose queue is full; and `collecting` from `by`'s own
+ * word that a collection started and ended (`by-replies/collect-start.json`), as after a save.
  */
 @TestFixtures
 class ByCollectAgainTest {
@@ -353,5 +354,59 @@ class ByCollectAgainTest {
         assertEquals(1, by.askedCollect.size)
         assertFalse(checkNotNull(collected).collecting)
         assertNull(collected?.unavailable)
+    }
+
+    // ---- a collection by starts ------------------------------------------------------------------
+
+    @Test
+    fun `the recorded by tells a collection is coming as a save asks for one, and that it ended, and nothing more`() {
+        assertEquals("by 0.0.6 (4b2da6a42 2026-12-07)", ByReplies.startProbesBy)
+        fun sequence(name: String) = ByReplies.startProbe(name).probe.entry.getAsJsonArray("events").map { it.asJsonObject }.map { event ->
+            when (event["event"].asString) {
+                "testItemsChanged" -> "changed" + (event.getAsJsonObject("params")["uri"]?.let { " file" } ?: "")
+                "testItemsAnswered" -> "collecting " + event["collecting"].asBoolean
+                else -> event["event"].asString
+            }
+        }
+        // Asked at once each time, it is told no more than the start and the end: nothing loops.
+        assertEquals(listOf("changed", "collecting true", "changed", "collecting false"), sequence("save"))
+        assertEquals(2, ByReplies.startProbe("save").probe.entry["testItemsAsked"].asInt)
+        // by/collectTests from idle: the start and the end, both before its answer.
+        val collect = sequence("collect-tests")
+        assertEquals(listOf("changed", "collecting true", "changed"), collect.take(3))
+        assertTrue(collect.indexOf("collectTestsAnswered") > collect.lastIndexOf("changed"), "$collect")
+        // While the tests are read from the text nothing is collected, so nothing is told to be coming.
+        assertEquals(listOf("changed file"), sequence("static-save"))
+    }
+
+    @Test
+    fun `after a save the window says collecting from by's own word, with no Collect Again, until by says the collection ended`() = onEdt {
+        val start = ByReplies.startProbe("save")
+        val written = Written(start.probe)
+        var answer = written.items
+        // A by with by/collectTests, which nobody asks here.
+        val by = by({ answer }) { CompletableFuture() }
+        shown(by)
+        assertFalse(checkNotNull(collected).collecting)
+
+        withPanel { panel ->
+            // The save: by says the project's tests changed, and asked, that a collection is coming.
+            answer = checkNotNull(written.real(start.answers[0]))
+            model.testItemsChanged(null)
+            until { collected?.collecting == true }
+            assertFalse(service.isCollectingAgain)
+            assertTrue(by.askedCollect.isEmpty())
+            until { "collecting…" in rootRow(panel) }
+            assertEquals(listOf("Tests", "tests", "test_calc.by", "test_add", "test_sub"), names(collected?.tree))
+
+            // The collection ends: by says so, and asked, gives what it found, the test the save added among it.
+            Files.writeString(written.root.resolve("tests/test_calc.by"), written.probe.files.getValue("tests/test_calc.by") + "\n\ndef test_mul():\n    assert 2 * 2 == 4\n")
+            written.file("tests/test_calc.by")
+            answer = checkNotNull(written.real(start.answers[1]))
+            model.testItemsChanged(null)
+            until { collected?.collecting == false }
+            assertTrue("test_mul" in names(collected?.tree), "${collected?.tree}")
+            until { "collecting…" !in rootRow(panel) }
+        }
     }
 }

@@ -392,7 +392,11 @@ internal class ByProgramModel(private val project: Project, scope: CoroutineScop
      * project's. Any thread.
      *
      * Asked again at once, with no wait of its own: `by` sends this once its collection has settled, so
-     * a wait here only added to the time the tree took to follow (measured with `by` from main at
+     * a wait here only added to the time the tree took to follow. From `4b2da6a42` on it also sends one
+     * without a uri as a collection becomes due, a save among what asks for one, and the answer asked
+     * then says `collecting`, so the tree says so until the one sent as it ends (measured in the sandbox:
+     * *collecting…* 90 ms after a save, the notification and the answer within 7 ms of it, and gone
+     * as the collection ended, 4.8 s on, three `by/testItems` in all: no loop) (measured with `by` from main at
      * `4b6d1214b`: 304 ms after a file's notification and 506 ms after the project's, of 1.19 s from a
      * save to the tree). Still one request at a time for a file, and one for the project: a
      * notification while it is out asks once more after it, however many come.
@@ -409,9 +413,12 @@ internal class ByProgramModel(private val project: Project, scope: CoroutineScop
      * limit, as `by` sets none: cancelling the caller cancels the request (the platform sends
      * `$/cancelRequest`). Any thread.
      *
-     * While it waits [projectTests] says `collecting`, which `by`'s own `collecting` does not in static
-     * mode, and `by/testItemsChanged` comes as the collection ends, before the answer, so the tree has the
-     * new collection either way. Where the tests are pytest's the answer is taken as any project-wide
+     * While it waits [projectTests] says `collecting`. Where the tests are pytest's, a `by` from
+     * `4b2da6a42` on says so itself: `by/testItemsChanged` comes as the collection is asked for, and the
+     * project's `by/testItems` asked then says `collecting` (measured: 1 ms after the request). This one
+     * says it all the same, as `by`'s own `collecting` stays false in static mode, and a `by` before that
+     * tells of a collection only as it ends. `by/testItemsChanged` comes as the collection ends, before the
+     * answer, so the tree has the new collection either way. Where the tests are pytest's the answer is taken as any project-wide
      * answer. Where they are the text's, `by` runs this one collection and goes on reading the text, so
      * the answer, pytest's tests, is [projectTests] until the text's answer next changes (an edit that
      * changes a file's tests, a file added or removed), Settings choose the other collection, or another
@@ -442,9 +449,11 @@ internal class ByProgramModel(private val project: Project, scope: CoroutineScop
             }
         } catch (e: CancellationException) {
             // Stopped: `by` goes on collecting where the tests are pytest's, and its `by/testItems` says
-            // so, where the answer held says nothing of it, as `by` tells of no collection starting, only
-            // of one ending (measured: the window read not collecting from the moment it was stopped
-            // until that collection ended, 3.6 s later; asked again, it read collecting until then).
+            // so. A `by` from 4b2da6a42 on told of this collection as it was asked for, and the answer
+            // held says so already; one before it tells of a collection only as it ends, and the answer
+            // held said nothing of it (measured with 69ec4b6c6: the window read not collecting from the
+            // moment it was stopped until that collection ended, 3.6 s later; asked again, it read
+            // collecting until then).
             testsRefresh.request(Duration.ZERO)
             throw e
         } finally {
