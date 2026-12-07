@@ -37,6 +37,12 @@
 - The basedpython status bar widget: the *Language Services* popup has everything it had. A `by`
   that cannot be found is still reported by the banner above `.by` files.
 
+### Fixed
+
+- A file the *basedpython Tests* window lists as pytest collected it, though it was edited since,
+  reads *edited since collected*. It read *unsaved, as last saved*, which was wrong just after a
+  save, until the collection that save asks for ends.
+
 ## [0.0.9]
 
 ### Added

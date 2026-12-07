@@ -122,8 +122,9 @@ internal data class ByTestFileAnswer(
     val items: List<ByTestItem>,
     val runner: ByTestRunner?,
     /**
-     * Whether its editor text differs from what pytest collected. Only ever of a file pytest collected:
-     * one `by` read is read from the editor's text.
+     * Whether its text differs from the text pytest collected it from: edited since, saved or not, until
+     * a collection catches up. Only ever of a file pytest collected: one `by` read is read from the
+     * editor's text.
      */
     val unsaved: Boolean,
     /** What pytest refused to collect in it. */

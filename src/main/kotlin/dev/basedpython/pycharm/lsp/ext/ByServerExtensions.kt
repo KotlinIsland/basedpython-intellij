@@ -1366,7 +1366,10 @@ data class ByTestFileReply(
     val runner: String? = null,
     /** `pytest` when pytest's collection said this, `static` when `by` read it; absent, and then static, from an older `by`. */
     val source: String? = null,
-    /** Whether the file's text in the editor differs from what pytest collected. */
+    /**
+     * Whether the file's text differs from the text pytest collected it from: an edit since, whether
+     * saved or not, as `by` says it until a collection has caught up with a save.
+     */
     val unsaved: Boolean = false,
 )
 

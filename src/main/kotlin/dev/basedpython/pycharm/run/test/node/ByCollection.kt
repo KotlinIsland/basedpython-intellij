@@ -46,6 +46,6 @@ internal data class ByCollectedNode(val nodeId: String, val source: ByTestSource
 internal data class ByCollection(
     val nodes: List<ByCollectedNode> = emptyList(),
     val errors: List<ByCollectionError> = emptyList(),
-    /** The paths of files whose editor text differs from what was collected, as their nodes' targets. */
+    /** The paths of files whose text differs from the text collected, edited since, as their nodes' targets. */
     val unsavedFiles: Set<String> = emptySet(),
 )

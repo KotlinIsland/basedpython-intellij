@@ -218,7 +218,7 @@ internal data class ByProjectTests(
 
 /** What a `by` that runs pytest's collection says about it beside the tests; nothing, from one that does not. */
 internal data class ByTestCollectionFacts(
-    /** Files whose editor text differs from what pytest collected. */
+    /** Files whose text differs from the text pytest collected them from: edited since, saved or not. */
     val unsaved: Set<VirtualFile> = emptySet(),
     /** What pytest refused to collect in each file. */
     val fileErrors: Map<VirtualFile, List<ByTestFileError>> = emptyMap(),

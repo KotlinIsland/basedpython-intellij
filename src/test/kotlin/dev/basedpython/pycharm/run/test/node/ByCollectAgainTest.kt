@@ -138,6 +138,17 @@ class ByCollectAgainTest {
         return null
     }
 
+    /** What each row of the panel's tree reads, as its renderer paints it, expanded. */
+    private fun rows(panel: ByTestNodePanel): List<String> {
+        val tree = checkNotNull(find(panel, Tree::class.java))
+        for (i in 0 until 50) if (i < tree.rowCount) tree.expandRow(i)
+        return (0 until tree.rowCount).map { i ->
+            val node = tree.getPathForRow(i).lastPathComponent
+            val cell = tree.cellRenderer.getTreeCellRendererComponent(tree, node, false, true, false, i, false) as SimpleColoredComponent
+            cell.getCharSequence(false).toString()
+        }
+    }
+
     /** What the panel's root row reads, as its renderer paints it. */
     private fun rootRow(panel: ByTestNodePanel): String {
         val tree = checkNotNull(find(panel, Tree::class.java))
@@ -407,6 +418,27 @@ class ByCollectAgainTest {
             until { collected?.collecting == false }
             assertTrue("test_mul" in names(collected?.tree), "${collected?.tree}")
             until { "collecting…" !in rootRow(panel) }
+        }
+    }
+
+    @Test
+    fun `a file edited since pytest collected it says so in its row, as just after a save`() = onEdt {
+        val start = ByReplies.startProbe("save")
+        val written = Written(start.probe)
+        var answer = written.items
+        val by = by({ answer }) { CompletableFuture() }
+        shown(by)
+        withPanel { panel ->
+            until { rows(panel).any { it.startsWith("test_calc.by") } }
+            assertEquals("test_calc.by  2 tests", rows(panel).single { it.startsWith("test_calc.by") })
+            // by's answer just after the save: the file saved, its text not yet the one pytest collected.
+            val saved = checkNotNull(written.real(start.answers[0]))
+            assertTrue(saved.files.single().unsaved)
+            answer = saved
+            model.testItemsChanged(null)
+            until { collected?.collecting == true }
+            until { rows(panel).any { "edited since collected" in it } }
+            assertEquals("test_calc.by  edited since collected  2 tests", rows(panel).single { it.startsWith("test_calc.by") })
         }
     }
 }

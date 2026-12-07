@@ -49,7 +49,7 @@ import org.jetbrains.annotations.TestOnly
  * ([ByTestCollection]). It is shown whenever the program model has it again ([ByProgramModel.CHANGED]):
  * a moment after the project's files change, while typing in a file a `by` reads, when `by` says it
  * changed, and whenever the server starts. What pytest refused is shown as error nodes, a file whose
- * editor text is not what pytest collected is marked unsaved, and whether a collection is running,
+ * text is not the one pytest collected is marked as edited since, and whether a collection is running,
  * whether it failed and why pytest cannot collect go in the state.
  *
  * Nothing here starts a process. The plugin ran `by run pytest --collect-only` itself on *Refresh*, and

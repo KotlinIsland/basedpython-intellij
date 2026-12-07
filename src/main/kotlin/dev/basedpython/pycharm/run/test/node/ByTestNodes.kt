@@ -37,8 +37,9 @@ internal enum class ByTestNodeKind {
  *   a [ByTestSource.TRANSPILED] path names a file in the tree `by run` stages, a
  *   [ByTestSource.PYTHON] or [ByTestSource.IN_PLACE] one is the file itself
  * @param detail a grey (or red, for [ByTestNodeKind.ERROR]) suffix
- * @param unsaved a [ByTestNodeKind.FILE] whose editor text differs from what pytest collected, so the
- *   tests under it are the saved file's
+ * @param unsaved a [ByTestNodeKind.FILE] whose text differs from the text pytest collected it from, as
+ *   after an edit, saved or not, until a collection catches up, so the tests under it are what pytest
+ *   found then, at the declarations the text has now
  * @param line for a [ByTestNodeKind.ERROR], the 0-based line of [target]'s file the error was raised
  *   at, where it is known: what the node goes to
  * @param report for a [ByTestNodeKind.ERROR], the whole of what pytest or `by` said, of which the row

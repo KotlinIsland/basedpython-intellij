@@ -407,7 +407,8 @@ internal class ByTestNodePanel(private val project: Project) :
             node.detail?.let {
                 append("  $it", SimpleTextAttributes.ERROR_ATTRIBUTES)
             }
-            // pytest collected the file as last saved, so its tests here are not what the editor shows.
+            // pytest collected the file from an earlier text: it was edited since, saved or not, and no
+            // collection has caught up, so its tests here are what pytest found then.
             if (node.unsaved) append("  " + BasedPythonBundle.message("testNodes.unsaved"), SimpleTextAttributes.GRAYED_ITALIC_ATTRIBUTES)
             // A count on a leaf test would only ever read "1"; on everything else it is the answer
             // to "how much does running this node cost".
