@@ -18,19 +18,24 @@
 
 ### Changed
 
-- The tests are collected by `by` alone, which from a `by` newer than 0.0.5 collects even where
-  `by check` finds errors; the window no longer runs `by run pytest --collect-only` or
-  `python -m pytest --collect-only` itself.
+- The tests are collected by `by` alone, which collects even where `by check` finds errors; the
+  window no longer runs `by run pytest --collect-only` or `python -m pytest --collect-only` itself.
 - *Collect Again* on its toolbar has `by` collect every project's tests again with pytest and shows
   what it found. While `by` collects, the tree stays as it was and says *collecting…*. Collect Again
   becomes *Stop Collecting*, which cancels the request, as the progress in the status bar does.
   Where the tests are read from the text, the tree shows pytest's tests until a test changes, and the
-  banner and *View Collection Output* are about that collection. This needs a `by` newer than 0.0.5;
-  with an older one, Collect Again only reads the tests again.
+  banner and *View Collection Output* are about that collection. With a `by` older than 0.0.6,
+  Collect Again only reads the tests again.
 - *View Collection Output*, now on the toolbar, shows what `by`'s last collection of the project ran
   and wrote: the command, quoted for the shell with how to run it by hand, its directory, exit code,
   duration, start and output, saying where `by` cut it short, and where none has finished, why. It
-  needs a `by` newer than 0.0.5.
+  needs `by` 0.0.6 or newer.
+- Bundles `by` and `buff` from basedpython 0.0.6, where 0.0.9 bundled basedpython 0.0.5, and
+  still `bpd` from basedpython-debugger 0.0.1a7. basedpython 0.0.5 collects no tests where `by check`
+  finds errors, has no request to collect again, does not say when a collection starts and keeps no
+  collection's output, so the banner, Collect Again and *View Collection Output* need 0.0.6. A `by`
+  in the project's `.venv` is used before the bundled one, so one older than 0.0.6 there needs
+  upgrading for these.
 
 ### Removed
 
