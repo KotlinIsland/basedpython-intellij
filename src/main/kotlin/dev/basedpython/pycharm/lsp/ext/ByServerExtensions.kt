@@ -1845,7 +1845,7 @@ data class ByExplainRuleParams(val name: String)
 // `buff`
 // ---------------------------------------------------------------------------
 
-/** The one request `buff` answers that LSP has no shape for. */
+/** The requests `buff` answers that LSP has no shape for. */
 interface BuffServerExtensions {
 
     /** What one of the linter's rules means, or `null` if this server does not own it. */
@@ -1859,10 +1859,22 @@ interface BuffServerExtensions {
      */
     @JsonRequest("buff/formatSettings")
     fun formatSettings(args: BuffFormatSettingsParams): CompletableFuture<BuffFormatSettings?>
+
+    /**
+     * A text formatted as `buff` would format it in a document: with the settings it resolves for the
+     * document, in the document's dialect. The code style page's preview, which only `buff` can
+     * format. `null` for a document the editor has not opened, or a text that does not parse; not
+     * advertised, so a `buff` from before the request answers `MethodNotFound`.
+     */
+    @JsonRequest("buff/formatSample")
+    fun formatSample(args: BuffFormatSampleParams): CompletableFuture<String?>
 }
 
 /** The document to ask about. */
 data class BuffFormatSettingsParams(val textDocument: TextDocumentIdentifier)
+
+/** The text to format, and the document whose settings and dialect to format it with. */
+data class BuffFormatSampleParams(val textDocument: TextDocumentIdentifier, val text: String)
 
 /** What `buff/formatSettings` answers. */
 data class BuffFormatSettings(

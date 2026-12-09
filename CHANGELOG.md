@@ -24,7 +24,10 @@
 - *Settings | Editor | Code Style | basedpython* lists what `buff` formats the open `.by` file with,
   a value to a row: line length, indent, quote style, line endings and the configuration file they
   come from. It was one sentence in a single *buff* tab, under a *Set from…* link that did nothing
-  useful there, with the explanation floating in the middle of the page.
+  useful there, with the explanation floating in the middle of the page. Under the values, a
+  preview shows a sample as `buff` formats it for that file, with the right margin at its line
+  length. It needs a `buff` that answers `buff/formatSample`, newer than the one bundled; with an
+  older one the page shows no preview.
 
 - *Import a name with*, how an auto-import brings in a name from a module the file imports nothing
   from yet, is in an *Imports* group of its own on the basedpython settings page, no longer among

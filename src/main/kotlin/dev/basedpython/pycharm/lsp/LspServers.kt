@@ -581,11 +581,13 @@ internal class BuffLspServerDescriptor(
     super.startServerProcess().mirrorStderrTo(project, "buff")
 
   /**
-   * Adds `buff/explainRule`; see [dev.basedpython.pycharm.lsp.ext.BuffServerExtensions].
+   * Adds `buff/explainRule`, `buff/formatSettings` and `buff/formatSample`; see
+   * [dev.basedpython.pycharm.lsp.ext.BuffServerExtensions].
    *
    * LSP has no request for "what does this rule mean" — a diagnostic's `codeDescription` is a URL,
-   * which sends the reader to a browser for prose the server is already holding — so it is a
-   * protocol extension, which is what `lsp4jServerClass` is for.
+   * which sends the reader to a browser for prose the server is already holding — nor for the
+   * settings a document is formatted with, or for formatting a text that is no document, so they are
+   * protocol extensions, which is what `lsp4jServerClass` is for.
    */
   override val lsp4jServerClass: Class<out org.eclipse.lsp4j.services.LanguageServer> =
     dev.basedpython.pycharm.lsp.ext.BuffLanguageServer::class.java

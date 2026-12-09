@@ -13,6 +13,7 @@ import com.intellij.openapi.fileTypes.FileType
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.util.NlsContexts
 import com.intellij.openapi.vfs.VirtualFile
+import com.intellij.platform.lsp.api.LspServerState
 import com.intellij.psi.codeStyle.CodeStyleConfigurable
 import com.intellij.psi.codeStyle.CodeStyleSettings
 import com.intellij.psi.codeStyle.CodeStyleSettingsListener
@@ -62,7 +63,7 @@ class BuffLanguageCodeStyleSettingsProvider : LanguageCodeStyleSettingsProvider(
 
     override fun getLanguage() = BasedPythonLanguage
 
-    override fun getCodeSample(settingsType: SettingsType): String = CODE_SAMPLE
+    override fun getCodeSample(settingsType: SettingsType): String = BUFF_CODE_SAMPLE
 
     override fun customizeDefaults(
         commonSettings: com.intellij.psi.codeStyle.CommonCodeStyleSettings,
@@ -75,29 +76,40 @@ class BuffLanguageCodeStyleSettingsProvider : LanguageCodeStyleSettingsProvider(
         indentOptions.TAB_SIZE = 4
         indentOptions.USE_TAB_CHARACTER = false
     }
-
-    private companion object {
-        val CODE_SAMPLE = """
-            |from typing import Optional
-            |
-            |
-            |def greet(name: str, greeting: Optional[str] = None) -> str:
-            |    msg = greeting or "Hello"
-            |    return f"{msg}, {name}!"
-            |
-            |
-            |class Greeter:
-            |    def __init__(self, name: str) -> None:
-            |        self.name = name
-            |
-            |    def greet(self) -> str:
-            |        return greet(self.name)
-        """.trimMargin()
-    }
 }
 
+/**
+ * The code sample, for the platform and for the page's preview, which `buff` formats
+ * ([BuffFormatPreviewService]). Written so that each of `buff`'s options shows in what it makes of
+ * it: the call in `greet_all` is 91 columns, so `buff` wraps it at its default line length, 88, and
+ * not at 100 or 120; the strings are in both quotes, which `double` and `single` make one and
+ * `preserve` keeps; and the blocks nest four deep, so the indent's width and style show.
+ */
+internal val BUFF_CODE_SAMPLE = """
+    |from typing import Optional
+    |
+    |
+    |def greet(name: str, greeting: Optional[str] = None) -> str:
+    |    msg = greeting or "Hello"
+    |    return f"{msg}, {name}!"
+    |
+    |
+    |class Greeter:
+    |    def __init__(self, name: str, punctuation: str = '!') -> None:
+    |        self.name = name
+    |        self.punctuation = punctuation
+    |
+    |    def greet_all(self, names: list[str]) -> list[str]:
+    |        greetings = []
+    |        for name in names:
+    |            if name:
+    |                greetings.append(greet(name, greeting="Good afternoon") + self.punctuation)
+    |        return greetings
+    |
+""".trimMargin()
+
 /** buff's own default `line-length`: the right margin until the project's configuration is read. */
-private const val BUFF_DEFAULT_LINE_LENGTH = 88
+internal const val BUFF_DEFAULT_LINE_LENGTH = 88
 
 /**
  * The basedpython page: what buff formats basedpython with, and where that is set. One panel, not
@@ -113,9 +125,10 @@ private const val BUFF_DEFAULT_LINE_LENGTH = 88
  * the editor's right margin and indent follow ([BuffCodeStyleSettingsModifier]) and the status bar
  * shows ([BuffStatusBarUiContributor]). Refreshed when they change.
  *
- * No preview: the sample would have to be formatted by buff with the project's options, which
- * `buff` has no request for, and a sample reindented or requoted here would be the plugin
- * formatting, guessing at what buff does.
+ * Under them, a preview: the sample as `buff` formats it for that file, `buff/formatSample`
+ * ([BuffFormatPreview]). Shown only once `buff` has answered, and not at all from a `buff` without
+ * the request; the sample as the plugin wrote it, or reindented or requoted here, would be the
+ * plugin guessing at what buff does.
  */
 private class BuffOptionsPanel(settings: CodeStyleSettings) :
     CodeStyleAbstractPanel(BasedPythonLanguage, null, settings) {
@@ -132,6 +145,8 @@ private class BuffOptionsPanel(settings: CodeStyleSettings) :
 
     /** Why there are no values: no `.by` file open, or buff has not answered for it yet. */
     private val missing = JBLabel()
+
+    private val preview = BuffFormatPreview(this)
 
     private val valueRows = mutableListOf<Row>()
     private lateinit var missingRow: Row
@@ -159,7 +174,8 @@ private class BuffOptionsPanel(settings: CodeStyleSettings) :
                     ?.takeIf { !it.isDefault && !it.isDisposed }
                 project?.messageBus?.connect(this@BuffOptionsPanel)?.subscribe(
                     CodeStyleSettingsListener.TOPIC,
-                    CodeStyleSettingsListener { ApplicationManager.getApplication().invokeLater({ showResolved() }, ModalityState.any()) },
+                    // the dialog's modality, in which the preview's document can be written
+                    CodeStyleSettingsListener { ApplicationManager.getApplication().invokeLater({ showResolved() }, ModalityState.stateForComponent(this)) },
                 )
             }
             showResolved()
@@ -168,6 +184,8 @@ private class BuffOptionsPanel(settings: CodeStyleSettings) :
         border = JBUI.Borders.empty(8, 12)
         // at the top, a row under the last: the page's height is the dialog's, not the form's
         add(form, BorderLayout.NORTH)
+        // and the preview in what is left
+        add(preview.component, BorderLayout.CENTER)
     }
 
     private fun showResolved() {
@@ -190,6 +208,10 @@ private class BuffOptionsPanel(settings: CodeStyleSettings) :
         }
         valueRows.forEach { it.visible(buff != null) }
         missingRow.visible(buff == null)
+        if (project != null && !project.isDisposed) {
+            val server = shown?.let { ByCleanup.findServer(project, it) }?.takeIf { it.state == LspServerState.Running }
+            preview.update(project, server, shown, buff, ModalityState.stateForComponent(rootPanel))
+        }
     }
 
     override fun getPanel(): JPanel = rootPanel
