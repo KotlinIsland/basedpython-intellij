@@ -73,12 +73,25 @@ internal class ByConsoleSession private constructor(
     private val numbered = AtomicInteger()
 
     /**
+     * Each input sent and what became of it, drawn as a card in the history ([ByConsoleBlockFrames]).
+     * Only with [events]: a `by` that cannot say what it reads cannot say when an input finished either.
+     */
+    private val blocks = ByConsoleBlocks()
+
+    /**
      * How each submission is written. With no [events] — a `by` from before `--events` — everything
      * is an input, framed, as it was before there was a way to know.
      */
     private val reader = ByReplInput(
         write = ::write,
-        sentAsInput = { submission -> (submission.place as? SentInput)?.let { inputs[numbered.incrementAndGet()] = it } },
+        sentAsInput = { submission ->
+            // numbered as `by repl` numbers it, whether or not the console found where it printed it
+            val number = numbered.incrementAndGet()
+            (submission.place as? SentInput)?.let { sent ->
+                inputs[number] = sent
+                if (events != null) blocks.sent(number, sent.marker)
+            }
+        },
         alwaysInput = events == null,
     )
 
@@ -92,6 +105,8 @@ internal class ByConsoleSession private constructor(
 
     val console: LanguageConsoleView = LanguageConsoleBuilder()
         .processHandler(handler)
+        // the cards mark each input; the platform's marks would land in the wrong place beside them
+        .gutterContentProvider(if (events != null) ByConsoleCardGutter else null)
         .initActions(executeHandler, HISTORY_TYPE)
         .build(project, BasedPythonLanguage)
         .also { console ->
@@ -100,6 +115,10 @@ internal class ByConsoleSession private constructor(
             ByConsoleExecuteHandler.registerRunNow(console, executeHandler)
             console.attachToProcess(handler)
         }
+
+    init {
+        if (events != null) (console as? LanguageConsoleImpl)?.let { ByConsoleBlockFrames(it.historyViewer, blocks, this) }
+    }
 
     /** Done once `by repl` first waits for an input; at once with a `by` that cannot say. */
     private val firstInput = java.util.concurrent.CompletableFuture<Unit>().also { if (events == null) it.complete(Unit) }
@@ -129,6 +148,7 @@ internal class ByConsoleSession private constructor(
             }
         })
         events?.listen { event ->
+            if (event is ByReplEvents.Event.Finished) blocks.finished(event.number, event.ran)
             if (event is ByReplEvents.Event.Waiting) {
                 if (event.reading == ByReplEvents.Reading.INPUT) firstInput.complete(Unit)
                 reader.reading(event.reading)

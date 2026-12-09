@@ -14,6 +14,10 @@
 - *Compile to native extensions* under *Modify options* of a `by run` configuration runs the program
   with `by run --compiled`. *Run with Coverage* refuses it, as `by run` does, saying which option to
   turn off.
+- Each input in the *basedpython Console* is drawn as a card, its output inside it, as the terminal
+  draws each command: its number on the frame, how long it took when it ran, and *Refused* in red
+  when `by` refused it, so a refused `rate = 0.3` no longer looks like any other line. It needs a
+  `by repl` that takes `--events`; with an older one the console looks as before.
 
 ### Changed
 
@@ -26,6 +30,11 @@
   from yet, is in an *Imports* group of its own on the basedpython settings page, no longer among
   the `by` server's settings, and is on *Settings | Editor | General | Auto Import* as well, beside
   basedpython's other import options. A change made on either page holds, and `by` restarts to use it.
+
+### Fixed
+
+- *Execute Selection in basedpython Console* when it has to start the console no longer sends the
+  first input twice on one line, once unframed, which `by repl` read as a syntax error.
 
 ## [0.0.10] - 2026-12-07
 

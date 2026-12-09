@@ -58,13 +58,14 @@ internal class ByConsoles(private val project: Project, val scope: CoroutineScop
 
     /**
      * Shows the tool window and hands [then] the console in its selected tab, starting a session when
-     * that one has ended or there is none. On the EDT.
+     * that one has ended or there is none, once `by repl` waits for its first input
+     * ([ByConsoleSession.whenReady]). On the EDT.
      */
     fun show(then: (ByConsoleSession) -> Unit = {}) {
         val toolWindow = ToolWindowManager.getInstance(project).getToolWindow(TOOL_WINDOW_ID) ?: return
         toolWindow.activate(null)
         val selected = toolWindow.contentManager.selectedContent?.let { synchronized(tabs) { tabs[it] } }
-        if (selected != null && selected.isRunning) then(selected) else start(toolWindow, then = then)
+        if (selected != null && selected.isRunning) selected.whenReady { then(selected) } else start(toolWindow, then = then)
     }
 
     /**
@@ -82,7 +83,7 @@ internal class ByConsoles(private val project: Project, val scope: CoroutineScop
 
     /**
      * Starts a session in a new tab of [toolWindow], in place of [replacing] when it is given, and hands
-     * it to [then] once its console exists.
+     * it to [then] once `by repl` waits for its first input.
      */
     fun start(toolWindow: ToolWindow, replacing: Content? = null, setup: ByConsoleSetup = ByConsoleSetup.PLAIN, then: (ByConsoleSession) -> Unit = {}) {
         scope.launch {
@@ -113,7 +114,10 @@ internal class ByConsoles(private val project: Project, val scope: CoroutineScop
                 // Enter and completion ask `by`; it is started here so it is up by the first Enter
                 startByServer(project)
                 setup.startup?.let { startup -> session.whenReady { session.execute(startup) } }
-                then(session)
+                // not before `by repl` first waits for an input: an input run before then reached it
+                // twice on one line, once unframed (measured in 263.8311 with Execute Selection
+                // starting the console, against by 4220896d8)
+                session.whenReady { then(session) }
             }
         }
     }
