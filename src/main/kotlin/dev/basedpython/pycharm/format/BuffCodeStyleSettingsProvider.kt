@@ -1,34 +1,36 @@
 package dev.basedpython.pycharm.format
 
 import com.intellij.application.options.CodeStyleAbstractConfigurable
-import com.intellij.openapi.application.ApplicationManager
-import com.intellij.openapi.application.ModalityState
-import com.intellij.openapi.fileEditor.FileEditorManager
-import com.intellij.openapi.project.Project
-import com.intellij.openapi.project.guessProjectDir
-import com.intellij.openapi.util.text.StringUtil
-import com.intellij.openapi.vfs.VfsUtilCore
-import com.intellij.openapi.vfs.VirtualFile
+import com.intellij.application.options.CodeStyleAbstractPanel
 import com.intellij.ide.DataManager
 import com.intellij.openapi.actionSystem.CommonDataKeys
-import com.intellij.psi.codeStyle.CodeStyleSettingsListener
-import dev.basedpython.pycharm.lsp.ext.BuffFormatSettings
-import com.intellij.application.options.CodeStyleAbstractPanel
-import com.intellij.application.options.TabbedLanguageCodeStylePanel
+import com.intellij.openapi.application.ApplicationManager
+import com.intellij.openapi.application.ModalityState
 import com.intellij.openapi.editor.colors.EditorColorsScheme
 import com.intellij.openapi.editor.highlighter.EditorHighlighter
+import com.intellij.openapi.fileEditor.FileEditorManager
 import com.intellij.openapi.fileTypes.FileType
+import com.intellij.openapi.project.Project
+import com.intellij.openapi.util.NlsContexts
+import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.psi.codeStyle.CodeStyleConfigurable
 import com.intellij.psi.codeStyle.CodeStyleSettings
+import com.intellij.psi.codeStyle.CodeStyleSettingsListener
 import com.intellij.psi.codeStyle.CodeStyleSettingsProvider
 import com.intellij.psi.codeStyle.LanguageCodeStyleSettingsProvider
+import com.intellij.ui.components.JBLabel
+import com.intellij.ui.dsl.builder.Row
+import com.intellij.ui.dsl.builder.TopGap
+import com.intellij.ui.dsl.builder.panel
+import com.intellij.util.ui.JBUI
 import dev.basedpython.pycharm.lang.BasedPythonFileType
 import dev.basedpython.pycharm.lang.BasedPythonLanguage
-import javax.swing.JPanel
-import java.awt.BorderLayout
-import com.intellij.ui.components.JBLabel
-import com.intellij.util.ui.JBUI
+import dev.basedpython.pycharm.lsp.ext.BuffFormatSettings
 import dev.basedpython.pycharm.util.BasedPythonBundle
+import java.awt.BorderLayout
+import java.io.File
+import java.net.URI
+import javax.swing.JPanel
 
 // ---------------------------------------------------------------------------
 // CodeStyleSettingsProvider — registers the top-level "basedpython" entry
@@ -45,7 +47,7 @@ class BuffCodeStyleSettingsProvider : CodeStyleSettingsProvider() {
     ): CodeStyleConfigurable =
         object : CodeStyleAbstractConfigurable(settings, modelSettings, configurableDisplayName) {
             override fun createPanel(settings: CodeStyleSettings): CodeStyleAbstractPanel =
-                BuffCodeStyleMainPanel(currentSettings, settings)
+                BuffOptionsPanel(settings)
         }
 
     override fun getConfigurableDisplayName(): String = "basedpython"
@@ -97,47 +99,65 @@ class BuffLanguageCodeStyleSettingsProvider : LanguageCodeStyleSettingsProvider(
 /** buff's own default `line-length`: the right margin until the project's configuration is read. */
 private const val BUFF_DEFAULT_LINE_LENGTH = 88
 
-// ---------------------------------------------------------------------------
-// Main tabbed panel — wraps the buff tab.
-// ---------------------------------------------------------------------------
-
-private class BuffCodeStyleMainPanel(
-    currentSettings: CodeStyleSettings,
-    settings: CodeStyleSettings,
-) : TabbedLanguageCodeStylePanel(BasedPythonLanguage, currentSettings, settings) {
-
-    override fun initTabs(settings: CodeStyleSettings) {
-        addTab(BuffOptionsTab(settings))
-    }
-}
-
 /**
- * The buff tab: what buff formats basedpython with, and where that is set.
+ * The basedpython page: what buff formats basedpython with, and where that is set. One panel, not
+ * a tabbed one: a single "buff" tab under a "Set from…" link that offered to copy another
+ * language's values onto a page that edits none of them.
  *
  * buff, like ruff, reads its options from the project's configuration files, which is what
  * `buff format` applies on the command line and in CI; there is nothing to edit here, since sending
  * the IDE's values instead would let them override the files (`configurationPreference` defaults to
  * `editorFirst`), and the IDE would format differently from everything else that runs buff. What it
- * shows is what `buff/formatSettings` resolved for the `.by` file in the editor — line length, indent,
- * quote style, line ending and the file they were read from — the same values the editor's right
- * margin and indent follow ([BuffCodeStyleSettingsModifier]). Refreshed when they change.
+ * shows is what `buff/formatSettings` resolved for the `.by` file in the editor, a value to a row —
+ * line length, indent, quote style, line ending and the file they were read from — the same values
+ * the editor's right margin and indent follow ([BuffCodeStyleSettingsModifier]) and the status bar
+ * shows ([BuffStatusBarUiContributor]). Refreshed when they change.
+ *
+ * No preview: the sample would have to be formatted by buff with the project's options, which
+ * `buff` has no request for, and a sample reindented or requoted here would be the plugin
+ * formatting, guessing at what buff does.
  */
-private class BuffOptionsTab(settings: CodeStyleSettings) :
+private class BuffOptionsPanel(settings: CodeStyleSettings) :
     CodeStyleAbstractPanel(BasedPythonLanguage, null, settings) {
 
-    private val resolved = JBLabel().apply { setAllowAutoWrapping(true) }
-
-    /** Shown in the settings dialog of [project], once it is known; the listener goes with the tab. */
+    /** Shown in the settings dialog of [project], once it is known; the listener goes with the panel. */
     private var project: Project? = null
 
-    private val rootPanel: JPanel = object : JPanel(BorderLayout(0, JBUI.scale(12))) {
+    private val file = JBLabel()
+    private val lineLength = JBLabel()
+    private val indent = JBLabel()
+    private val quoteStyle = JBLabel()
+    private val lineEnding = JBLabel()
+    private val configuration = JBLabel().apply { setCopyable(true) }
+
+    /** Why there are no values: no `.by` file open, or buff has not answered for it yet. */
+    private val missing = JBLabel()
+
+    private val valueRows = mutableListOf<Row>()
+    private lateinit var missingRow: Row
+
+    private val form = panel {
+        fun value(@NlsContexts.Label label: String, component: JBLabel) {
+            valueRows += row(label) { cell(component) }
+        }
+        value(BasedPythonBundle.message("codeStyle.buff.file"), file)
+        value(BasedPythonBundle.message("codeStyle.buff.lineLength"), lineLength)
+        value(BasedPythonBundle.message("codeStyle.buff.indent"), indent)
+        value(BasedPythonBundle.message("codeStyle.buff.quoteStyle"), quoteStyle)
+        value(BasedPythonBundle.message("codeStyle.buff.lineEnding"), lineEnding)
+        value(BasedPythonBundle.message("codeStyle.buff.configuration"), configuration)
+        missingRow = row { cell(missing) }
+        row { comment(BasedPythonBundle.message("codeStyle.buff.fromConfiguration")) }.topGap(TopGap.MEDIUM)
+    }
+
+    private val rootPanel: JPanel = object : JPanel(BorderLayout()) {
         override fun addNotify() {
             super.addNotify()
             if (project == null) {
                 // the settings dialog says whose settings these are
                 project = CommonDataKeys.PROJECT.getData(DataManager.getInstance().getDataContext(this))
                     ?.takeIf { !it.isDefault && !it.isDisposed }
-                project?.messageBus?.connect(this@BuffOptionsTab)?.subscribe(
+                project?.messageBus?.connect(this@BuffOptionsPanel)?.subscribe(
                     CodeStyleSettingsListener.TOPIC,
                     CodeStyleSettingsListener { ApplicationManager.getApplication().invokeLater({ showResolved() }, ModalityState.any()) },
                 )
@@ -145,23 +165,32 @@ private class BuffOptionsTab(settings: CodeStyleSettings) :
             showResolved()
         }
     }.apply {
-        border = JBUI.Borders.empty(8)
-        add(resolved, BorderLayout.NORTH)
-        add(JBLabel(BasedPythonBundle.message("codeStyle.buff.fromConfiguration")).apply { setAllowAutoWrapping(true) }, BorderLayout.CENTER)
+        border = JBUI.Borders.empty(8, 12)
+        // at the top, a row under the last: the page's height is the dialog's, not the form's
+        add(form, BorderLayout.NORTH)
     }
 
     private fun showResolved() {
         val project = project
-        val file = project?.let { BuffResolvedSettings.fileShown(it) }
-        resolved.text = when {
-            project == null || file == null -> BasedPythonBundle.message("codeStyle.buff.noFile")
-            else -> BuffFormatSettingsService.getInstance(project).current(file)
-                ?.let { BuffResolvedSettings.describe(project, file, it) }
-                ?: BasedPythonBundle.message("codeStyle.buff.notYet", file.name)
+        val shown = project?.let { BuffResolvedSettings.fileShown(it) }
+        val buff = shown?.let { BuffFormatSettingsService.getInstance(project).current(it) }
+        if (buff == null) {
+            missing.text = when (shown) {
+                null -> BasedPythonBundle.message("codeStyle.buff.noFile")
+                else -> BasedPythonBundle.message("codeStyle.buff.notYet", shown.name)
+            }
+        } else {
+            val values = BuffResolvedSettings.values(project, buff)
+            file.text = shown.name
+            lineLength.text = values.lineLength
+            indent.text = values.indent
+            quoteStyle.text = values.quoteStyle
+            lineEnding.text = values.lineEnding
+            configuration.text = values.configuration
         }
+        valueRows.forEach { it.visible(buff != null) }
+        missingRow.visible(buff == null)
     }
-
-    override fun getTabTitle(): String = "buff"
 
     override fun getPanel(): JPanel = rootPanel
 
@@ -170,8 +199,6 @@ private class BuffOptionsTab(settings: CodeStyleSettings) :
     override fun apply(settings: CodeStyleSettings) = Unit
 
     override fun isModified(settings: CodeStyleSettings): Boolean = false
-
-    // --- Preview panel (not used — no PSI for basedpython yet) -------------
 
     override fun getPreviewText(): String? = null
 
@@ -182,34 +209,55 @@ private class BuffOptionsTab(settings: CodeStyleSettings) :
     override fun getFileType(): FileType = BasedPythonFileType.INSTANCE
 }
 
-/** What the buff tab says about the values `buff` resolved. */
+/** How the page and the status bar put the values `buff` resolved. */
 internal object BuffResolvedSettings {
 
-    /** The `.by` file the tab describes: the one in the selected editor, or else any open one. */
+    /** The `.by` file the page describes: the one in the selected editor, or else any open one. */
     fun fileShown(project: Project): VirtualFile? {
         val editors = FileEditorManager.getInstance(project)
         return (editors.selectedFiles.asSequence() + editors.openFiles.asSequence())
             .firstOrNull { it.fileType == BasedPythonFileType.INSTANCE }
     }
 
-    fun describe(project: Project, file: VirtualFile, buff: BuffFormatSettings): String {
+    /** Each value as the page shows it, spelled as the configuration spells it. */
+    data class Values(
+        val lineLength: String,
+        val indent: String,
+        val quoteStyle: String,
+        val lineEnding: String,
+        val configuration: String,
+    )
+
+    fun values(project: Project, buff: BuffFormatSettings): Values {
         val unknown = BasedPythonBundle.message("codeStyle.buff.unknown")
-        val indent = when (buff.indentStyle) {
-            "tab" -> BasedPythonBundle.message("codeStyle.buff.indent.tab", buff.indentWidth ?: unknown)
-            else -> BasedPythonBundle.message("codeStyle.buff.indent.space", buff.indentWidth ?: unknown)
-        }
-        val source = BuffFormatSettingsService.getInstance(project).configurationFile(buff)
-            ?.let { configuration -> VfsUtilCore.getRelativePath(configuration, project.guessProjectDir() ?: configuration) ?: configuration.path }
-            ?.let { BasedPythonBundle.message("codeStyle.buff.from", StringUtil.escapeXmlEntities(it)) }
-            ?: BasedPythonBundle.message("codeStyle.buff.fromDefaults")
-        return BasedPythonBundle.message(
-            "codeStyle.buff.resolved",
-            StringUtil.escapeXmlEntities(file.name),
-            buff.lineLength?.toString() ?: unknown,
-            indent,
-            buff.quoteStyle ?: unknown,
-            buff.lineEnding ?: unknown,
-            source,
+        return Values(
+            lineLength = buff.lineLength?.toString() ?: unknown,
+            indent = indent(buff) ?: unknown,
+            quoteStyle = buff.quoteStyle ?: unknown,
+            lineEnding = buff.lineEnding ?: unknown,
+            configuration = configurationPath(project, buff) ?: BasedPythonBundle.message("codeStyle.buff.defaults"),
         )
+    }
+
+    private fun indent(buff: BuffFormatSettings): String? {
+        val width = buff.indentWidth ?: return null
+        return when (buff.indentStyle) {
+            "tab" -> BasedPythonBundle.message("codeStyle.buff.indent.tab", width)
+            else -> BasedPythonBundle.message("codeStyle.buff.indent.space", width)
+        }
+    }
+
+    /**
+     * The configuration file [buff] was read from, relative to the project's directory when it is
+     * in it, or null when no file sets the options. A path, not a file lookup, so the status bar can
+     * ask it without the project model.
+     */
+    fun configurationPath(project: Project, buff: BuffFormatSettings): String? {
+        val uri = buff.configurationFile ?: return null
+        val path = runCatching { File(URI(uri)).path }.getOrNull() ?: return uri
+        // the project's own path is system-independent; compared as one, a file in it is shown from it
+        val independent = path.replace(File.separatorChar, '/')
+        val base = project.basePath?.trimEnd('/')?.plus('/') ?: return path
+        return if (independent.startsWith(base)) independent.removePrefix(base) else path
     }
 }

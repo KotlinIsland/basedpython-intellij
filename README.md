@@ -152,8 +152,9 @@ Edit, type check, refactor, run, test and debug both Python and [basedpython](ht
 
 ### Formatting
 - Format-on-save via `buff` (toggle in settings) and `buff`-backed import optimizer.
-- Code style settings page (line length, quote style) under
-  *Settings → Editor → Code Style → basedpython*.
+- *Settings → Editor → Code Style → basedpython* lists the line length, indent, quote style and
+  line endings `buff` formats the open `.by` file with, and the configuration file they come from;
+  the status bar's indent entry names that file and opens it.
 
 ### Transpilation views
 - Show transpiled `.py` in a side-by-side diff, "Go to generated .py" in `out/`,

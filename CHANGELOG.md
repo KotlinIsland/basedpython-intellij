@@ -2,7 +2,18 @@
 
 ## [Unreleased]
 
+### Added
+
+- In a `.by` file, the status bar's indent entry shows the basedpython icon when `buff` set the
+  indent. Its tooltip names the configuration file and the line length, and its popup opens that
+  file or the basedpython code style page.
+
 ### Changed
+
+- *Settings | Editor | Code Style | basedpython* lists what `buff` formats the open `.by` file with,
+  a value to a row: line length, indent, quote style, line endings and the configuration file they
+  come from. It was one sentence in a single *buff* tab, under a *Set from…* link that did nothing
+  useful there, with the explanation floating in the middle of the page.
 
 - *Import a name with*, how an auto-import brings in a name from a module the file imports nothing
   from yet, is in an *Imports* group of its own on the basedpython settings page, no longer among

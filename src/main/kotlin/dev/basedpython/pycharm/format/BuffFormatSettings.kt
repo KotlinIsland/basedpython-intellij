@@ -166,6 +166,7 @@ internal class BuffFormatSettingsService(private val project: Project, private v
  * configuration is the one the editor shows.
  *
  * Until `buff` has said, or when it cannot, the file keeps the basedpython code style page's values.
+ * Once it has, the status bar's code style entry says so ([BuffStatusBarUiContributor]).
  */
 internal class BuffCodeStyleSettingsModifier : CodeStyleSettingsModifier {
 
@@ -182,7 +183,25 @@ internal class BuffCodeStyleSettingsModifier : CodeStyleSettingsModifier {
 
     override fun getName(): String = "buff"
 
-    override fun getStatusBarUiContributor(transientSettings: TransientCodeStyleSettings): CodeStyleStatusBarUIContributor? = null
+    /**
+     * The status bar's entry for a file whose code style this modified, so a `.by` file says its
+     * indent is buff's, read from which file. Asked inside the widget's read action, which
+     * [TransientCodeStyleSettings.getPsiFile] needs; the entry gets the values, not the means to look
+     * them up.
+     */
+    override fun getStatusBarUiContributor(transientSettings: TransientCodeStyleSettings): CodeStyleStatusBarUIContributor? {
+        val file = transientSettings.psiFile ?: return null
+        val virtualFile = file.virtualFile ?: return null
+        val service = BuffFormatSettingsService.getInstance(file.project)
+        val buff = service.current(virtualFile) ?: return null
+        val indent = transientSettings.getCommonSettings(BasedPythonLanguage).indentOptions ?: return null
+        return BuffStatusBarUiContributor(
+            indent,
+            buff,
+            BuffResolvedSettings.configurationPath(file.project, buff),
+            service.configurationFile(buff),
+        )
+    }
 
     companion object {
         /** [buff]'s values into [common], the basedpython language's settings. */
