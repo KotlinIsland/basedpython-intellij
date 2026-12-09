@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+### Changed
+
+- *Import a name with*, how an auto-import brings in a name from a module the file imports nothing
+  from yet, is in an *Imports* group of its own on the basedpython settings page, no longer among
+  the `by` server's settings, and is on *Settings | Editor | General | Auto Import* as well, beside
+  basedpython's other import options. A change made on either page holds, and `by` restarts to use it.
+
 ## [0.0.10] - 2026-12-07
 
 ### Added

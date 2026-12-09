@@ -356,9 +356,9 @@ internal class ByLspServerDescriptor(
       // completes a callable as its call — `total()`, the caret after the parentheses when it
       // takes no arguments — only while it is on. Read once, at start; BasedPythonLspReloader
       // restarts the server when it changes.
-      // *Settings | basedpython | Auto-import*: how a name is imported from a module the file
-      // imports nothing from yet, `from m import name` or `import m`. Read at start too; the
-      // settings page restarts the servers when it is applied.
+      // *Import a name with*, on basedpython's page and on *Editor | General | Auto Import*: how a
+      // name is imported from a module the file imports nothing from yet, `from m import name` or
+      // `import m`. Read at start too; importStyleRow restarts the servers when it changes.
       // *Settings | Editor | General | Code Completion | basedpython | Suggest importable names*:
       // whether completion offers names the file does not import yet, with the import. Read at
       // start; ByCodeCompletionOptions restarts the servers when it changes.

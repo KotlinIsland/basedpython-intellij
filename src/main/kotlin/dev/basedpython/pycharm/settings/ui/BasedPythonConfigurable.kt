@@ -33,7 +33,6 @@ import dev.basedpython.pycharm.lsp.inlay.ByInlayCatalog
 import dev.basedpython.pycharm.lsp.reload.BasedPythonLspReloader
 import dev.basedpython.pycharm.settings.BasedPythonSettings
 import dev.basedpython.pycharm.settings.BasedPythonSettingsEffects
-import dev.basedpython.pycharm.settings.ByImportStyle
 import dev.basedpython.pycharm.settings.app.BasedPythonAppConfigurable
 import dev.basedpython.pycharm.settings.app.BasedPythonAppSettings
 import dev.basedpython.pycharm.util.BasedPythonBundle
@@ -97,11 +96,6 @@ internal class BasedPythonConfigurable(private val project: Project) :
                             .bindSelected(s::byProjectDiagnostics)
                             .comment("Listed in Problems | Project Errors. Takes several times the memory of checking open files.", maxLineLength = WRAP)
                     }
-                    row("Import a name with:") {
-                        comboBox(ByImportStyle.entries, textListCellRenderer("") { it.display })
-                            .bindItem({ s.importStyle }, { s.importStyle = it ?: ByImportStyle.FROM })
-                            .comment("For a module the file imports nothing from yet.", maxLineLength = WRAP)
-                    }
                     collapsibleGroup("Features") {
                         row { checkBox("Completion").bindSelected(s::byCompletion) }
                         row { checkBox("Go to definition and type definition").bindSelected(s::byGoToDefinition) }
@@ -123,6 +117,19 @@ internal class BasedPythonConfigurable(private val project: Project) :
                         "Fix all on save is on <a href='actionsOnSave'>Tools | Actions on Save</a>, beside Reformat code.",
                         maxLineLength = WRAP,
                         action = { e -> selectInSettings(e.source as? java.awt.Component, ACTIONS_ON_SAVE_ID) },
+                    )
+                }
+            }
+
+            // Not in by's group, though by is what imports: it is about the code written, not the
+            // server, and is on the Auto Import page as well (see importStyleRow).
+            group(BasedPythonBundle.message("settings.imports.group")) {
+                importStyleRow(project)
+                row {
+                    comment(
+                        BasedPythonBundle.message("settings.imports.autoImport"),
+                        maxLineLength = WRAP,
+                        action = { e -> selectInSettings(e.source as? java.awt.Component, AUTO_IMPORT_ID) },
                     )
                 }
             }
@@ -348,5 +355,8 @@ internal class BasedPythonConfigurable(private val project: Project) :
 
         /** The platform's Settings | Tools | Actions on Save page. */
         const val ACTIONS_ON_SAVE_ID = "actions.on.save"
+
+        /** The platform's Settings | Editor | General | Auto Import page. */
+        const val AUTO_IMPORT_ID = "editor.preferences.import"
     }
 }

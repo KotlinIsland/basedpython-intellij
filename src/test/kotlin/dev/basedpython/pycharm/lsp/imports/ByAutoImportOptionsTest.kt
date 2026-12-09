@@ -56,7 +56,7 @@ class ByAutoImportOptionsTest {
     @Test
     fun `a paste setting changed elsewhere on the page is not written over`() = onEdt {
         settings.ADD_IMPORTS_ON_PASTE = CodeInsightSettings.YES
-        val options = ByAutoImportOptions().also { created += it }
+        val options = ByAutoImportOptions(fixture.project).also { created += it }
         options.createComponent()
         options.reset()
 
@@ -70,7 +70,7 @@ class ByAutoImportOptionsTest {
     @Test
     fun `a paste setting changed here is written`() = onEdt {
         settings.ADD_IMPORTS_ON_PASTE = CodeInsightSettings.YES
-        val options = ByAutoImportOptions().also { created += it }
+        val options = ByAutoImportOptions(fixture.project).also { created += it }
         val component = options.createComponent()
         options.reset()
 
@@ -86,7 +86,7 @@ class ByAutoImportOptionsTest {
     @Test
     fun `unambiguous imports on the fly are off until switched on`() = onEdt {
         BasedPythonAppSettings.getInstance().addUnambiguousImportsOnTheFly = false
-        val options = ByAutoImportOptions().also { created += it }
+        val options = ByAutoImportOptions(fixture.project).also { created += it }
         val component = options.createComponent()
         options.reset()
 

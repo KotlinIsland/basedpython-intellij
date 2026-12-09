@@ -4,17 +4,20 @@ import com.intellij.application.options.editor.AutoImportOptionsProvider
 import com.intellij.codeInsight.CodeInsightSettings
 import com.intellij.openapi.application.ApplicationBundle
 import com.intellij.openapi.options.UiDslUnnamedConfigurable
+import com.intellij.openapi.project.Project
 import com.intellij.openapi.ui.ComboBox
 import com.intellij.ui.dsl.builder.Panel
 import com.intellij.ui.dsl.builder.bindSelected
 import com.intellij.ui.dsl.listCellRenderer.textListCellRenderer
 import dev.basedpython.pycharm.settings.app.BasedPythonAppSettings
+import dev.basedpython.pycharm.settings.ui.importStyleRow
 import dev.basedpython.pycharm.util.BasedPythonBundle
 
 /**
  * basedpython's part of *Settings | Editor | General | Auto Import*: whether unambiguous imports are
- * added on the fly ([ByReferenceImporter]), and whether pasted code gets the imports it needs
- * ([ByPasteImports]).
+ * added on the fly ([ByReferenceImporter]), whether pasted code gets the imports it needs
+ * ([ByPasteImports]), and how a name is imported from a module the file imports nothing from yet,
+ * the project's setting that basedpython's own page shows too ([importStyleRow]).
  *
  * The paste option is the platform's own, `CodeInsightSettings.ADD_IMPORTS_ON_PASTE`, the one Java
  * and Kotlin read. Nothing shows it outside the Java plugin, so a PyCharm has no other way to set it;
@@ -24,7 +27,7 @@ import dev.basedpython.pycharm.util.BasedPythonBundle
  * was itself changed, and is listed last ([AutoImportOptionsProvider]'s `order="last"`), so a change
  * made in either one holds.
  */
-internal class ByAutoImportOptions : UiDslUnnamedConfigurable.Simple(), AutoImportOptionsProvider {
+internal class ByAutoImportOptions(private val project: Project) : UiDslUnnamedConfigurable.Simple(), AutoImportOptionsProvider {
 
     override fun Panel.createContent() {
         val settings = BasedPythonAppSettings.getInstance()
@@ -50,6 +53,7 @@ internal class ByAutoImportOptions : UiDslUnnamedConfigurable.Simple(), AutoImpo
                 checkBox(ApplicationBundle.message("checkbox.add.unambiguous.imports.on.the.fly"))
                     .bindSelected(settings::addUnambiguousImportsOnTheFly)
             }
+            importStyleRow(project)
         }
     }
 
