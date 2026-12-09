@@ -25,7 +25,7 @@ import dev.basedpython.pycharm.util.BasedPythonBundle
 import javax.swing.Icon
 
 /**
- * `by …` in Run Anything (double Ctrl): `by run`, `by check`, `by build` and `by repl`, as `.py`'s
+ * `by …` in Run Anything (double Ctrl): `by run`, `by check`, `by build`, `by compile` and `by repl`, as `.py`'s
  * `python main.py` is — a run configuration made and run, with Shift for the debugger.
  *
  * Completes the subcommand, then for `by run` the modules of the project by the names `by run` runs
@@ -36,14 +36,16 @@ import javax.swing.Icon
  * What runs: `by run <module> <args>…` a `by run` configuration of that module with those program
  * arguments; flags before the module, written `--flag=value`, are its `by` options. `by run pytest
  * <targets>…` a basedpython test configuration of those targets, whose tests show in the test tree.
- * `by check <paths>…` and `by build <flags>…` their configurations, and `by repl` the basedpython
- * console. Each configuration is the run's temporary one, as Run Anything's are.
+ * `by check <paths>…`, `by build <flags>…` and `by compile <flags and files>…` their configurations,
+ * and `by repl` the basedpython console. `by compile`'s are kept as they were written, in its by
+ * options field: its files and flags may come in any order, and a lowering flag's value follows it
+ * as its own word (`--soundness none`), which no split into files and flags could tell from a file. Each configuration is the run's temporary one, as Run Anything's are.
  */
 internal class ByRunAnythingProvider : RunAnythingCommandLineProvider() {
 
     override fun getHelpCommand(): String = BY
 
-    override fun getHelpCommandPlaceholder(): String = "by run|check|build|repl <arguments>"
+    override fun getHelpCommandPlaceholder(): String = "by run|check|build|compile|repl <arguments>"
 
     override fun getHelpGroupTitle(): String = BasedPythonBundle.message("runAnything.group")
 
@@ -100,6 +102,10 @@ internal class ByRunAnythingProvider : RunAnythingCommandLineProvider() {
                 options.extraArgs = ParametersListUtil.join(rest)
                 options.workingDir = directory
             }
+            COMPILE -> configuration(project, name, type.compileFactory) { options: ByCompileOptions ->
+                options.extraArgs = ParametersListUtil.join(rest)
+                options.workingDir = directory
+            }
             else -> return false
         }
         val runManager = RunManager.getInstance(project)
@@ -151,9 +157,10 @@ internal class ByRunAnythingProvider : RunAnythingCommandLineProvider() {
         const val RUN = "run"
         const val CHECK = "check"
         const val BUILD = "build"
+        const val COMPILE = "compile"
         const val REPL = "repl"
         const val PYTEST = "pytest"
-        val SUBCOMMANDS = listOf(RUN, CHECK, BUILD, REPL)
+        val SUBCOMMANDS = listOf(RUN, CHECK, BUILD, COMPILE, REPL)
 
         /** [dev.basedpython.pycharm.run.test.ByTestConfigurationType]'s id, named rather than its class: that one exists only with the test runner. */
         const val TEST_TYPE_ID = "BasedPythonTestRunConfiguration"

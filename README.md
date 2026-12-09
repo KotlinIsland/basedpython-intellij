@@ -44,7 +44,7 @@ Edit, type check, refactor, run, test and debug both Python and [basedpython](ht
 - "Restart basedpython LSP Servers" action to pick up env/binary changes.
 
 ### Run configurations
-- First-class `by run`, `by build`, and `by check` configurations with editable working
+- First-class `by run`, `by build`, `by compile`, and `by check` configurations with editable working
   directory, extra CLI args, `--min-version`, and environment variables.
 - Right-click a `.by` file to "Run by run &lt;module&gt;" or "Check with by". Plain `.py`
   files in a basedpython project get the same, when this plugin owns them (see

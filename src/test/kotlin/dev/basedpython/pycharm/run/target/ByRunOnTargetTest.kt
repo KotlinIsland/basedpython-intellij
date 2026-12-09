@@ -30,6 +30,7 @@ import com.intellij.testFramework.junit5.fixture.TestFixtures
 import com.intellij.testFramework.junit5.fixture.projectFixture
 import dev.basedpython.pycharm.run.BasedPythonRunConfigurationType
 import dev.basedpython.pycharm.run.ByBuildConfiguration
+import dev.basedpython.pycharm.run.ByCompileConfiguration
 import dev.basedpython.pycharm.run.ByCheckConfiguration
 import dev.basedpython.pycharm.run.ByRunConfiguration
 import dev.basedpython.pycharm.run.test.ByTestConfiguration
@@ -205,7 +206,7 @@ class ByRunOnTargetTest {
     }
 
     @Test
-    fun `tests, by build and by check run on the target, each as its own subcommand`() {
+    fun `tests, by build, by compile and by check run on the target, each as its own subcommand`() {
         Path.of(project.basePath!!).createDirectories()
         withRuntime(fakeBy().toString())
         val onTarget = dir.resolve("target/project").let { it.createDirectories(); it.toRealPath().toString() }
@@ -215,6 +216,8 @@ class ByRunOnTargetTest {
                 .apply { options.paths = "tests/test_a.py" },
             "args=build" to ByBuildConfiguration(project, type.buildFactory, "build"),
             "args=check pkg" to ByCheckConfiguration(project, type.checkFactory, "check").apply { options.paths = "pkg" },
+            "args=compile --verbose pkg/a.by" to ByCompileConfiguration(project, type.compileFactory, "compile")
+                .apply { options.files = "pkg/a.by"; options.verbose = true },
         )
         for ((args, configuration) in configurations) {
             configuration.defaultTargetName = target.displayName
@@ -392,6 +395,7 @@ class ByRunOnTargetTest {
             ByTestConfiguration(project, ByTestConfigurationType().testFactory, "tests"),
             ByBuildConfiguration(project, type.buildFactory, "build"),
             ByCheckConfiguration(project, type.checkFactory, "check"),
+            ByCompileConfiguration(project, type.compileFactory, "compile"),
         )
         val coverage = object : com.intellij.execution.Executor() {
             override fun getToolWindowId() = "Run"

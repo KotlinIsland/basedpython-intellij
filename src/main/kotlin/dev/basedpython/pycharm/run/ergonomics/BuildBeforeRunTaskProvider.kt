@@ -16,6 +16,7 @@ import dev.basedpython.pycharm.lsp.BasedPythonBinaries
 import dev.basedpython.pycharm.run.ByBuildOptions
 import dev.basedpython.pycharm.run.ByBuildService
 import dev.basedpython.pycharm.run.ByCheckConfiguration
+import dev.basedpython.pycharm.run.ByCompileConfiguration
 import dev.basedpython.pycharm.run.ByCommonOptions
 import dev.basedpython.pycharm.run.ByConfiguration
 import dev.basedpython.pycharm.run.byArguments
@@ -113,14 +114,15 @@ internal fun buildOptions(configuration: RunConfiguration): ByCommonOptions =
  *
  * The configuration's Python version is passed on as `--min-version` wherever it means that; a
  * check configuration's is the version to *assume* while checking, which says nothing about what
- * the output must run on. Its extra args are not: they are flags for the subcommand it runs, and
- * `by run --compiled` is not something `by build` accepts.
+ * the output must run on, and a compile configuration has none. Its extra args are not passed on:
+ * they are flags for the subcommand it runs, and `by run --compiled` is not something `by build`
+ * accepts.
  *
  * @throws ExecutionException when no `by` can be found.
  */
 internal fun buildCommandLine(configuration: RunConfiguration): GeneralCommandLine {
     val options = buildOptions(configuration)
-    val version = if (configuration is ByCheckConfiguration) "" else options.pythonVersion
+    val version = if (configuration is ByCheckConfiguration || configuration is ByCompileConfiguration) "" else options.pythonVersion
     return byCommandLine(
         project = configuration.project,
         options = options,

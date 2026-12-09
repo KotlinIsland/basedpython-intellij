@@ -118,6 +118,13 @@ class ByConsoleLinksTest {
         assertEquals(listOf(3, 9), links.map { it.line })
     }
 
+    /** What `by compile` prints of each module it built, measured against `by` 376cd13e7b08: the source links, the extension does not. */
+    @Test
+    fun `by compile's line for a module it built links the source`() {
+        val link = single("/p/src/pkg/main.by -> /p/build/src/pkg/main.cpython-314-darwin.so")
+        assertEquals("/p/src/pkg/main.by", link.path)
+    }
+
     @Test
     fun `text with no file reference yields nothing`() {
         assertTrue(findConsoleLinks("Found 1 diagnostic").isEmpty())

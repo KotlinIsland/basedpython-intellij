@@ -7,6 +7,7 @@ import dev.basedpython.pycharm.env.ByEnvironmentKind
 import dev.basedpython.pycharm.run.BasedPythonRunConfigurationType
 import dev.basedpython.pycharm.run.ByCheckConfiguration
 import dev.basedpython.pycharm.run.ByCommonOptions
+import dev.basedpython.pycharm.run.ByCompileConfiguration
 import dev.basedpython.pycharm.run.ByRunConfiguration
 import dev.basedpython.pycharm.run.test.ByTestConfiguration
 import dev.basedpython.pycharm.run.test.ByTestConfigurationType
@@ -97,6 +98,16 @@ class BuildBeforeRunTaskProviderTest {
         }
 
         assertEquals(listOf("build"), buildCommandLine(check).parametersList.list)
+    }
+
+    /** `by compile` takes no version, so one left in a compile configuration's options says nothing of the build's. */
+    @Test
+    fun `a compile configuration passes no version to the build`() = onEdt {
+        val compile = ByCompileConfiguration(fixture.project, runType.compileFactory, "compile").apply {
+            options.configure()
+        }
+
+        assertEquals(listOf("build"), buildCommandLine(compile).parametersList.list)
     }
 
     @Test

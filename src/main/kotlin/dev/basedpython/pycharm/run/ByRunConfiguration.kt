@@ -97,6 +97,7 @@ class ByRunConfiguration(project: Project, factory: ConfigurationFactory, name: 
         if (targetName != null) throw RuntimeConfigurationError(BasedPythonBundle.message("run.error.consoleOnTarget"))
         if (options.programArgs.isNotBlank()) throw RuntimeConfigurationWarning(BasedPythonBundle.message("run.warning.consoleArguments"))
         if (options.emulateTerminal || options.redirectInput) throw RuntimeConfigurationWarning(BasedPythonBundle.message("run.warning.consoleTerminal"))
+        if (options.compiled) throw RuntimeConfigurationWarning(BasedPythonBundle.message("run.warning.consoleCompiled"))
     }
 
     /**
@@ -121,6 +122,8 @@ class ByRunConfiguration(project: Project, factory: ConfigurationFactory, name: 
             override val inPlaceDecision: ByInPlace = inPlace
 
             override fun buildSubcommandArgs(): List<String> = runSubcommandArgs(opts)
+
+            override fun optionFlags(): List<String> = notWrittenIn(runFlags(opts))
 
             override fun fileEnvironment(): Map<String, String> =
                 try {
@@ -200,3 +203,17 @@ class ByRunConfiguration(project: Project, factory: ConfigurationFactory, name: 
  */
 internal fun runSubcommandArgs(options: ByRunOptions): List<String> =
     listOfNotNull(options.module.trim().ifBlank { null }) + ParametersListUtil.parse(options.programArgs)
+
+/** `by run`'s flags for [options]' fields: `--compiled` for [ByRunOptions.compiled]. */
+internal fun runFlags(options: ByRunOptions): List<String> =
+    if (options.compiled) listOf(COMPILED_FLAG) else emptyList()
+
+/** `by run`'s flag compiling the program's modules to native extensions first ([ByRunOptions.compiled]). */
+internal const val COMPILED_FLAG = "--compiled"
+
+/**
+ * Whether [options] ask `by run` for `--compiled`: by the checkbox, or among `by`'s own flags. `by run`
+ * refuses `--coverage` with it.
+ */
+internal fun runsCompiled(options: ByRunOptions): Boolean =
+    options.compiled || COMPILED_FLAG in ParametersListUtil.parse(options.extraArgs)

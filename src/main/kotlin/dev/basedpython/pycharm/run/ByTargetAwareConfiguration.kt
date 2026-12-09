@@ -20,10 +20,10 @@ import dev.basedpython.pycharm.util.BasedPythonBundle
 
 /**
  * A `by` configuration that can be given a run target — Docker, SSH, WSL — in the platform's *Run on*
- * box: `by run`, the test configuration, `by build` and `by check`, each of which runs one `by`
- * command through [ByCommandLineState], which is what starts it there.
+ * box: `by run`, the test configuration, `by build`, `by compile` and `by check`, each of which runs
+ * one `by` command through [ByCommandLineState], which is what starts it there.
  *
- * What makes a configuration one is all here, so the four cannot disagree about it: which targets are
+ * What makes a configuration one is all here, so they cannot disagree about it: which targets are
  * offered (those with a basedpython runtime, which says where the target's `by` is), where the choice
  * is stored, what is checked before a run, and which executors a target refuses. A configuration on a
  * target is run by [dev.basedpython.pycharm.run.target.ByTargetProgramRunner].

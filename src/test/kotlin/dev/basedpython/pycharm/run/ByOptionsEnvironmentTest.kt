@@ -67,7 +67,7 @@ class ByOptionsEnvironmentTest {
 
     @Test
     fun `subclasses inherit the environment option`() {
-        for (o in listOf(ByRunOptions(), ByBuildOptions(), ByCheckOptions())) {
+        for (o in listOf(ByRunOptions(), ByBuildOptions(), ByCheckOptions(), ByCompileOptions())) {
             o.environmentKind = ByEnvironmentKind.VENV
             assertEquals(ByEnvironmentKind.VENV, o.environmentKind)
             assertEquals("venv", o.environment)

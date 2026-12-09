@@ -41,6 +41,7 @@ class ByConfigurationPersistenceTest {
             common { ByRunConfiguration(project, run.runFactory, "run") },
             common { ByBuildConfiguration(project, run.buildFactory, "build") },
             common { ByCheckConfiguration(project, run.checkFactory, "check") },
+            common { ByCompileConfiguration(project, run.compileFactory, "compile") },
             common { ByTestConfiguration(project, test.testFactory, "test") },
             Configured(
                 make = { ByTaskConfiguration(project, task.taskFactory, "task") },
@@ -72,6 +73,7 @@ class ByConfigurationPersistenceTest {
         is ByRunConfiguration -> c.options
         is ByBuildConfiguration -> c.options
         is ByCheckConfiguration -> c.options
+        is ByCompileConfiguration -> c.options
         is ByTestConfiguration -> c.options
         else -> error("not a by configuration: $c")
     }

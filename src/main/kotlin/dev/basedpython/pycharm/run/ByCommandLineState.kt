@@ -78,6 +78,14 @@ abstract class ByCommandLineState(
     protected abstract fun buildSubcommandArgs(): List<String>
 
     /**
+     * Flags of `by`'s that the configuration's own fields stand for, such as `by run`'s `--compiled`
+     * from its checkbox. They go with `by`'s other flags, ahead of the positionals, for the reason
+     * [infrastructureArgs] does; a switch the user also wrote among those flags is left out of these
+     * (see [notWrittenIn]), since `by` refuses a switch given twice.
+     */
+    protected open fun optionFlags(): List<String> = emptyList()
+
+    /**
      * Whether [ByCommonOptions.extraArgs] are for the program `by run` starts rather than for `by`.
      *
      * Only a configuration whose field says so — the test configuration's "Extra pytest args" —
@@ -343,15 +351,25 @@ abstract class ByCommandLineState(
         pythonVersion = options.pythonVersion,
         subcommandArgs = buildSubcommandArgs(),
         extraArgs = options.extraArgs,
-        infrastructureArgs = inPlaceArgs() + infrastructureArgs,
+        infrastructureArgs = inPlaceArgs() + optionFlags() + infrastructureArgs,
         extraArgsForProgram = extraArgsForProgram,
     )
 
     /** `--in-place` when the run is [inPlace] and `by`'s own flags the user wrote do not already say so. */
     private fun inPlaceArgs(): List<String> {
         if (!inPlace) return emptyList()
-        if (!extraArgsForProgram && ByCommandFlags.IN_PLACE_FLAG in ParametersListUtil.parse(options.extraArgs)) return emptyList()
-        return listOf(ByCommandFlags.IN_PLACE_FLAG)
+        return notWrittenIn(listOf(ByCommandFlags.IN_PLACE_FLAG))
+    }
+
+    /**
+     * [switches], less those the user already wrote among `by`'s own flags, for a configuration whose
+     * fields also stand for them: `by` refuses a switch given twice, as *the argument '--verbose'
+     * cannot be used multiple times*. When the extra args are the program's, `by` has none of its own.
+     */
+    protected fun notWrittenIn(switches: List<String>): List<String> {
+        if (extraArgsForProgram) return switches
+        val written = ParametersListUtil.parse(options.extraArgs).toSet()
+        return switches.filter { it !in written }
     }
 }
 
@@ -549,7 +567,8 @@ private fun byNotFoundMessage(kind: ByEnvironmentKind): String =
  *
  * `run` is the only one, and a test run is not an exception to that but an instance of it: the test
  * configuration invokes `by run pytest -v`. `build` writes python, `check` type-checks it, and
- * neither runs anything.
+ * neither runs anything. `compile` asks an interpreter for its headers and builds extensions for
+ * it, but imports none of the project.
  */
 internal fun subcommandStartsProgram(subcommand: String): Boolean = subcommand == "run"
 

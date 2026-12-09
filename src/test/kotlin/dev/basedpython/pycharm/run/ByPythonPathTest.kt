@@ -59,9 +59,10 @@ class ByPythonPathTest {
      * interpreter. A test run is a `by run pytest`, so it is the same case rather than a second one.
      */
     @Test
-    fun `run starts a program and build and check do not`() {
+    fun `run starts a program and build, compile and check do not`() {
         assertTrue(subcommandStartsProgram("run"))
         assertFalse(subcommandStartsProgram("build"))
+        assertFalse(subcommandStartsProgram("compile"))
         assertFalse(subcommandStartsProgram("check"))
     }
 }

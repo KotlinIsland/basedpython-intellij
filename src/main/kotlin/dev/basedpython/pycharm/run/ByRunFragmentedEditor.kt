@@ -22,7 +22,8 @@ import javax.swing.JComponent
 /**
  * The `by run` configuration's editor, in the platform's fragments as every run configuration of
  * `.py`'s and Java's is: the fields a run needs always shown, and the rest — *Redirect input*,
- * *Emulate terminal in output console*, `by`'s own options, the minimum Python version — added from
+ * *Emulate terminal in output console*, *Compile to native extensions*, `by`'s own options, the
+ * minimum Python version — added from
  * *Modify options*, with the platform's before-launch tasks and tags.
  *
  * `.env` files are the platform's: the environment variables field takes them, as Java's does, and
@@ -116,6 +117,13 @@ class ByRunFragmentedEditor(configuration: ByRunConfiguration) : RunConfiguratio
                 BasedPythonBundle.message("run.editor.group"),
                 { s: ByRunConfiguration -> s.options.emulateTerminal },
                 { s: ByRunConfiguration, on: Boolean -> s.options.emulateTerminal = on },
+            ),
+            SettingsEditorFragment.createTag(
+                "by.compiled",
+                BasedPythonBundle.message("run.editor.compiled"),
+                BasedPythonBundle.message("run.editor.group"),
+                { s: ByRunConfiguration -> s.options.compiled },
+                { s: ByRunConfiguration, on: Boolean -> s.options.compiled = on },
             ),
             SettingsEditorFragment.createTag(
                 "by.runWithConsole",

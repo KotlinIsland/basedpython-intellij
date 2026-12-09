@@ -7,6 +7,13 @@
 - In a `.by` file, the status bar's indent entry shows the basedpython icon when `buff` set the
   indent. Its tooltip names the configuration file and the line length, and its popup opens that
   file or the basedpython code style page.
+- A *by compile* run configuration compiles the project's `.by` and `.py` modules, or the files it
+  names, to native CPython extensions, with a checkbox for each of `by compile`'s options and an
+  output directory. Its output is in the run console, each place linked. Run Anything runs
+  `by compile …` too.
+- *Compile to native extensions* under *Modify options* of a `by run` configuration runs the program
+  with `by run --compiled`. *Run with Coverage* refuses it, as `by run` does, saying which option to
+  turn off.
 
 ### Changed
 

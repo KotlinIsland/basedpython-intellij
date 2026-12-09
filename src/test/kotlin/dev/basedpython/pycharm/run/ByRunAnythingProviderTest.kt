@@ -29,7 +29,7 @@ class ByRunAnythingProviderTest {
         val model = fixture.addFileToProject("shop/model.by", "x = 1\n").virtualFile
         ByProgramModel.getInstance(fixture.project).rememberModuleNames(mapOf(main to "main", model to "shop.model"))
 
-        assertEquals(listOf("by run", "by check", "by build", "by repl"), values("by "))
+        assertEquals(listOf("by run", "by check", "by build", "by compile", "by repl"), values("by "))
         assertEquals(listOf("by run main", "by run pytest", "by run shop.model"), values("by run ").sorted())
     }
 

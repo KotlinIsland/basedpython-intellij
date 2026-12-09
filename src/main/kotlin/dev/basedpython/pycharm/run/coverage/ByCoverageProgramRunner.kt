@@ -16,6 +16,9 @@ import com.intellij.execution.runners.showRunContent
 import com.intellij.execution.ui.RunContentDescriptor
 import com.intellij.openapi.fileEditor.FileDocumentManager
 import dev.basedpython.pycharm.run.ByCommandLineState
+import dev.basedpython.pycharm.run.ByRunConfiguration
+import dev.basedpython.pycharm.run.runsCompiled
+import dev.basedpython.pycharm.util.BasedPythonBundle
 import java.nio.file.Files
 import java.nio.file.Path
 
@@ -25,6 +28,10 @@ import java.nio.file.Path
  * The run is the configuration's own, with `--coverage <report>` added to `by run`'s flags: `by`
  * measures, maps the transpiled modules onto their `.by` lines, and writes the report, which the
  * platform loads through [ByCoverageRunner] once the process ends.
+ *
+ * A `by run --compiled` configuration is refused before anything starts, in words that say which
+ * option to turn off: `by run` takes `--compiled` with no `--coverage`, and its own refusal names
+ * neither the configuration nor the checkbox.
  */
 class ByCoverageProgramRunner : GenericProgramRunner<RunnerSettings>() {
 
@@ -40,6 +47,7 @@ class ByCoverageProgramRunner : GenericProgramRunner<RunnerSettings>() {
 
     override fun doExecute(state: RunProfileState, environment: ExecutionEnvironment): RunContentDescriptor? {
         val configuration = environment.runProfile as RunConfigurationBase<*>
+        refuseCompiled(configuration)
         val byState = state as? ByCommandLineState
             ?: throw ExecutionException("${configuration.name} does not run through `by run`, which is what measures coverage")
         val report = CoverageEnabledConfiguration.getOrCreate(configuration).coverageFilePath
@@ -56,5 +64,15 @@ class ByCoverageProgramRunner : GenericProgramRunner<RunnerSettings>() {
     internal companion object {
         /** `by run`'s flag naming where it writes the LCOV report. */
         const val COVERAGE_FLAG = "--coverage"
+    }
+}
+
+/**
+ * Refuses [configuration] when it is a `by run --compiled`, which `by run` takes with no
+ * `--coverage`, saying which option to turn off.
+ */
+internal fun refuseCompiled(configuration: RunConfigurationBase<*>) {
+    if (configuration is ByRunConfiguration && runsCompiled(configuration.options)) {
+        throw ExecutionException(BasedPythonBundle.message("run.error.coverageCompiled", configuration.name))
     }
 }
