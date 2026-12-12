@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.0.11] - 2026-12-12
+
 ### Added
 
 - In a `.by` file, the status bar's indent entry shows the basedpython icon when `buff` set the
@@ -1783,7 +1785,8 @@
   that triggered it was not applied either. It now goes through a write action, the way the roots
   rescan beside it already did.
 
-[Unreleased]: https://github.com/KotlinIsland/basedpython-intellij/compare/0.0.10...HEAD
+[Unreleased]: https://github.com/KotlinIsland/basedpython-intellij/compare/0.0.11...HEAD
+[0.0.11]: https://github.com/KotlinIsland/basedpython-intellij/compare/0.0.10...0.0.11
 [0.0.10]: https://github.com/KotlinIsland/basedpython-intellij/compare/0.0.9...0.0.10
 [0.0.9]: https://github.com/KotlinIsland/basedpython-intellij/compare/0.0.8.2...0.0.9
 [0.0.8]: https://github.com/KotlinIsland/basedpython-intellij/compare/0.0.7.2...0.0.8
