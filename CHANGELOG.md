@@ -26,13 +26,16 @@
   come from. It was one sentence in a single *buff* tab, under a *Set from…* link that did nothing
   useful there, with the explanation floating in the middle of the page. Under the values, a
   preview shows a sample as `buff` formats it for that file, with the right margin at its line
-  length. It needs a `buff` that answers `buff/formatSample`, newer than the one bundled; with an
-  older one the page shows no preview.
-
+  length. It needs `buff` from basedpython 0.0.7 or newer; with an older one the page shows no
+  preview.
 - *Import a name with*, how an auto-import brings in a name from a module the file imports nothing
   from yet, is in an *Imports* group of its own on the basedpython settings page, no longer among
   the `by` server's settings, and is on *Settings | Editor | General | Auto Import* as well, beside
   basedpython's other import options. A change made on either page holds, and `by` restarts to use it.
+- Bundles `by` and `buff` from basedpython 0.0.7, where 0.0.10 bundled basedpython 0.0.6, and
+  still `bpd` from basedpython-debugger 0.0.1a7. The `buff` of basedpython 0.0.6 has no request
+  that formats a sample, so the code style page's preview needs 0.0.7. A `buff` in the project's
+  `.venv` is used before the bundled one, so one older than 0.0.7 there shows no preview.
 
 ### Fixed
 
