@@ -25,9 +25,30 @@ class ByExceptionBreakpointHandlerTest {
 
     private val properties = ByExceptionBreakpointProperties()
 
-    private val breakpoint = proxy<XBreakpoint<ByExceptionBreakpointProperties>> { _, name, _ ->
-        if (name == "getProperties") properties else null
+    /** Whether *Any exception* is ticked. */
+    private var enabled = true
+
+    private val breakpoint: XBreakpoint<ByExceptionBreakpointProperties> = proxy { _, name, args ->
+        when (name) {
+            "getProperties" -> properties
+            "isEnabled" -> enabled
+            "setEnabled" -> {
+                val now = args[0] as Boolean
+                if (now != enabled) {
+                    enabled = now
+                    // XDebugSessionImpl's breakpoint listener, which hands a change to the handler
+                    if (now) handler.registerBreakpoint(breakpointRef()) else handler.unregisterBreakpoint(breakpointRef(), false)
+                }
+                Unit
+            }
+            else -> null
+        }
     }
+
+    private fun breakpointRef() = breakpoint
+
+    /** How many times the platform's lazy default was built. */
+    private var built = 0
 
     /** The manager's set, as `DapBreakpointManagerImpl.exceptionBreakpoints` holds it. */
     private val sent = HashSet<DapExceptionBreakpoint>()
@@ -36,6 +57,12 @@ class ByExceptionBreakpointHandlerTest {
         when (name) {
             "addExceptionBreakpoint" -> sent.add(args[1] as DapExceptionBreakpoint)
             "removeExceptionBreakpoint" -> sent.remove(args[1] as DapExceptionBreakpoint)
+            // DapBreakpointManagerImpl: a held breakpoint when there is one, else its lazy default,
+            // whose building ticks the type's default breakpoint
+            "findExceptionBreakpointOrDefault" -> return@proxy sent.firstOrNull() ?: run {
+                if (built++ == 0) breakpoint.isEnabled = true
+                DapExceptionBreakpoint.create(null, null, breakpoint)
+            }
         }
         Unit
     }
@@ -55,7 +82,7 @@ class ByExceptionBreakpointHandlerTest {
 
     private val channel = ByBreakpointChannel(session, proxy<XDebugSession> { _, _, _ -> null }, ByDebugBackend.BPD)
 
-    private val handler = ByExceptionBreakpointHandler(session, channel)
+    private val handler = ByExceptionBreakpointHandler(session, channel) { breakpoint }
 
     private fun filters(): Set<String?> = sent.map { it.filter }.toSet()
 
@@ -110,6 +137,41 @@ class ByExceptionBreakpointHandlerTest {
         )
         handler.unregisterBreakpoint(breakpoint, false)
         assertEquals(emptyList<Any>(), channel.launchArguments()["exceptionClasses"])
+    }
+
+    /**
+     * The platform builds its default exception breakpoint the first time a stop matches none it
+     * holds, and building it ticks *Any exception* (`createDefaultExceptionBreakpoint` sets
+     * `isEnabled = true`, 263.9005). A class rule's stop matches none while *Any exception* is off,
+     * so the first one turned the user's choice on for good, and with it `raised`. Built here
+     * first, with the user's choice put back and nothing sent for the flip.
+     */
+    @Test
+    fun `building the platform's default leaves a disabled Any exception disabled`() {
+        enabled = false
+        properties.notifyOnRaise = true
+        handler.keepDefaultAsSet()
+        assertEquals(false, enabled, "the user's choice")
+        assertEquals(1, built, "built once, here")
+        assertEquals(emptySet<String?>(), filters(), "the flip sent nothing")
+    }
+
+    /** Disabled mid-session: what is left holds no exception breakpoint, so a later stop would build it. */
+    @Test
+    fun `disabling Any exception builds the default before a stop can`() {
+        properties.notifyOnRaise = true
+        handler.registerBreakpoint(breakpoint)
+        enabled = false
+        handler.unregisterBreakpoint(breakpoint, false)
+        assertEquals(false, enabled)
+        assertEquals(1, built)
+        assertEquals(emptySet<String?>(), filters())
+    }
+
+    @Test
+    fun `an enabled Any exception is left as it is`() {
+        handler.keepDefaultAsSet()
+        assertEquals(true, enabled)
     }
 
     @Test

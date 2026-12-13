@@ -743,6 +743,11 @@ internal class ByDapXDebugProcess(
      */
     internal val breakpoints = ByBreakpointChannel(dapDebugSession, session, backend)
 
+    /** The exception breakpoints' handler: *Any exception*'s filters, and the classes through [breakpoints]. */
+    private val exceptions = ByExceptionBreakpointHandler(dapDebugSession, breakpoints) {
+        ByExceptionBreakpointHandler.defaultIn(session.project)
+    }
+
     /**
      * Whether the adapter answers DAP's `terminate`, which asks it to end the debuggee gracefully —
      * for bpd, also that it passes a SIGTERM it is sent on to the program. Read by Stop, through
@@ -769,6 +774,7 @@ internal class ByDapXDebugProcess(
         session.addSessionListener(object : XDebugSessionListener {
             override fun sessionPaused() = breakpoints.paused()
         })
+        exceptions.keepDefaultAsSet()
     }
 
     /**
@@ -781,7 +787,7 @@ internal class ByDapXDebugProcess(
     private val handlers: Array<XBreakpointHandler<*>> by lazy {
         val platform = super.getBreakpointHandlers()
             .map { if (it.breakpointTypeClass == ByLineBreakpointType::class.java) ByDapSourceBreakpointHandler(dapDebugSession, session, breakpoints) else it }
-        (platform + ByExceptionBreakpointHandler(dapDebugSession, breakpoints)).toTypedArray()
+        (platform + exceptions).toTypedArray()
     }
 
     override fun getBreakpointHandlers(): Array<XBreakpointHandler<*>> = handlers
@@ -814,10 +820,18 @@ internal class ByDapXDebugProcess(
      * breakpoint or an exception the user does want to see. By the time bpd announces it, the
      * platform has sent the session's breakpoints and `configurationDone`, so they are bound when it
      * runs.
+     *
+     * An exception stop no enabled breakpoint claims is shown as a pause rather than let go
+     * ([ByUnclaimedStop]).
      */
     override suspend fun applySuspendContext(context: DapXSuspendContext) {
         if (!arrived.getAndSet(true) && letsArrivalGo && isArrival(context)) {
             resume(context)
+            return
+        }
+        if (ByUnclaimedStop.isShown(context)) {
+            session.positionReached(context, true)
+            sessionState.value = DapXDebugSessionState.Paused
             return
         }
         super.applySuspendContext(context)

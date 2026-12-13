@@ -20,6 +20,13 @@
   the one on `PATH`. It needs a `bpd` newer than the bundled 0.0.1a7, and on macOS one signed to
   debug other processes.
 
+### Fixed
+
+- An exception class breakpoint no longer ticks *Any exception*. The first time a class breakpoint
+  stopped the program with *Any exception* unticked, the platform ticked it and saved it, and from
+  then on every raised exception stopped the program. With it unticked again later, a class
+  breakpoint's stop was let go unseen. Both are fixed, and the stop is shown.
+
 ## [0.0.11] - 2026-12-12
 
 ### Added

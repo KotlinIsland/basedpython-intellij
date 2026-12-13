@@ -3,9 +3,11 @@ package dev.basedpython.pycharm.debug
 import com.intellij.openapi.project.Project
 import com.intellij.platform.dap.DapDebugSession
 import com.intellij.platform.dap.DapExceptionBreakpoint
+import com.intellij.platform.dap.DapExceptionInfo
 import com.intellij.ui.components.JBCheckBox
 import com.intellij.util.ui.FormBuilder
 import com.intellij.xdebugger.XDebuggerManager
+import com.intellij.xdebugger.XDebuggerUtil
 import com.intellij.xdebugger.breakpoints.XBreakpoint
 import com.intellij.xdebugger.breakpoints.XBreakpointHandler
 import com.intellij.xdebugger.breakpoints.XBreakpointProperties
@@ -188,16 +190,57 @@ private class ByExceptionBreakpointPanel :
  * edited breakpoint *after* the Breakpoints dialog has written the new flags into its properties,
  * and the manager's set is keyed on filter and condition — so unticking "on raise" asked it to
  * remove only `uncaught`, and `raised` went on stopping the program.
+ *
+ * It also keeps the platform from ticking *Any exception* behind the user's back
+ * ([keepDefaultAsSet]).
+ *
+ * @param default the type's default breakpoint, *Any exception*, as the platform's breakpoint
+ *   manager finds it
  */
 internal class ByExceptionBreakpointHandler(
     private val session: DapDebugSession,
     /** Where a class breakpoint goes: bpd's own request, since the platform's never carries one. */
     private val classes: ByBreakpointChannel,
+    private val default: () -> XBreakpoint<*>?,
 ) : XBreakpointHandler<XBreakpoint<ByExceptionBreakpointProperties>>(ByExceptionBreakpointType::class.java) {
 
     private val registered = HashMap<XBreakpoint<ByExceptionBreakpointProperties>, List<DapExceptionBreakpoint>>()
 
+    /** The default while [keepDefaultAsSet] has the platform build it: its flip is not the user's. */
+    @Volatile
+    private var building: XBreakpoint<*>? = null
+
+    /**
+     * Has the platform build its default exception breakpoint now, and puts back whether the user
+     * had *Any exception* ticked.
+     *
+     * The platform builds it the first time a stop matches no exception breakpoint it holds, and
+     * building it ticks *Any exception* (`DapBreakpointManagerImpl.createDefaultExceptionBreakpoint`
+     * sets `isEnabled = true`, 263.9005). A stop of a class rule, or of a condition that raised, is
+     * one bpd makes with DAP's `exception` reason and names no breakpoint of, so with *Any
+     * exception* unticked the first one ticked it for good — the setting is saved — and with it its
+     * filters: from then on the program stopped on every exception raised.
+     *
+     * Built once a session, so this asks when the platform holds no exception breakpoint: at the
+     * start, and whenever *Any exception* is unticked. The flip and its undoing reach this handler
+     * as an enabling and a disabling, and send nothing.
+     */
+    fun keepDefaultAsSet() {
+        session.post {
+            val breakpoint = default() ?: return@post
+            val ticked = breakpoint.isEnabled
+            building = breakpoint
+            try {
+                with(session.breakpointManager) { findExceptionBreakpointOrDefault(NO_EXCEPTION) }
+                if (!ticked && breakpoint.isEnabled) breakpoint.isEnabled = false
+            } finally {
+                building = null
+            }
+        }
+    }
+
     override fun registerBreakpoint(breakpoint: XBreakpoint<ByExceptionBreakpointProperties>) {
+        if (breakpoint === building) return
         if (breakpoint.properties?.exceptionClass != null) return classes.setClass(breakpoint, breakpoint.properties?.rule())
         val added = breakpoint.toDapBreakpoints()
         val replaced = synchronized(registered) { registered.put(breakpoint, added) }.orEmpty()
@@ -213,6 +256,7 @@ internal class ByExceptionBreakpointHandler(
         breakpoint: XBreakpoint<ByExceptionBreakpointProperties>,
         temporary: Boolean,
     ) {
+        if (breakpoint === building) return
         if (breakpoint.properties?.exceptionClass != null) return classes.setClass(breakpoint, null)
         val removed = synchronized(registered) { registered.remove(breakpoint) } ?: return
         session.post {
@@ -220,12 +264,24 @@ internal class ByExceptionBreakpointHandler(
                 removed.forEach { removeExceptionBreakpoint(it) }
             }
         }
+        keepDefaultAsSet()
     }
 
     /**
      * One DAP breakpoint per selected filter — the protocol has no "raised *and* uncaught" filter,
      * they are separate ids, and `setExceptionBreakpoints` takes the list of them.
      */
+    companion object {
+        /** What a stop's exception is asked with when there is no stop: only the default's building is wanted. */
+        private val NO_EXCEPTION = DapExceptionInfo(null, null)
+
+        /** The type's default breakpoint in [project], *Any exception*. */
+        fun defaultIn(project: Project): XBreakpoint<*>? {
+            val type = XDebuggerUtil.getInstance().findBreakpointType(ByExceptionBreakpointType::class.java) ?: return null
+            return XDebuggerManager.getInstance(project).breakpointManager.getDefaultBreakpoints(type).firstOrNull()
+        }
+    }
+
     private fun XBreakpoint<ByExceptionBreakpointProperties>.toDapBreakpoints(): List<DapExceptionBreakpoint> {
         val properties = properties ?: return emptyList()
         val condition = conditionExpression?.expression
