@@ -36,6 +36,17 @@ class ByUnclaimedStopTest {
         assertFalse(ByUnclaimedStop.isShown(StopReason.Breakpoint, listOf(breakpoint(enabled = false))))
     }
 
+    /**
+     * bpd's catchpoint stop names no breakpoint (`hitBreakpointIds: []`), which the platform reads as
+     * the line breakpoints of its line: a disabled one there would let the catch go.
+     */
+    @Test
+    fun `a catchpoint's stop is shown whatever breakpoints its line has`() {
+        assertTrue(ByUnclaimedStop.isShown(ByStopDescription.CATCHPOINT, emptyList()))
+        assertTrue(ByUnclaimedStop.isShown(ByStopDescription.CATCHPOINT, listOf(breakpoint(enabled = false))))
+        assertTrue(ByUnclaimedStop.isShown(ByStopDescription.CATCHPOINT, listOf(breakpoint(enabled = true))))
+    }
+
     @Test
     fun `a stop with no hit is the platform's, which shows it`() {
         assertFalse(ByUnclaimedStop.isShown(StopReason.Exception, emptyList()))

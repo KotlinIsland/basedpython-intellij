@@ -56,14 +56,36 @@ internal class ByBreakpointChannel(
     /** One class's rule, exactly bpd's `ExceptionClass`. */
     data class ClassRule(val name: String, val raised: Boolean, val uncaught: Boolean, val libraries: Boolean)
 
+    /** One catchpoint, bpd's `Catchpoint` less its `id`, which [catchIds] gives it. */
+    data class Catch(
+        val event: String,
+        val custom: Boolean,
+        val condition: String?,
+        val hits: Hits?,
+        val log: String?,
+        val suspend: String,
+    )
+
+    /** bpd's `HitCondition`: [kind] is `exactly`, `at_least` or `every`. */
+    data class Hits(val kind: String, val count: Int)
+
     private val lock = Any()
     private val policies = LinkedHashMap<XLineBreakpoint<*>, Policy>()
     private val classes = LinkedHashMap<XBreakpoint<ByExceptionBreakpointProperties>, ClassRule>()
+    private val catchpoints = LinkedHashMap<XBreakpoint<ByCatchpointProperties>, Catch>()
+
+    /**
+     * The id each catchpoint is sent with, for as long as the session holds it, so that bpd's verdicts
+     * can be told apart. Its own numbering, as bpd's are numbered apart from the breakpoints'.
+     */
+    private val catchIds = HashMap<XBreakpoint<ByCatchpointProperties>, Int>()
+    private var nextCatchId = 1
     private var started = false
 
     /** What a bpd that refused a request said, per request; that half is sent no more. */
     private var policiesRefused: String? = null
     private var classesRefused: String? = null
+    private var catchpointsRefused: String? = null
 
     /** Whether some rule's class was not in the program when bpd last answered. */
     @Volatile
@@ -98,18 +120,56 @@ internal class ByBreakpointChannel(
     }
 
     /**
-     * The `launch` fields: every rule and every policy the handlers hold now. Empty for debugpy, which
-     * reads neither.
+     * A catchpoint, or its removal. Under debugpy, which has no such thing, one is drawn invalid and
+     * says it needs bpd.
+     */
+    fun setCatchpoint(breakpoint: XBreakpoint<ByCatchpointProperties>, catch: Catch?) {
+        if (!sends) {
+            if (catch != null) {
+                session.updateBreakpointPresentation(breakpoint, AllIcons.Debugger.Db_invalid_breakpoint, BasedPythonBundle.message("debug.breakpoint.catch.debugpy"))
+            }
+            return
+        }
+        val (changed, refused) = synchronized(lock) {
+            val before = if (catch == null) {
+                catchIds.remove(breakpoint)
+                catchpoints.remove(breakpoint)
+            } else {
+                catchIds.getOrPut(breakpoint) { nextCatchId++ }
+                catchpoints.put(breakpoint, catch)
+            }
+            (before != catch && started) to catchpointsRefused
+        }
+        if (refused != null && catch != null) {
+            session.updateBreakpointPresentation(breakpoint, AllIcons.Debugger.Db_invalid_breakpoint, refused)
+        } else if (changed) {
+            sendCatchpoints()
+        }
+    }
+
+    /**
+     * The `launch` fields: every rule, every policy and every catchpoint the handlers hold now. Empty
+     * for debugpy, which reads none of them.
+     *
+     * A catchpoint in the launch is armed at the program's entry, before its first line, and a
+     * refusal is said on the console, since a launch answers none: the set is sent again once the
+     * program runs ([started]) for the verdicts. None is no field at all: a launch with no set
+     * leaves the one bpd holds alone, which is how a forked child keeps its parent's.
      */
     fun launchArguments(): Map<String, Any> {
         if (!sends) return emptyMap()
         return synchronized(lock) {
-            mapOf(
-                EXCEPTION_CLASSES to classes.values.distinct().map(::ruleMap),
-                SUSPEND_POLICIES to policies.values.distinct().map(::policyMap),
-            )
+            buildMap {
+                put(EXCEPTION_CLASSES, classes.values.distinct().map(::ruleMap))
+                put(SUSPEND_POLICIES, policies.values.distinct().map(::policyMap))
+                if (catchpoints.isNotEmpty()) put(CATCHPOINTS, catchpointMaps())
+            }
         }
     }
+
+    /** Every catchpoint as bpd reads one, with its id; under [lock]. */
+    private fun catchpointMaps(): List<Map<String, Any>> =
+        catchpoints.map { (breakpoint, catch) -> catchMap(catchIds.getValue(breakpoint), catch) }
 
     /** The platform has the launch's answer: from here on every change is sent, starting with all of it. */
     fun started() {
@@ -117,6 +177,7 @@ internal class ByBreakpointChannel(
         synchronized(lock) { started = true }
         sendPolicies()
         sendClasses()
+        if (synchronized(lock) { catchpoints.isNotEmpty() }) sendCatchpoints()
     }
 
     /**
@@ -181,11 +242,58 @@ internal class ByBreakpointChannel(
         }
     }
 
+    /**
+     * The whole set, replacing the last: what gives each catchpoint its verdict, drawn on it. Sending
+     * it again restarts every catchpoint's count of hits, so it goes only when the set changes, and
+     * once when the program starts to say what the launch armed.
+     */
+    private fun sendCatchpoints() {
+        if (!sends) return
+        dapSession.post {
+            val (asked, maps) = synchronized(lock) {
+                if (catchpointsRefused != null) return@post
+                catchpoints.keys.map { it to catchIds.getValue(it) } to catchpointMaps()
+            }
+            val arguments = buildJsonObject {
+                put("catchpoints", buildJsonArray { maps.forEach { add(json(it)) } })
+            }
+            val answer = try {
+                send(ByDapRequests.setCatchpoints, arguments)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: DapSessionStoppedException) {
+                return@post
+            } catch (e: Exception) {
+                val refusal = ByDapRequests.refusalOf(e) ?: return@post LOG.warn("bpd/setCatchpoints failed", e)
+                synchronized(lock) { catchpointsRefused = refusal }
+                asked.forEach { (breakpoint, _) -> session.updateBreakpointPresentation(breakpoint, AllIcons.Debugger.Db_invalid_breakpoint, refusal) }
+                return@post
+            }
+            val verdicts = ByCatchVerdict.read(answer)
+            for ((breakpoint, id) in asked) {
+                val verdict = verdicts[id] ?: continue
+                val icon = if (verdict is ByCatchVerdict.Refused) AllIcons.Debugger.Db_invalid_breakpoint else null
+                session.updateBreakpointPresentation(breakpoint, icon, verdict.message)
+            }
+        }
+    }
+
     companion object {
         private val LOG = Logger.getInstance(ByBreakpointChannel::class.java)
 
         const val EXCEPTION_CLASSES: String = "exceptionClasses"
         const val SUSPEND_POLICIES: String = "suspendPolicies"
+        const val CATCHPOINTS: String = "catchpoints"
+
+        fun catchMap(id: Int, catch: Catch): Map<String, Any> = buildMap {
+            put("id", id)
+            put("event", catch.event)
+            if (catch.custom) put("custom", true)
+            catch.condition?.let { put("condition", it) }
+            catch.hits?.let { put("hits", mapOf("hits" to it.kind, "count" to it.count)) }
+            catch.log?.let { put("log", it) }
+            put("suspend", catch.suspend)
+        }
 
         fun ruleMap(rule: ClassRule): Map<String, Any> =
             mapOf("name" to rule.name, "raised" to rule.raised, "uncaught" to rule.uncaught, "libraries" to rule.libraries)
@@ -198,6 +306,10 @@ internal class ByBreakpointChannel(
                 is String -> put(key, value)
                 is Int -> put(key, value)
                 is Boolean -> put(key, value)
+                is Map<*, *> -> {
+                    @Suppress("UNCHECKED_CAST")
+                    put(key, json(value as Map<String, Any>))
+                }
                 else -> error("$key is not a launch field's kind: $value")
             }
         }
@@ -254,5 +366,37 @@ internal sealed interface ByClassVerdict {
                 }
             }.toMap()
         }
+    }
+}
+
+/** What bpd answered for one catchpoint of `bpd/setCatchpoints`, by the id it was sent with. */
+internal sealed interface ByCatchVerdict {
+    val message: String?
+
+    /** Armed on events cpython raises: drawn as it is. */
+    data object Armed : ByCatchVerdict {
+        override val message: String? get() = null
+    }
+
+    /**
+     * Armed on an event no table of cpython's holds, which the program may or may not raise through
+     * `sys.audit`; drawn as it is, and saying that a catchpoint that never stops may be why.
+     */
+    data class Unchecked(override val message: String?) : ByCatchVerdict
+
+    /** Nothing will stop: no such event, a condition that does not compile, and so on. */
+    data class Refused(override val message: String?) : ByCatchVerdict
+
+    companion object {
+        fun read(answer: JsonObject?): Map<Int, ByCatchVerdict> =
+            answer?.array("catchpoints").orEmpty().mapNotNull { it.objOrNull() }.mapNotNull { entry ->
+                val id = entry.int("id") ?: return@mapNotNull null
+                val message = entry.string("message")
+                id to when {
+                    entry.bool("verified") != true -> Refused(message)
+                    entry.obj("arming")?.string("arming") == "unchecked" -> Unchecked(message)
+                    else -> Armed
+                }
+            }.toMap()
     }
 }

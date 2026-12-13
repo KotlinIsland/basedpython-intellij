@@ -16,7 +16,13 @@ import com.jetbrains.dap.protocol.StopReason
  * caught went by unseen. bpd made the stop because something the user set asked for it, so it is
  * shown as a pause, at the line it was made on.
  *
- * Only an exception stop: a line breakpoint's stop on a breakpoint the user has just disabled is
+ * And a catchpoint's stop, which names no breakpoint at all: bpd numbers catchpoints apart from
+ * breakpoints, and says which caught the event only in its description. The platform reads a stop
+ * that names none as a hit of the line breakpoints on the line it is on — none, mostly, which is a
+ * pause; but a line breakpoint there would be said to have fired, and one disabled there would let
+ * the catch go. bpd made the stop for a catchpoint; it is shown as a pause.
+ *
+ * Only these: a line breakpoint's stop on a breakpoint the user has just disabled is
  * the platform's to let go, as it always has.
  */
 internal object ByUnclaimedStop {
@@ -27,6 +33,9 @@ internal object ByUnclaimedStop {
     }
 
     /** Whether a stop for [reason] whose hits are [hits] is one only this shows. */
-    fun isShown(reason: StopReason?, hits: List<XBreakpoint<*>?>): Boolean =
-        reason == StopReason.Exception && hits.isNotEmpty() && hits.none { it?.isEnabled == true }
+    fun isShown(reason: StopReason?, hits: List<XBreakpoint<*>?>): Boolean = when (reason) {
+        StopReason.Exception -> hits.isNotEmpty() && hits.none { it?.isEnabled == true }
+        ByStopDescription.CATCHPOINT -> true
+        else -> false
+    }
 }

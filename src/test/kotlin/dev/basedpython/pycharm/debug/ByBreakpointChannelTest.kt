@@ -102,7 +102,7 @@ class ByBreakpointChannelTest {
         val channel = channel()
         channel.setPolicy(lineBreakpoint, ByBreakpointChannel.Policy("/p/main.by", 3, "all"))
         channel.started()
-        assertEquals(listOf("bpd/setSuspendPolicies", "bpd/setExceptionClasses"), sent.map { it.first })
+        assertEquals(listOf("bpd/setSuspendPolicies", "bpd/setExceptionClasses"), sent.map { it.first }, "no catchpoints, no set")
         sent.clear()
         channel.setPolicy(lineBreakpoint, null)
         assertEquals("bpd/setSuspendPolicies" to buildJsonObject { put("policies", buildJsonArray {}) }, sent.single())
@@ -184,6 +184,103 @@ class ByBreakpointChannelTest {
         // the IDE prints "Breakpoint hit" and removes a temporary one: it has to be told of the hit
         assertEquals("thread", ByBreakpointChannel.suspendOf(breakpoint(SuspendPolicy.NONE, logMessage = true)))
         assertEquals("thread", ByBreakpointChannel.suspendOf(breakpoint(SuspendPolicy.NONE, temporary = true)))
+    }
+
+    // catchpoints
+
+    private fun catchpoint() = proxy<XBreakpoint<ByCatchpointProperties>> { _, _ -> null }
+
+    private val removes = ByBreakpointChannel.Catch(
+        event = "os.remove",
+        custom = false,
+        condition = null,
+        hits = ByBreakpointChannel.Hits("exactly", 2),
+        log = null,
+        suspend = "thread",
+    )
+
+    /** bpd 6cbd61f's answer to `os.remove`, `nonsense.event` and a custom `my.event`, captured off the wire. */
+    private val verdicts = kotlinx.serialization.json.Json.parseToJsonElement(
+        """{"catchpoints": [{"arming": {"arming": "armed", "covers": ["os.remove"], "evaluation": "always", "interpreter": "3.14"}, "id": 1, "message": "armed on `os.remove`, which cpython 3.14 raises", "verified": true}, {"arming": {"arming": "refused", "reason": {"event": "nonsense.event", "interpreter": "3.14", "nearest": [], "uncatchable": "no_such_event"}}, "id": 2, "message": "not armed: cpython 3.14 raises no audit event `nonsense.event`, so a catchpoint on it would never stop. an event the program raises itself through `sys.audit` is set with `custom`", "reason": "failed", "verified": false}, {"arming": {"arming": "unchecked", "evaluation": "expression"}, "id": 3, "message": "armed and unchecked: cpython raises no event by this name, and nothing can say whether the program raises it through `sys.audit`, so a catchpoint that never stops may be one whose event never happens", "verified": true}]}""",
+    ).jsonObject
+
+    /** bpd's `Catchpoint`: `id` and `event`, and `hits` as `{"hits": kind, "count": n}`. */
+    @Test
+    fun `the launch carries every catchpoint as bpd reads one, each with an id of its own`() {
+        val channel = channel()
+        channel.setCatchpoint(catchpoint(), removes)
+        channel.setCatchpoint(catchpoint(), removes.copy(event = "my.event", custom = true, condition = "args[0] == 1", hits = null, log = "{event}", suspend = "none"))
+        assertEquals(
+            listOf(
+                mapOf("id" to 1, "event" to "os.remove", "hits" to mapOf("hits" to "exactly", "count" to 2), "suspend" to "thread"),
+                mapOf("id" to 2, "event" to "my.event", "custom" to true, "condition" to "args[0] == 1", "log" to "{event}", "suspend" to "none"),
+            ),
+            channel.launchArguments()["catchpoints"],
+        )
+        assertTrue(sent.isEmpty())
+    }
+
+    /** A launch answers no catchpoint, so the set goes again once the program runs, for the verdicts. */
+    @Test
+    fun `each catchpoint's verdict is drawn on it once the program runs`() {
+        val armed = catchpoint()
+        val refused = catchpoint()
+        val unchecked = catchpoint()
+        val channel = channel()
+        channel.setCatchpoint(armed, removes)
+        channel.setCatchpoint(refused, removes.copy(event = "nonsense.event"))
+        channel.setCatchpoint(unchecked, removes.copy(event = "my.event", custom = true))
+        answer = { _, _ -> Result.success(verdicts) }
+        channel.started()
+
+        val asked = sent.single { it.first == "bpd/setCatchpoints" }.second["catchpoints"]!!.jsonArray
+        assertEquals(listOf("1", "2", "3"), asked.map { it.jsonObject["id"]!!.jsonPrimitive.content })
+        assertEquals("exactly", asked[0].jsonObject["hits"]!!.jsonObject["hits"]!!.jsonPrimitive.content)
+        assertEquals(null to null, shown[armed])
+        assertEquals(AllIcons.Debugger.Db_invalid_breakpoint, shown[refused]!!.first)
+        assertTrue(shown[refused]!!.second!!.startsWith("not armed: cpython 3.14 raises no audit event `nonsense.event`"))
+        assertNull(shown[unchecked]!!.first, "armed, if on an event nothing checked")
+        assertTrue(shown[unchecked]!!.second!!.startsWith("armed and unchecked"))
+    }
+
+    @Test
+    fun `a catchpoint keeps its id while it is held, and a change sends the set again`() {
+        val first = catchpoint()
+        val channel = channel()
+        channel.setCatchpoint(first, removes)
+        channel.started()
+        sent.clear()
+        channel.setCatchpoint(first, removes.copy(suspend = "all"))
+        val asked = sent.single().second["catchpoints"]!!.jsonArray.single().jsonObject
+        assertEquals("1", asked["id"]!!.jsonPrimitive.content)
+        assertEquals("all", asked["suspend"]!!.jsonPrimitive.content)
+        sent.clear()
+        channel.setCatchpoint(first, removes.copy(suspend = "all"))
+        assertTrue(sent.isEmpty(), "sending an unchanged set again would restart its counts of hits")
+    }
+
+    @Test
+    fun `under debugpy a catchpoint is drawn invalid, and nothing is sent`() {
+        val breakpoint = catchpoint()
+        val channel = channel(ByDebugBackend.DEBUGPY)
+        channel.setCatchpoint(breakpoint, removes)
+        channel.started()
+        assertEquals(AllIcons.Debugger.Db_invalid_breakpoint, shown[breakpoint]!!.first)
+        assertTrue(sent.isEmpty())
+        assertEquals(emptyMap<String, Any>(), channel.launchArguments())
+    }
+
+    @Test
+    fun `a bpd without catchpoints draws each with its refusal, and is sent no more`() {
+        val breakpoint = catchpoint()
+        val channel = channel()
+        channel.setCatchpoint(breakpoint, removes)
+        answer = { command, _ -> if (command == "bpd/setCatchpoints") refusal("unknown command `bpd/setCatchpoints`") else Result.success(null) }
+        channel.started()
+        assertEquals(AllIcons.Debugger.Db_invalid_breakpoint to "unknown command `bpd/setCatchpoints`", shown[breakpoint])
+        sent.clear()
+        channel.setCatchpoint(breakpoint, removes.copy(suspend = "all"))
+        assertTrue(sent.isEmpty())
     }
 
     private inline fun <reified T> proxy(crossinline answer: (String, Array<Any?>) -> Any?): T =

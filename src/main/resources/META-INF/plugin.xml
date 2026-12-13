@@ -164,6 +164,9 @@
              see ByDataBreakpointHandler. -->
         <xdebugger.breakpointType
             implementation="dev.basedpython.pycharm.debug.data.ByDataBreakpointType"/>
+        <!-- bpd's catchpoints, on an audit event: see ByCatchpointHandler and ByBreakpointChannel. -->
+        <xdebugger.breakpointType
+            implementation="dev.basedpython.pycharm.debug.ByCatchpointType"/>
         <!-- Completion in a `.by` session's expression fields from the adapter's `completions`, as
              the DAP client offers in its own plain-text fields; see ByDapCompletionContributor. -->
         <completion.contributor

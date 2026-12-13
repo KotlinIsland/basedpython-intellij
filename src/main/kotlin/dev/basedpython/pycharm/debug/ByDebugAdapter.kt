@@ -796,7 +796,7 @@ internal class ByDapXDebugProcess(
     private val handlers: Array<XBreakpointHandler<*>> by lazy {
         val platform = super.getBreakpointHandlers()
             .map { if (it.breakpointTypeClass == ByLineBreakpointType::class.java) ByDapSourceBreakpointHandler(dapDebugSession, session, breakpoints) else it }
-        (platform + exceptions + dataBreakpoints).toTypedArray()
+        (platform + exceptions + ByCatchpointHandler(breakpoints) + dataBreakpoints).toTypedArray()
     }
 
     override fun getBreakpointHandlers(): Array<XBreakpointHandler<*>> = handlers

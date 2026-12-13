@@ -24,6 +24,14 @@
   a dict entry. The data breakpoint is listed with the others, where its condition and suspend
   policy are set, and it lasts as long as the session. A value bpd cannot watch, such as a function's
   local, says why. It needs a `bpd` newer than the bundled 0.0.1a7.
+- Catchpoints, under bpd: the Breakpoints dialog's *basedpython Catchpoints* stop the program before
+  it does something, wherever in the program or its libraries that happens. A catchpoint names an
+  audit event: `open`, `socket.connect`, or a whole family such as `subprocess.*`. Each can stop on
+  only the nth event, from the nth on, or on every nth, and has the usual condition, log expression
+  and suspend policy, read against the event's `event` and `args`. They are armed before the
+  program's first line, and each says whether bpd armed it and on which events, or why it did not.
+  An event the program raises itself through `sys.audit` is marked as such. Catchpoints need a `bpd`
+  newer than the bundled 0.0.1a7.
 
 ### Fixed
 

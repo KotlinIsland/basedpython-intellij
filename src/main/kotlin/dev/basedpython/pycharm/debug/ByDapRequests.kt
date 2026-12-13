@@ -90,6 +90,14 @@ internal object ByDapRequests {
      */
     val setSuspendPolicies: RequestType<JsonObject, JsonElement?> = custom("bpd/setSuspendPolicies")
 
+    /**
+     * The catchpoints, the whole set, replacing the last: each `{id, event, custom?, condition?,
+     * hits?, log?, suspend?}`, bpd's `Catchpoint`. Answers `{"catchpoints": [...]}`, one per
+     * catchpoint, each with its `id`, `verified`, a `message` and how it was armed. Sending it again
+     * restarts every count of hits. bpd's alone; see [ByBreakpointChannel].
+     */
+    val setCatchpoints: RequestType<JsonObject, JsonElement?> = custom("bpd/setCatchpoints")
+
     private fun custom(command: String): RequestType<JsonObject, JsonElement?> =
         RequestType(command, JsonObject.serializer(), JsonElement.serializer().nullable)
 
