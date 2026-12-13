@@ -50,6 +50,23 @@ internal sealed interface ByRestarting {
     ) : ByRestarting
 
     /**
+     * Retried at an exception stop: the exception is let go, runs the cleanup of every frame it
+     * leaves as the program's own unwinding, and is discarded when it reaches the handler around
+     * the call in [caller], which is rewound to [callerLine] and runs that line again.
+     */
+    data class Retrying(
+        override val function: String?,
+        /** The exception thrown away by the rewind, as `kind: message`. */
+        val discarding: String?,
+        val caller: String?,
+        val callerLine: Int?,
+        /** The line of the caller's `try`, `except` or `with` where the rewind is made. */
+        val handlerLine: Int?,
+        /** Breakpoints on the call line, which will not fire for the pass the rewind lands in. */
+        val unannounced: List<Int>,
+    ) : ByRestarting
+
+    /**
      * cpython would not move the frame to a return on any of its lines, so nothing restarted.
      *
      * Answered with `success`, which is why it has to be said: to the platform the request worked,
@@ -87,6 +104,14 @@ internal sealed interface ByRestarting {
                         .filter { it.bool("inside_a_block") == true }
                         .map { it.obj("at")?.string("function") ?: "a frame" },
                 )
+                "retrying" -> Retrying(
+                    function = function,
+                    discarding = restarting.obj("discarding")?.let(::describe),
+                    caller = restarting.obj("caller")?.string("function"),
+                    callerLine = restarting.obj("caller")?.int("line"),
+                    handlerLine = restarting.int("handler_line"),
+                    unannounced = restarting.ints("unannounced"),
+                )
                 "refused" -> Refused(function, refusal = restarting.obj("error")?.let(::describe))
                 else -> null
             }
@@ -120,6 +145,16 @@ internal fun ByRestarting.report(): String? {
     val notes = when (this) {
         is ByRestarting.Refused -> return "$name was not reset" + (refusal?.let { ": $it" } ?: "") +
             ". it is still where it was"
+
+        // always said: the frame that comes back is a fresh call, and nothing on screen shows the
+        // exception it replaced, or that the line around the call runs from its start
+        is ByRestarting.Retrying -> return listOfNotNull(
+            (discarding ?: "the exception") + " is discarded when it reaches " +
+                (handlerLine?.let { "line $it of " } ?: "") + (caller ?: "the caller") +
+                (callerLine?.let { ", and line $it runs again whole" } ?: ", and its line runs again whole"),
+            "nothing the call that raised did is undone",
+            unannounced.takeIf { it.isNotEmpty() }?.let { "breakpoint ${it.joinToString(", ")} will not fire this pass" },
+        ).joinToString("; ", prefix = "retry $name: ")
 
         is ByRestarting.Reset -> listOfNotNull(
             "the with or try it was inside did not clean up and will be entered again".takeIf { insideABlock },

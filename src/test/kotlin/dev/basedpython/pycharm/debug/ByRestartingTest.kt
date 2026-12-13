@@ -61,6 +61,21 @@ class ByRestartingTest {
                                   "traceback": []}}}
     """
 
+    /**
+     * bpd's `Restarted::Retrying`: Reset Frame at an exception stop. Captured off the wire from bpd
+     * 6cbd61f, `flaky` raising inside a `with` under `main`'s `try`, with `raised` on; the paths are
+     * shortened.
+     */
+    private val retrying = """
+        {"stop": 2, "notes": ["the thread has been let go with `ValueError: first time` still in flight"],
+         "restarting": {"caller": {"file": "/t/prog.py", "function": "main", "line": 14},
+                        "discarding": {"kind": "ValueError", "message": "first time",
+                                       "traceback": [{"file": "/t/prog.py", "function": "flaky", "line": 8}]},
+                        "frame": {"file": "/t/prog.py", "function": "flaky", "line": 8}, "handler_line": 15,
+                        "mode": {"mode": "non_stop"}, "restarted": "retrying", "unannounced": [14],
+                        "unwound": [{"file": "/t/prog.py", "function": "flaky", "line": 8}]}}
+    """
+
     /** The case the user hit: five sentences on the console for a reset that surprised nobody. */
     @Test
     fun `a plain reset says nothing`() {
@@ -102,9 +117,36 @@ class ByRestartingTest {
         )
     }
 
+    /**
+     * A retry lets the exception go and rewinds the caller when it reaches the caller's handler, so
+     * what a person cannot see from the frame that comes back is the exception that was thrown
+     * away, that the caller's whole line runs again, and that nothing the failed call did is undone.
+     */
+    @Test
+    fun `a retry says which exception it discards and that the caller's line runs again`() {
+        val restarting = parse(retrying)
+        assertEquals(
+            ByRestarting.Retrying(
+                function = "flaky",
+                discarding = "ValueError: first time",
+                caller = "main",
+                callerLine = 14,
+                handlerLine = 15,
+                unannounced = listOf(14),
+            ),
+            restarting,
+        )
+        assertEquals(
+            "retry flaky: ValueError: first time is discarded when it reaches line 15 of main, " +
+                "and line 14 runs again whole; nothing the call that raised did is undone; " +
+                "breakpoint 14 will not fire this pass",
+            restarting!!.report(),
+        )
+    }
+
     @Test
     fun `nothing the console shows is in backticks`() {
-        listOf(resetInsideAWith, arranged, unwinding, refused).forEach { body ->
+        listOf(resetInsideAWith, arranged, unwinding, refused, retrying).forEach { body ->
             val said = parse(body)!!.report()!!
             assertTrue('`' !in said, said)
         }

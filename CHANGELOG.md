@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+### Added
+
+- Under bpd, *Reset Frame* at an exception stop retries the call: the exception is let go, every
+  frame it leaves runs its own cleanup, and the caller runs the line of the call again. The console
+  says which exception was discarded, that the caller's whole line runs again, that nothing the
+  failed call did is undone, and which breakpoints on that line will not fire this pass. It needs a
+  `bpd` newer than the bundled 0.0.1a7.
+
 ## [0.0.11] - 2026-12-12
 
 ### Added
