@@ -3,9 +3,9 @@ package dev.basedpython.pycharm.debug
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.ui.ComboBox
 import com.intellij.openapi.ui.Messages
-import com.intellij.ui.JBIntSpinner
 import com.intellij.ui.components.JBCheckBox
 import com.intellij.ui.components.JBTextField
+import com.intellij.ui.components.fields.IntegerField
 import com.intellij.ui.dsl.listCellRenderer.textListCellRenderer
 import com.intellij.util.ui.FormBuilder
 import com.intellij.xdebugger.XDebuggerManager
@@ -53,7 +53,7 @@ class ByCatchpointProperties : XBreakpointProperties<ByCatchpointProperties>() {
  *
  * bpd's alone: under debugpy one is drawn invalid and says so.
  */
-class ByCatchpointType : XBreakpointType<XBreakpoint<ByCatchpointProperties>, ByCatchpointProperties>(
+internal class ByCatchpointType : XBreakpointType<XBreakpoint<ByCatchpointProperties>, ByCatchpointProperties>(
     ID,
     BasedPythonBundle.message("debug.breakpoint.catch.title"),
 ) {
@@ -91,9 +91,16 @@ private class ByCatchpointPanel : XBreakpointCustomPropertiesPanel<XBreakpoint<B
     private val event = JBTextField()
     private val custom = JBCheckBox(BasedPythonBundle.message("debug.breakpoint.catch.customBox"))
     private val hits = ComboBox(arrayOf(ALL, EXACTLY, AT_LEAST, EVERY)).apply {
-        renderer = textListCellRenderer("") { kind -> BasedPythonBundle.message("debug.breakpoint.catch.hits.$kind") }
+        renderer = textListCellRenderer("") { kind ->
+            when (kind) {
+                EXACTLY -> BasedPythonBundle.message("debug.breakpoint.catch.hits.exactly")
+                AT_LEAST -> BasedPythonBundle.message("debug.breakpoint.catch.hits.at_least")
+                EVERY -> BasedPythonBundle.message("debug.breakpoint.catch.hits.every")
+                else -> BasedPythonBundle.message("debug.breakpoint.catch.hits.all")
+            }
+        }
     }
-    private val count = JBIntSpinner(1, 1, Int.MAX_VALUE)
+    private val count = IntegerField(null, 1, Int.MAX_VALUE)
 
     init {
         hits.addActionListener { count.isEnabled = hits.selectedItem != ALL }
@@ -111,7 +118,7 @@ private class ByCatchpointPanel : XBreakpointCustomPropertiesPanel<XBreakpoint<B
         event.text = properties.event
         custom.isSelected = properties.custom
         hits.selectedItem = properties.hits ?: ALL
-        count.number = properties.hitCount.coerceAtLeast(1)
+        count.value = properties.hitCount.coerceAtLeast(1)
         count.isEnabled = properties.hits != null
     }
 
@@ -120,7 +127,7 @@ private class ByCatchpointPanel : XBreakpointCustomPropertiesPanel<XBreakpoint<B
         event.text.trim().takeIf { it.isNotEmpty() }?.let { properties.event = it }
         properties.custom = custom.isSelected
         properties.hits = (hits.selectedItem as String?)?.takeIf { it != ALL }
-        properties.hitCount = count.number
+        properties.hitCount = count.value
     }
 
     override fun dispose() {}

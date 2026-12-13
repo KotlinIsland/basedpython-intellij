@@ -753,8 +753,8 @@ internal class ByDapXDebugProcess(
         ByExceptionBreakpointHandler.defaultIn(session.project)
     }
 
-    /** The data breakpoints this session made ([ByStopWhenWrittenAction]), which end with it. */
-    internal val dataBreakpoints = ByDataBreakpointHandler(dapDebugSession, session)
+    /** The data breakpoints this session made (*Stop When Written*), which end with it. */
+    internal val dataBreakpoints = ByDataBreakpointHandler(dapDebugSession, session, xDebugProcessScope)
 
     /**
      * Whether the adapter answers DAP's `terminate`, which asks it to end the debuggee gracefully —

@@ -3,6 +3,7 @@ package dev.basedpython.pycharm.debug.data
 import com.intellij.icons.AllIcons
 import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.application.ModalityState
+import com.intellij.openapi.application.edtWriteAction
 import com.intellij.openapi.application.runWriteAction
 import com.intellij.openapi.project.Project
 import com.intellij.platform.dap.DapDebugSession
@@ -21,6 +22,8 @@ import dev.basedpython.pycharm.debug.obj
 import dev.basedpython.pycharm.debug.objOrNull
 import dev.basedpython.pycharm.debug.string
 import dev.basedpython.pycharm.util.BasedPythonBundle
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonElement
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
@@ -55,7 +58,7 @@ class ByDataBreakpointProperties : XBreakpointProperties<ByDataBreakpointPropert
  * suspend policy are set. Never added from the Breakpoints dialog, since what it watches is a place
  * bpd names in a running program.
  */
-class ByDataBreakpointType : XBreakpointType<XBreakpoint<ByDataBreakpointProperties>, ByDataBreakpointProperties>(
+internal class ByDataBreakpointType : XBreakpointType<XBreakpoint<ByDataBreakpointProperties>, ByDataBreakpointProperties>(
     ID,
     BasedPythonBundle.message("debug.breakpoint.data.title"),
 ) {
@@ -72,10 +75,11 @@ class ByDataBreakpointType : XBreakpointType<XBreakpoint<ByDataBreakpointPropert
 
     companion object {
         const val ID: String = "basedpython-data"
-
-        fun find(): ByDataBreakpointType? = XDebuggerUtil.getInstance().findBreakpointType(ByDataBreakpointType::class.java)
     }
 }
+
+/** The data breakpoint type, as the platform registered it. */
+internal fun dataBreakpointType(): ByDataBreakpointType? = XDebuggerUtil.getInstance().findBreakpointType(ByDataBreakpointType::class.java)
 
 /**
  * Sends a bpd session's data breakpoints, the whole list on every change as `setDataBreakpoints`
@@ -92,6 +96,8 @@ class ByDataBreakpointType : XBreakpointType<XBreakpoint<ByDataBreakpointPropert
 internal class ByDataBreakpointHandler(
     private val dapSession: DapDebugSession,
     private val session: XDebugSession,
+    /** The session's, in which a breakpoint bpd named a place for is made. */
+    private val scope: CoroutineScope,
 ) : XBreakpointHandler<XBreakpoint<ByDataBreakpointProperties>>(ByDataBreakpointType::class.java) {
 
     /** What marks this session's data breakpoints: [ByDataBreakpointProperties.session]. */
@@ -138,16 +144,19 @@ internal class ByDataBreakpointHandler(
     }
 
     private fun add(project: Project, place: String, description: String) {
-        ApplicationManager.getApplication().invokeLater({
-            if (project.isDisposed || token !in LIVE) return@invokeLater
-            val type = ByDataBreakpointType.find() ?: return@invokeLater
+        scope.launch {
+            val type = dataBreakpointType() ?: return@launch
             val properties = ByDataBreakpointProperties().also {
                 it.dataId = place
                 it.description = description
                 it.session = token
             }
-            runWriteAction { XDebuggerManager.getInstance(project).breakpointManager.addBreakpoint(type, properties) }
-        }, ModalityState.nonModal())
+            edtWriteAction {
+                if (!project.isDisposed && token in LIVE) {
+                    XDebuggerManager.getInstance(project).breakpointManager.addBreakpoint(type, properties)
+                }
+            }
+        }
     }
 
     /** The data breakpoint bpd's id [id] is, as its last answer named it. */
@@ -214,7 +223,7 @@ internal class ByDataBreakpointHandler(
             val application = ApplicationManager.getApplication() ?: return
             application.invokeLater({
                 if (project.isDisposed) return@invokeLater
-                val type = ByDataBreakpointType.find() ?: return@invokeLater
+                val type = dataBreakpointType() ?: return@invokeLater
                 val manager = XDebuggerManager.getInstance(project).breakpointManager
                 val gone = manager.getBreakpoints(type).filter { whose(it.properties?.session.orEmpty()) }
                 if (gone.isNotEmpty()) runWriteAction { gone.forEach(manager::removeBreakpoint) }

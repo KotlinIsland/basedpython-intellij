@@ -86,9 +86,10 @@ class ByDataBreakpointTest {
         }
         assertEquals(ByDataBreakpointRequests.Watchable.Place("place-1", "`count` in the globals of module `__main__`"), watchable)
         assertEquals("dataBreakpointInfo", asked.command)
-        assertEquals("count", asked.arguments!!.getValue("name").jsonPrimitive.content)
-        assertEquals(7, asked.arguments!!.getValue("frameId").jsonPrimitive.int)
-        assertNull(asked.arguments!!["variablesReference"], "the platform's variables keep no container reference to send")
+        val arguments = checkNotNull(asked.arguments)
+        assertEquals("count", arguments.getValue("name").jsonPrimitive.content)
+        assertEquals(7, arguments.getValue("frameId").jsonPrimitive.int)
+        assertNull(arguments["variablesReference"], "the platform's variables keep no container reference to send")
     }
 
     /** DAP's own shape for "nothing can be watched": a null `dataId`, and the reason as its description. */
@@ -140,9 +141,10 @@ class ByDataBreakpointTest {
         }
         val session = proxy<XDebugSession> { name, args ->
             if (name == "updateBreakpointPresentation") drawn += (args[0] as XBreakpoint<*>) to (args[2] as String?)
-            if (name == "getProject") proxy<com.intellij.openapi.project.Project> { _, _ -> null } else null
+            // a project already gone: nothing of an earlier session's is cleaned up in it
+            if (name == "getProject") proxy<com.intellij.openapi.project.Project> { method, _ -> if (method == "isDisposed") true else null } else null
         }
-        return ByDataBreakpointHandler(dapSession, session)
+        return ByDataBreakpointHandler(dapSession, session, kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Unconfined))
     }
 
     private fun breakpoint(token: String, dataId: String, condition: String? = null): XBreakpoint<ByDataBreakpointProperties> {

@@ -5,10 +5,10 @@ import com.intellij.execution.process.CapturingProcessHandler
 import com.intellij.execution.process.ProcessInfo
 import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.diagnostic.Logger
-import com.intellij.openapi.util.SystemInfo
+import com.intellij.util.system.OS
+import java.io.File
 import java.io.IOException
 import java.nio.file.Files
-import java.nio.file.InvalidPathException
 import java.nio.file.Path
 
 /**
@@ -42,20 +42,19 @@ internal object ByProcessBinary {
         if (first.isAbsolute) return (platform ?: first).let { Located(it, first) }
         if (!ByAttachablePython.namedLikePython(first)) return null
         if (ApplicationManager.getApplication()?.isDispatchThread == true) return null
-        val (cwd, binary) = askTheOs(info.pid) ?: return if (SystemInfo.isWindows && platform != null) Located(platform, null) else null
+        val (cwd, binary) = askTheOs(info.pid) ?: return if (OS.CURRENT == OS.Windows && platform != null) Located(platform, null) else null
         val launchedAs = if (first.nameCount > 1) cwd?.resolve(first)?.normalize() else null
         return Located(binary, launchedAs)
     }
 
     /** The process's working directory, and the binary the OS has mapped for it. */
-    private fun askTheOs(pid: Int): Pair<Path?, Path>? = when {
-        SystemInfo.isLinux -> try {
-            val proc = Path.of("/proc", pid.toString())
-            Files.readSymbolicLink(proc.resolve("cwd")) to Files.readSymbolicLink(proc.resolve("exe"))
+    private fun askTheOs(pid: Int): Pair<Path?, Path>? = when (OS.CURRENT) {
+        OS.Linux -> try {
+            Files.readSymbolicLink(File("/proc/$pid/cwd").toPath()) to Files.readSymbolicLink(File("/proc/$pid/exe").toPath())
         } catch (_: IOException) {
             null
         }
-        SystemInfo.isMac -> lsof(pid)
+        OS.macOS -> lsof(pid)
         else -> null
     }
 
@@ -90,9 +89,14 @@ internal object ByProcessBinary {
         return binary?.let { cwd to it }
     }
 
+    /**
+     * A path of the IDE's own machine, as its OS names it: a process of [com.intellij.xdebugger.attach.LocalAttachHost]
+     * is one, and so is everything the OS says of it. A [File]'s, since it is never a path in another
+     * environment that the platform's file systems would have to route.
+     */
     private fun pathOrNull(text: String): Path? = try {
-        if (text.isEmpty()) null else Path.of(text)
-    } catch (_: InvalidPathException) {
+        if (text.isEmpty()) null else File(text).toPath()
+    } catch (_: java.nio.file.InvalidPathException) {
         null
     }
 }

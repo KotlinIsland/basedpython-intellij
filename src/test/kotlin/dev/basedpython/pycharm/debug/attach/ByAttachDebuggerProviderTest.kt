@@ -151,7 +151,7 @@ class ByAttachDebuggerProviderTest {
 
     private fun offered(info: ProcessInfo, found: ByBpdExecutable.Found, venvBin: Path? = null): List<ByAttachDebugger> {
         val holder = UserDataHolderBase().apply {
-            putUserData(ByAttachDebuggerProvider.OF_PROJECT, ByAttachDebuggerProvider.OfProject(venvBin, found))
+            putUserData(OF_PROJECT, ByAttachDebuggerProvider.OfProject(venvBin, found))
         }
         @Suppress("UNCHECKED_CAST")
         return ByAttachDebuggerProvider().getAvailableDebuggers(project, LocalAttachHost.INSTANCE, info, holder) as List<ByAttachDebugger>

@@ -7,8 +7,8 @@ import com.intellij.execution.runners.ExecutionEnvironmentBuilder
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.util.Key
 import com.intellij.openapi.util.NlsSafe
-import com.intellij.openapi.util.SystemInfo
 import com.intellij.openapi.util.UserDataHolder
+import com.intellij.util.system.OS
 import com.intellij.xdebugger.attach.LocalAttachHost
 import com.intellij.xdebugger.attach.XAttachDebugger
 import com.intellij.xdebugger.attach.XAttachDebuggerProvider
@@ -54,17 +54,15 @@ internal class ByAttachDebuggerProvider : XAttachDebuggerProvider {
      * which has nothing beside it — and the `bpd`s found beside its `by`, bundled and on `PATH`.
      */
     internal data class OfProject(val venvBin: Path?, val found: ByBpdExecutable.Found)
+}
 
-    companion object {
-        /** What one listing found of the project, kept on the listing's holder; a test puts its own there. */
-        internal val OF_PROJECT = Key.create<OfProject>("basedpython.attach.project")
+/** What one listing found of the project, kept on the listing's holder; a test puts its own there. */
+internal val OF_PROJECT: Key<ByAttachDebuggerProvider.OfProject> = Key.create("basedpython.attach.project")
 
-        private fun ofProject(project: Project): OfProject {
-            val launch = BasedPythonBinaries.launchBy(project)
-            val bin = if (SystemInfo.isWindows) "Scripts" else "bin"
-            return OfProject(launch?.venvRoot?.resolve(bin), ByBpdExecutable.find(launch))
-        }
-    }
+private fun ofProject(project: Project): ByAttachDebuggerProvider.OfProject {
+    val launch = BasedPythonBinaries.launchBy(project)
+    val bin = if (OS.CURRENT == OS.Windows) "Scripts" else "bin"
+    return ByAttachDebuggerProvider.OfProject(launch?.venvRoot?.resolve(bin), ByBpdExecutable.find(launch))
 }
 
 /** Attaches bpd at [bpd] to the process the user picked. */
