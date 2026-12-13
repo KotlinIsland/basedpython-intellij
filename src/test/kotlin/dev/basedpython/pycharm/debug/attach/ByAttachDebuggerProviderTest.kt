@@ -80,6 +80,49 @@ class ByAttachDebuggerProviderTest {
         }
     }
 
+    /**
+     * `.venv/bin/python raiser.py` from the project's directory: its command line names the venv
+     * relative to a directory the process list does not give, and its binary resolves to the
+     * interpreter the venv was made from. Under uv the project's `by` has no `bpd` beside it either.
+     * Measured in the sandbox IDE, where this offered nothing.
+     */
+    @Test
+    @DisabledOnOs(OS.WINDOWS, disabledReason = "a venv's interpreter is in Scripts there, and the stand-in bpd is a shell script")
+    fun `a program started by a relative path is offered the bpd in the project's venv`() {
+        val python = python314()
+        val venv = dir.resolve("venv")
+        val made = ProcessBuilder(python.toString(), "-m", "venv", "--without-pip", venv.toString()).inheritIO().start()
+        assertTrue(made.waitFor(60, TimeUnit.SECONDS) && made.exitValue() == 0, "python -m venv")
+        val venvBpd = standInBpd(venv.resolve("bin"))
+        val started = ProcessBuilder("venv/bin/python", "-c", SLEEP).directory(dir.toFile())
+        runningProcess(started) { info ->
+            val offered = offered(info, ByBpdExecutable.Found(null, null, null), venvBin = venv.resolve("bin"))
+            assertEquals(listOf(venvBpd), offered.map { it.bpd }, "command line ${info.commandLine}, binary ${info.executableCannonicalPath}, name ${info.executableName}")
+        }
+    }
+
+    /** Started by a bare name, looked up on a `PATH` the process list does not give. */
+    @Test
+    @DisabledOnOs(OS.WINDOWS, disabledReason = "the stand-in bpd is a shell script")
+    fun `a program started by a bare name is measured by the binary the OS has mapped`() {
+        val python = python314()
+        val projectBpd = standInBpd(dir.resolve("project-bin"))
+        val started = ProcessBuilder(python.fileName.toString(), "-c", SLEEP).apply {
+            environment()["PATH"] = python.parent.toString() + java.io.File.pathSeparator + environment()["PATH"]
+        }
+        runningProcess(started) { info ->
+            val offered = offered(info, ByBpdExecutable.Found(besideBy = projectBpd, bundled = null, onPath = null))
+            assertEquals(listOf(projectBpd), offered.map { it.bpd }, "command line ${info.commandLine}, binary ${info.executableCannonicalPath}")
+        }
+    }
+
+    @Test
+    fun `lsof's fields are read for the working directory and the first mapped binary`() {
+        val printed = "p14289\nfcwd\nn/work/attproj\nftxt\nn/uv/bin/python3.14\nftxt\nn/usr/lib/dyld\n"
+        assertEquals(Path.of("/work/attproj") to Path.of("/uv/bin/python3.14"), ByProcessBinary.readLsof(printed))
+        assertEquals(null, ByProcessBinary.readLsof("p1\nfcwd\nn/work\n"))
+    }
+
     @Test
     fun `a process that is not a python is offered nothing`() {
         val projectBpd = Path.of("/no/bpd")
@@ -106,15 +149,19 @@ class ByAttachDebuggerProviderTest {
         ended.ended()
     }
 
-    private fun offered(info: ProcessInfo, found: ByBpdExecutable.Found): List<ByAttachDebugger> {
-        val holder = UserDataHolderBase().apply { putUserData(ByAttachDebuggerProvider.FOUND, found) }
+    private fun offered(info: ProcessInfo, found: ByBpdExecutable.Found, venvBin: Path? = null): List<ByAttachDebugger> {
+        val holder = UserDataHolderBase().apply {
+            putUserData(ByAttachDebuggerProvider.OF_PROJECT, ByAttachDebuggerProvider.OfProject(venvBin, found))
+        }
         @Suppress("UNCHECKED_CAST")
         return ByAttachDebuggerProvider().getAvailableDebuggers(project, LocalAttachHost.INSTANCE, info, holder) as List<ByAttachDebugger>
     }
 
     /** Starts [command], finds it in the platform's process list as the attach dialog would, and ends it. */
-    private fun running(vararg command: String, then: (ProcessInfo) -> Unit) {
-        val process = ProcessBuilder(*command).start()
+    private fun running(vararg command: String, then: (ProcessInfo) -> Unit) = runningProcess(ProcessBuilder(*command), then)
+
+    private fun runningProcess(builder: ProcessBuilder, then: (ProcessInfo) -> Unit) {
+        val process = builder.start()
         try {
             val pid = process.pid().toInt()
             var info: ProcessInfo? = null

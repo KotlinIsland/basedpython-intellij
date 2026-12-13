@@ -60,18 +60,16 @@ object ByBpdExecutable {
         Found(besideBy(launch), bundled(), Executables.findOnPath(name()))
 
     /**
-     * The `bpd` to attach to a process running [interpreters] with: one beside the interpreter
-     * first, then the order a run's wrapper falls back on — beside the project's `by`, bundled, on
-     * `PATH` ([found]).
+     * The `bpd` to attach to a running program with: the first in [places], the directories of the
+     * program's environment in the order they are surest of, then the order a run's wrapper falls
+     * back on — beside the project's `by`, bundled, on `PATH` ([found]).
      *
-     * The interpreter comes first here for the reason the wrapper puts it second only because it
-     * cannot know it sooner: it is the environment the program runs in, so a `bpd` there is the one
-     * that program's project installed. [interpreters] is the process's binary as the OS names it and
-     * as its symlinks resolve, since a venv's `bin/python` is a link to the interpreter it was made
-     * from, and the venv is where its `bpd` is.
+     * The program's environment comes first here for the reason the wrapper puts the interpreter
+     * second only because it cannot know it sooner: it is where the program runs, so a `bpd` there is
+     * the one its project installed.
      */
-    fun forAttach(interpreters: List<Path>, found: Found): Path? =
-        interpreters.firstNotNullOfOrNull { it.parent?.resolve(name())?.takeIf(Files::isRegularFile) }
+    fun forAttach(places: List<Path>, found: Found): Path? =
+        places.firstNotNullOfOrNull { it.resolve(name()).takeIf(Files::isRegularFile) }
             ?: found.besideBy ?: found.fallback
 
     /**

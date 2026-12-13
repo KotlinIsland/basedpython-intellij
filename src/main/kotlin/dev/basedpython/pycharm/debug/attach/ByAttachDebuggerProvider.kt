@@ -7,6 +7,7 @@ import com.intellij.execution.runners.ExecutionEnvironmentBuilder
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.util.Key
 import com.intellij.openapi.util.NlsSafe
+import com.intellij.openapi.util.SystemInfo
 import com.intellij.openapi.util.UserDataHolder
 import com.intellij.xdebugger.attach.LocalAttachHost
 import com.intellij.xdebugger.attach.XAttachDebugger
@@ -15,7 +16,6 @@ import com.intellij.xdebugger.attach.XAttachHost
 import dev.basedpython.pycharm.debug.bpd.ByBpdExecutable
 import dev.basedpython.pycharm.lsp.BasedPythonBinaries
 import dev.basedpython.pycharm.util.BasedPythonBundle
-import java.nio.file.InvalidPathException
 import java.nio.file.Path
 
 /**
@@ -40,37 +40,29 @@ internal class ByAttachDebuggerProvider : XAttachDebuggerProvider {
         processInfo: ProcessInfo,
         contextHolder: UserDataHolder,
     ): List<XAttachDebugger> {
-        val interpreter = interpreterOf(processInfo) ?: return emptyList()
-        if (!ByAttachablePython.getInstance().canAttach(interpreter)) return emptyList()
-        // the project's `by` and the bundled `bpd` are the same for every process of one listing
-        val found = contextHolder.getUserData(FOUND) ?: ByBpdExecutable.find(BasedPythonBinaries.launchBy(project))
-            .also { contextHolder.putUserData(FOUND, it) }
-        val bpd = ByBpdExecutable.forAttach(listOfNotNull(launchedAs(processInfo), interpreter), found)
-            ?: return emptyList()
+        val located = ByProcessBinary.of(processInfo) ?: return emptyList()
+        if (!ByAttachablePython.getInstance().canAttach(located.binary)) return emptyList()
+        // the project's environment and the bundled `bpd` are the same for every process of a listing
+        val ofProject = contextHolder.getUserData(OF_PROJECT) ?: ofProject(project).also { contextHolder.putUserData(OF_PROJECT, it) }
+        val places = listOfNotNull(located.launchedAs?.parent, located.binary.parent, ofProject.venvBin)
+        val bpd = ByBpdExecutable.forAttach(places, ofProject.found) ?: return emptyList()
         return listOf(ByAttachDebugger(bpd))
     }
 
+    /**
+     * Where the project keeps a `bpd`: its venv's `bin`, whatever runs `by` there — uv's `by` included,
+     * which has nothing beside it — and the `bpd`s found beside its `by`, bundled and on `PATH`.
+     */
+    internal data class OfProject(val venvBin: Path?, val found: ByBpdExecutable.Found)
+
     companion object {
-        /** The `bpd`s found for one listing, kept on the listing's holder; a test puts its own there. */
-        internal val FOUND = Key.create<ByBpdExecutable.Found>("basedpython.attach.bpd")
+        /** What one listing found of the project, kept on the listing's holder; a test puts its own there. */
+        internal val OF_PROJECT = Key.create<OfProject>("basedpython.attach.project")
 
-        /** The process's binary as its symlinks resolve, which is what is measured. */
-        fun interpreterOf(processInfo: ProcessInfo): Path? =
-            processInfo.executableCannonicalPath.orElse(null)?.let(::pathOrNull)
-
-        /**
-         * The binary as the command line names it, when that is a path: a venv's `bin/python`, where
-         * the canonical path is the interpreter the venv was made from.
-         */
-        private fun launchedAs(processInfo: ProcessInfo): Path? {
-            val first = processInfo.commandLine.substringBefore(' ')
-            return pathOrNull(first)?.takeIf { it.isAbsolute && ByAttachablePython.namedLikePython(it) }
-        }
-
-        private fun pathOrNull(text: String): Path? = try {
-            Path.of(text)
-        } catch (_: InvalidPathException) {
-            null
+        private fun ofProject(project: Project): OfProject {
+            val launch = BasedPythonBinaries.launchBy(project)
+            val bin = if (SystemInfo.isWindows) "Scripts" else "bin"
+            return OfProject(launch?.venvRoot?.resolve(bin), ByBpdExecutable.find(launch))
         }
     }
 }
