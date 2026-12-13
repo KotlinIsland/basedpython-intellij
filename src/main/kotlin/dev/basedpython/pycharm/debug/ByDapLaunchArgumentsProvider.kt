@@ -7,6 +7,7 @@ import com.intellij.platform.dap.DapLaunchArgumentsProvider
 import com.intellij.platform.dap.DapStartRequest
 import com.intellij.platform.dap.LaunchRequestArguments
 import com.intellij.execution.ExecutionException
+import dev.basedpython.pycharm.debug.attach.ByAttachProfile
 import dev.basedpython.pycharm.debug.bpd.ByBpdExecutable
 import dev.basedpython.pycharm.debug.bpd.ByDebugBackend
 import dev.basedpython.pycharm.env.ByEnvironmentKind
@@ -40,9 +41,12 @@ class ByDapLaunchArgumentsProvider : DapLaunchArgumentsProvider {
 
     override fun isApplicable(executorId: String, profile: RunProfile): Boolean =
         executorId == DefaultDebugExecutor.EXECUTOR_ID &&
-            (profile is ByRunConfiguration || profile is ByTestConfiguration)
+            (profile is ByRunConfiguration || profile is ByTestConfiguration || profile is ByAttachProfile)
 
     override fun getLaunchArguments(project: Project, profile: RunProfile): LaunchRequestArguments {
+        // an attach is bpd's whatever the project debugs `.by` runs with, and has nothing to prepare:
+        // no `by run`, no wrapper, no port. The descriptor starts `bpd dap` for it itself
+        if (profile is ByAttachProfile) return attachArguments(profile)
         val setup = prepare(project, profile)
         ByDebugSetups.getInstance(project).offer(profile, setup)
         return when (setup.backend) {
@@ -115,7 +119,23 @@ class ByDapLaunchArgumentsProvider : DapLaunchArgumentsProvider {
         }
     }
 
+    /**
+     * The `attach` that takes up the process the user picked. The debugger settings ride it as they
+     * ride a launch, since bpd reads them from either; and nothing that says how to start a program
+     * — `stopOnEntry`, `inheritStdin` — which bpd refuses on an attach, since this program started
+     * long ago.
+     */
+    private fun attachArguments(profile: ByAttachProfile): LaunchRequestArguments = LaunchRequestArguments(
+        adapterId = ByDebugAdapter,
+        request = DapStartRequest.Attach,
+        arguments = ByDebuggerSettings.getInstance().launchArguments() + mapOf(PROCESS_ID to profile.target.pid),
+    )
+
     private fun environmentKindOf(profile: RunProfile): ByEnvironmentKind =
         (profile as? ByConfiguration)?.getOptions()?.environmentKind ?: ByEnvironmentKind.AUTO
 
+    private companion object {
+        /** DAP's own field for the process an `attach` takes up, which bpd reads. */
+        const val PROCESS_ID = "processId"
+    }
 }

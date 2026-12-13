@@ -49,6 +49,11 @@ import com.intellij.ui.content.Content
 import com.jetbrains.dap.impl.DapClientHandlersBuilder
 import com.jetbrains.dap.protocol.OutputEventArguments
 import dev.basedpython.pycharm.actions.ByCli
+import com.intellij.execution.configurations.GeneralCommandLine
+import com.intellij.platform.dap.connection.CommandLineDebugAdapterHandle
+import dev.basedpython.pycharm.debug.attach.ByAttachProfile
+import dev.basedpython.pycharm.debug.attach.ByAttachTarget
+import dev.basedpython.pycharm.debug.attach.ByAttachedProcess
 import dev.basedpython.pycharm.debug.bpd.ByBpdConnection
 import dev.basedpython.pycharm.debug.bpd.ByBpdRecord
 import dev.basedpython.pycharm.debug.bpd.ByBpdRun
@@ -119,9 +124,20 @@ class ByDebugAdapterDescriptor(private val project: Project) : DebugAdapterDescr
     @Volatile
     private var child: ByChildSession? = null
 
-    /** Which debugger drives this session: the setup's, or bpd for a child, which only bpd hands over. */
+    /**
+     * The running process this session attaches to, when the user picked one in *Attach to Process*
+     * ([dev.basedpython.pycharm.debug.attach.ByAttachDebuggerProvider]); null for a session that runs its program. Set in
+     * [configureProfileState], like [child].
+     */
+    @Volatile
+    private var attach: ByAttachTarget? = null
+
+    /**
+     * Which debugger drives this session: the setup's, or bpd for a child, which only bpd hands
+     * over, and for an attach, which only bpd makes.
+     */
     private val backend: ByDebugBackend?
-        get() = setup?.backend ?: child?.let { ByDebugBackend.BPD }
+        get() = setup?.backend ?: (child ?: attach)?.let { ByDebugBackend.BPD }
 
     /**
      * What answers bpd's `startDebugging` for this session's children, and so what makes the platform
@@ -248,6 +264,11 @@ class ByDebugAdapterDescriptor(private val project: Project) : DebugAdapterDescr
      * moment where the environment of a process somebody else launches can still be changed.
      */
     override fun configureProfileState(environment: ExecutionEnvironment, state: RunProfileState) {
+        // an attached process was running before the session, and nothing of it is the IDE's to set up
+        (environment.runProfile as? ByAttachProfile)?.let {
+            attach = it.target
+            return
+        }
         // a child's process is already running, under the parent's `by run`: nothing to point at a port
         ByStartDebuggingSupport.take(environment)?.let {
             child = it
@@ -334,6 +355,15 @@ class ByDebugAdapterDescriptor(private val project: Project) : DebugAdapterDescr
                 reportDebugStartFailure(project, e.message ?: BasedPythonBundle.message("debug.error.noSetup"), install = null)
                 throw CantRunException.CustomProcessedCantRunException()
             }
+        }
+        attach?.let { target ->
+            this.executionResult = executionResult
+            // `bpd dap` on its own, with no `by run` in front of it: nothing else is started, so
+            // nothing else could hand it the channel a run's wrapper does. Over its stdin and stdout,
+            // the transport `bpd dap` speaks when not told to listen; its stderr goes to the log.
+            // The `attach` request names the process, and bpd finds the source map of a basedpython
+            // program in it itself (bpd 6cbd61f)
+            return CommandLineDebugAdapterHandle(GeneralCommandLine(target.bpd.toString(), BPD_DAP))
         }
         val setup = setup ?: throw ExecutionException(BasedPythonBundle.message("debug.error.noSetup"))
         this.executionResult = executionResult
@@ -500,6 +530,16 @@ class ByDebugAdapterDescriptor(private val project: Project) : DebugAdapterDescr
         // bpd wrote a child's arguments itself, out of the parent's launch; they are complete
         child != null -> provided
 
+        // an attach has no record to complete it from: it names the process already. It says what
+        // this plugin reads and the breakpoints' channel as a launch does, read as late as a
+        // launch's, when the platform builds the request
+        attach != null -> ByRecordedArguments {
+            provided + mapOf(
+                ByBpdRecord.UNDERSTANDS to ByBpdEvents.UNDERSTOOD,
+                ByBpdRecord.WATCH_RECOMPOSITIONS to ByRecompositionSession.getInstance(project).watchesFromTheStart,
+            ) + process?.breakpoints?.launchArguments().orEmpty()
+        }
+
         setup?.backend == ByDebugBackend.BPD -> ByRecordedArguments {
             val record = bpdRecord ?: throw ExecutionException(BasedPythonBundle.message("debug.error.noSetup"))
             record.launchArguments(
@@ -582,6 +622,9 @@ class ByDebugAdapterDescriptor(private val project: Project) : DebugAdapterDescr
         private val LOG = Logger.getInstance(ByDebugAdapterDescriptor::class.java)
 
         private const val LOCALHOST = "127.0.0.1"
+
+        /** What starts bpd speaking DAP on its own stdin and stdout. */
+        private const val BPD_DAP = "dap"
 
         /** What `by run` starts the program through, in front of the interpreter it chose. */
         private const val BY_LAUNCHER_FLAG = "--launcher"
@@ -711,6 +754,11 @@ internal class ByDapXDebugProcess(
         private set
 
     init {
+        // an attached session's process stands for the session alone ([ByAttachedProcess]), so it
+        // ends when the session does, however that is: the program exiting, or bpd refusing it
+        (result?.processHandler as? ByAttachedProcess)?.let { attached ->
+            dapDebugSession.sessionStopped.invokeOnCompletion { attached.ended() }
+        }
         xDebugProcessScope.launch {
             sessionState.first { it == DapXDebugSessionState.Running || it == DapXDebugSessionState.Paused }
             breakpoints.started()

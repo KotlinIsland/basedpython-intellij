@@ -13,6 +13,12 @@
   view, where an exception's message goes: the event and its arguments, or the key, the function
   that wrote it and both values. A catch on a thread with no Python frame, which has no frame to
   show it on, says it on the console.
+- *Run | Attach to Process* offers bpd for every local CPython 3.14 or newer, a `.by` program under
+  `by run` or a plain Python one. bpd attaches through PEP 768 and finds a basedpython program's
+  source map itself, so breakpoints and frames are the `.by` file's. Stop gives the program back
+  running. The `bpd` used is the one in the program's venv, else the project's, the bundled one, or
+  the one on `PATH`. It needs a `bpd` newer than the bundled 0.0.1a7, and on macOS one signed to
+  debug other processes.
 
 ## [0.0.11] - 2026-12-12
 

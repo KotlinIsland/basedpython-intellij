@@ -148,6 +148,11 @@
             implementation="dev.basedpython.pycharm.debug.ByDebugAdapterSupportProvider"/>
         <platform.dap.launchArgumentsProvider
             implementation="dev.basedpython.pycharm.debug.ByDapLaunchArgumentsProvider"/>
+        <!-- Run | Attach to Process for bpd: a local CPython 3.14 or newer, a `.by` program under
+             `by run` or not, attached to through PEP 768 by `bpd dap` started on its own. See
+             debug/attach/ByAttachDebuggerProvider. -->
+        <xdebugger.attachDebuggerProvider
+            implementation="dev.basedpython.pycharm.debug.attach.ByAttachDebuggerProvider"/>
         <!-- Settings | Build, Execution, Deployment | Debugger, for bpd: what its launch reads that
              DAP has no request for. See ByDebuggerSettings for what is left out and why. -->
         <xdebugger.settings implementation="dev.basedpython.pycharm.debug.ByDebuggerSettings"/>
