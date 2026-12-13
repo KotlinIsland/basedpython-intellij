@@ -18,6 +18,7 @@ import com.intellij.platform.dap.DapPresentationSupport
 import com.intellij.platform.dap.DapSessionExecutor
 import com.intellij.platform.dap.DapStackFrame
 import com.intellij.platform.dap.DapThread
+import com.intellij.platform.dap.DapThreadState
 import com.intellij.platform.dap.DapVariable
 import com.intellij.platform.dap.xdebugger.DapXDebuggerPresentationFactory
 import com.intellij.platform.dap.xdebugger.DefaultDapXDebuggerEvaluator
@@ -34,6 +35,7 @@ import com.intellij.xdebugger.XSourcePosition
 import com.intellij.xdebugger.evaluation.EvaluationMode
 import com.intellij.xdebugger.evaluation.ExpressionInfo
 import com.intellij.xdebugger.evaluation.XDebuggerEvaluator
+import com.intellij.xdebugger.frame.XCompositeNode
 import com.intellij.xdebugger.frame.XNamedValue
 import com.intellij.xdebugger.frame.XStackFrame
 import dev.basedpython.pycharm.debug.bpd.ByDebugBackend
@@ -102,6 +104,16 @@ private class ByStackFrame(
     }
 
     override fun getEvaluator(): XDebuggerEvaluator = byEvaluator
+
+    /**
+     * What a catchpoint or a data breakpoint caught, at the top of the Variables view, where the
+     * platform puts an exception's message ([ByStopDescription]); then the platform's own children.
+     */
+    override fun computeChildren(node: XCompositeNode) {
+        val caught = ByStopDescription.of((thread.state as? DapThreadState.Paused)?.rawEvent)
+        if (caught != null) node.setMessage(caught, AllIcons.Debugger.Db_set_breakpoint, SimpleTextAttributes.REGULAR_ATTRIBUTES, null)
+        super.computeChildren(node)
+    }
 
     /**
      * A frame at line 0 is at no line: DAP's lines start at 1, and bpd reports code `by` wrote with

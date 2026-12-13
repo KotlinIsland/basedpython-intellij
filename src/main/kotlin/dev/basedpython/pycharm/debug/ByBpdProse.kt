@@ -39,6 +39,20 @@ internal object ByBpdProse {
         append(prose(text.substring(at)))
     }
 
+    /**
+     * [text] for a surface that draws plain text, such as a node's message in the Variables view:
+     * the code and the emphasised words kept, their backticks and asterisks dropped.
+     */
+    fun plain(text: String): @NlsSafe String = buildString {
+        var at = 0
+        for (code in CODE.findAll(text)) {
+            append(STRONG.replace(text.substring(at, code.range.first)) { it.groupValues[1] })
+            append(code.groupValues[2])
+            at = code.range.last + 1
+        }
+        append(STRONG.replace(text.substring(at)) { it.groupValues[1] })
+    }
+
     /** Text outside code: escaped, its emphasis made bold and its line breaks kept. */
     private fun prose(text: String): String =
         STRONG.replace(StringUtil.escapeXmlEntities(text)) { "<b>${it.groupValues[1]}</b>" }

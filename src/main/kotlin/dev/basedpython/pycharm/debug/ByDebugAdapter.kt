@@ -773,6 +773,20 @@ internal class ByDapXDebugProcess(
             return
         }
         super.applySuspendContext(context)
+        sayFramelessCatch(context)
+    }
+
+    /**
+     * A catchpoint's stop on a thread with no python frame — an `atexit` callback that is a builtin,
+     * a thread started on one — has an empty stack, so there is no frame for [ByStopDescription] to
+     * put what was caught on, and the editor shows nothing. Said on the console instead. Measured
+     * against bpd 6cbd61f: `atexit.register(os.remove, …)` under a catchpoint on `os.remove` stops
+     * with `stackFrames: []`.
+     */
+    private fun sayFramelessCatch(context: DapXSuspendContext) {
+        if (context.activeExecutionStack?.topFrame != null) return
+        val caught = ByStopDescription.of((context.activeThread?.state as? DapThreadState.Paused)?.rawEvent) ?: return
+        session.consoleView?.print(caught + "\n", ConsoleViewContentType.SYSTEM_OUTPUT)
     }
 
     private fun isArrival(context: DapXSuspendContext): Boolean =

@@ -48,4 +48,15 @@ class ByBpdProseTest {
     fun `a line break is kept`() {
         assertEquals("one<br>two", ByBpdProse.html("one\ntwo"))
     }
+
+    /** A surface that draws plain text, as a node's message in the Variables view does, gets the words without the markers. */
+    @Test
+    fun `plain text keeps the code and the emphasis and drops their markers`() {
+        assertEquals(
+            "catchpoint [1] caught open(\"a.json\") at <module>, not markup",
+            ByBpdProse.plain("catchpoint [1] caught `open(\"a.json\")` at `<module>`, **not** markup"),
+        )
+        assertEquals("runs the whole line", ByBpdProse.plain("runs the **whole** line"))
+        assertEquals("a ` b and **kwargs", ByBpdProse.plain("``a ` b`` and `**kwargs`"))
+    }
 }

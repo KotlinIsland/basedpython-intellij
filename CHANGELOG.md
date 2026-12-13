@@ -9,6 +9,10 @@
   says which exception was discarded, that the caller's whole line runs again, that nothing the
   failed call did is undone, and which breakpoints on that line will not fire this pass. It needs a
   `bpd` newer than the bundled 0.0.1a7.
+- A stop made by a catchpoint or a data breakpoint says what it caught at the top of the Variables
+  view, where an exception's message goes: the event and its arguments, or the key, the function
+  that wrote it and both values. A catch on a thread with no Python frame, which has no frame to
+  show it on, says it on the console.
 
 ## [0.0.11] - 2026-12-12
 
