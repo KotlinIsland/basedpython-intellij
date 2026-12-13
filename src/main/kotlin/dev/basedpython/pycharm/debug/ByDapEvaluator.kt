@@ -14,6 +14,7 @@ import com.intellij.platform.dap.DapEvaluationResult
 import com.intellij.platform.dap.DapExpressionEvaluator
 import com.intellij.platform.dap.DapInlineValueLocator
 import com.intellij.platform.dap.DapSessionContext
+import com.intellij.platform.dap.DapScope
 import com.intellij.platform.dap.DapPresentationSupport
 import com.intellij.platform.dap.DapSessionExecutor
 import com.intellij.platform.dap.DapStackFrame
@@ -23,6 +24,7 @@ import com.intellij.platform.dap.DapVariable
 import com.intellij.platform.dap.xdebugger.DapXDebuggerPresentationFactory
 import com.intellij.platform.dap.xdebugger.DefaultDapXDebuggerEvaluator
 import com.intellij.platform.dap.xdebugger.DefaultDapXDebuggerPresentationFactory
+import com.intellij.platform.dap.xdebugger.DefaultDapXScope
 import com.intellij.platform.dap.xdebugger.DefaultDapXStackFrame
 import com.intellij.platform.lsp.api.LspClient
 import com.intellij.platform.lsp.util.getLsp4jPosition
@@ -38,6 +40,7 @@ import com.intellij.xdebugger.evaluation.XDebuggerEvaluator
 import com.intellij.xdebugger.frame.XCompositeNode
 import com.intellij.xdebugger.frame.XNamedValue
 import com.intellij.xdebugger.frame.XStackFrame
+import com.intellij.xdebugger.frame.XValueGroup
 import dev.basedpython.pycharm.debug.bpd.ByDebugBackend
 import dev.basedpython.pycharm.lsp.ByAnswer
 import dev.basedpython.pycharm.lsp.ByServerDocuments
@@ -82,15 +85,42 @@ internal class ByPresentationSupport(
  * ([ByDapXValue]).
  */
 private class ByPresentationFactory(
-    inlineValueLocator: DapInlineValueLocator?,
+    private val inlineValueLocator: DapInlineValueLocator?,
     private val project: Project,
     private val backend: () -> ByDebugBackend?,
-) : DefaultDapXDebuggerPresentationFactory(inlineValueLocator) {
+) : DefaultDapXDebuggerPresentationFactory(inlineValueLocator), ByValues {
     override fun createStackFrame(executor: DapSessionExecutor, thread: DapThread, frame: DapStackFrame): XStackFrame =
         ByStackFrame(this, executor, thread, frame)
 
+    /** The platform's scope, whose variables are made knowing which scope they are in ([ByValues]). */
+    override fun createScope(executor: DapSessionExecutor, scope: DapScope, index: Int): XValueGroup =
+        DefaultDapXScope(InScope(this, scope.name), executor, scope, index, inlineValueLocator)
+
     override fun createValue(executor: DapSessionExecutor, variable: DapVariable, icon: Icon?): XNamedValue =
-        ByDapXValue(this, executor, variable, icon, ByTypeSource(project).takeIf { backend() == ByDebugBackend.BPD })
+        createValue(executor, variable, icon, path = null)
+
+    override fun createValue(executor: DapSessionExecutor, variable: DapVariable, icon: Icon?, path: List<String>?): XNamedValue =
+        ByDapXValue(this, executor, variable, icon, ByTypeSource(project).takeIf { backend() == ByDebugBackend.BPD }, path)
+
+    /** The factory a scope's variables are made by: each knows it is that scope's. */
+    private class InScope(private val outer: ByPresentationFactory, private val scope: String) :
+        DapXDebuggerPresentationFactory by outer, ByValues {
+        override fun createValue(executor: DapSessionExecutor, variable: DapVariable, icon: Icon?): XNamedValue =
+            outer.createValue(executor, variable, icon, listOf(scope, variable.name))
+
+        override fun createValue(executor: DapSessionExecutor, variable: DapVariable, icon: Icon?, path: List<String>?): XNamedValue =
+            outer.createValue(executor, variable, icon, path)
+    }
+}
+
+/**
+ * Makes a variable knowing where it was listed: the scope's name and each name opened down from it,
+ * which is how DAP's `dataBreakpointInfo` names a variable — by the container it was listed in — when
+ * the adapter gives it no `evaluateName`, as bpd gives none for a scope's variables. The platform's
+ * variables keep their container's reference to themselves.
+ */
+internal interface ByValues {
+    fun createValue(executor: DapSessionExecutor, variable: DapVariable, icon: Icon?, path: List<String>?): XNamedValue
 }
 
 private class ByStackFrame(

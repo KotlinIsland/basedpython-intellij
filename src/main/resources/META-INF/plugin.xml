@@ -160,6 +160,10 @@
             implementation="dev.basedpython.pycharm.debug.ByLineBreakpointType"/>
         <xdebugger.breakpointType
             implementation="dev.basedpython.pycharm.debug.ByExceptionBreakpointType"/>
+        <!-- A bpd session's data breakpoints, made with Stop When Written and gone with the session:
+             see ByDataBreakpointHandler. -->
+        <xdebugger.breakpointType
+            implementation="dev.basedpython.pycharm.debug.data.ByDataBreakpointType"/>
         <!-- Completion in a `.by` session's expression fields from the adapter's `completions`, as
              the DAP client offers in its own plain-text fields; see ByDapCompletionContributor. -->
         <completion.contributor
@@ -1151,6 +1155,13 @@
                 class="dev.basedpython.pycharm.debug.ByJumpToCursorAction">
             <add-to-group group-id="DebugMainMenu" relative-to-action="ForceRunToCursor" anchor="after"/>
             <add-to-group group-id="EditorPopupMenuDebug" relative-to-action="ForceRunToCursor" anchor="after"/>
+        </action>
+
+        <!-- A data breakpoint on a variable of a bpd session, in the Variables view's popup with the
+             other actions on a value. -->
+        <action id="basedpython.StopWhenWritten"
+                class="dev.basedpython.pycharm.debug.data.ByStopWhenWrittenAction">
+            <add-to-group group-id="XDebugger.ValueGroup" anchor="after" relative-to-action="Debugger.AddToWatch"/>
         </action>
 
         <!-- The basedpython console, beside PyCharm's own Python Console in Tools, and Alt+Shift+E — .py's

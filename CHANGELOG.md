@@ -19,6 +19,11 @@
   running. The `bpd` used is the one in the program's venv, else the project's, the bundled one, or
   the one on `PATH`. It needs a `bpd` newer than the bundled 0.0.1a7, and on macOS one signed to
   debug other processes.
+- Under bpd, *Stop When Written* on a value in the Variables view, Watches or an evaluation's result
+  stops the program the next time something writes to it, from anywhere: a global, an attribute or
+  a dict entry. The data breakpoint is listed with the others, where its condition and suspend
+  policy are set, and it lasts as long as the session. A value bpd cannot watch, such as a function's
+  local, says why. It needs a `bpd` newer than the bundled 0.0.1a7.
 
 ### Fixed
 

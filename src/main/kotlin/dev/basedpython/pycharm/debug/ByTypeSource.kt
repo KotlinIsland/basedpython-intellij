@@ -17,6 +17,7 @@ import com.intellij.platform.lsp.util.getOffsetInDocument
 import com.intellij.xdebugger.XDebuggerUtil
 import com.intellij.xdebugger.XSourcePosition
 import com.intellij.xdebugger.frame.XNavigatable
+import com.intellij.xdebugger.frame.XValueChildrenList
 import com.intellij.xdebugger.frame.presentation.XValuePresentation
 import dev.basedpython.pycharm.lsp.ByLspServerSupportProvider
 import dev.basedpython.pycharm.lsp.ext.ByDeclaration
@@ -111,12 +112,25 @@ internal class ByDapXValue(
     variable: DapVariable,
     icon: Icon?,
     private val typeSource: ByTypeSource?,
+    /**
+     * Where the variable was listed: its scope's name and the names opened down to it; null for a
+     * value no scope listed — a watch, an evaluation's result ([ByValues]).
+     */
+    val path: List<String>? = null,
 ) : AbstractDapXValue(factory, executor, variable, icon) {
 
     private val platform = DefaultDapXValue(factory, executor, variable, icon)
 
     override fun createValuePresentation(variable: DapVariable, isStructured: Boolean, isLazy: Boolean): XValuePresentation =
         platform.createValuePresentation(variable, isStructured, isLazy)
+
+    /** Each child knows it was listed in this value ([path]), as the platform's own are made otherwise. */
+    override fun createChildren(variables: List<DapVariable>): XValueChildrenList {
+        val values = factory as? ByValues ?: return super.createChildren(variables)
+        val children = XValueChildrenList()
+        for (child in variables) children.add(values.createValue(executor, child, null, path?.plus(child.name)))
+        return children
+    }
 
     override fun canNavigateToTypeSource(): Boolean =
         typeSource != null && ByTypeSource.typeName(variable.type) != null

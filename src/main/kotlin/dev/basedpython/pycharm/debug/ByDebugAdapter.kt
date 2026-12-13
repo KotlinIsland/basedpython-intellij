@@ -41,6 +41,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import com.intellij.util.PathUtil
 import com.intellij.xdebugger.XDebugSession
+import com.intellij.xdebugger.breakpoints.XBreakpoint
 import com.intellij.xdebugger.breakpoints.XBreakpointHandler
 import com.intellij.xdebugger.frame.XDropFrameHandler
 import com.intellij.xdebugger.ui.XDebugTabLayouter
@@ -54,6 +55,7 @@ import com.intellij.platform.dap.connection.CommandLineDebugAdapterHandle
 import dev.basedpython.pycharm.debug.attach.ByAttachProfile
 import dev.basedpython.pycharm.debug.attach.ByAttachTarget
 import dev.basedpython.pycharm.debug.attach.ByAttachedProcess
+import dev.basedpython.pycharm.debug.data.ByDataBreakpointHandler
 import dev.basedpython.pycharm.debug.bpd.ByBpdConnection
 import dev.basedpython.pycharm.debug.bpd.ByBpdRecord
 import dev.basedpython.pycharm.debug.bpd.ByBpdRun
@@ -233,6 +235,9 @@ class ByDebugAdapterDescriptor(private val project: Project) : DebugAdapterDescr
                     },
                 ),
             )
+            // DAP's own event, which the platform reads for the breakpoints it sends; a data
+            // breakpoint is this plugin's, and so is bpd's word that the place it watches is gone
+            builder.event(ByDataBreakpointHandler.BREAKPOINT_EVENT) { body -> process?.dataBreakpoints?.changed(body) }
         }
     }
 
@@ -748,6 +753,9 @@ internal class ByDapXDebugProcess(
         ByExceptionBreakpointHandler.defaultIn(session.project)
     }
 
+    /** The data breakpoints this session made ([ByStopWhenWrittenAction]), which end with it. */
+    internal val dataBreakpoints = ByDataBreakpointHandler(dapDebugSession, session)
+
     /**
      * Whether the adapter answers DAP's `terminate`, which asks it to end the debuggee gracefully —
      * for bpd, also that it passes a SIGTERM it is sent on to the program. Read by Stop, through
@@ -764,6 +772,7 @@ internal class ByDapXDebugProcess(
         (result?.processHandler as? ByAttachedProcess)?.let { attached ->
             dapDebugSession.sessionStopped.invokeOnCompletion { attached.ended() }
         }
+        dapDebugSession.sessionStopped.invokeOnCompletion { dataBreakpoints.removeOwn() }
         xDebugProcessScope.launch {
             sessionState.first { it == DapXDebugSessionState.Running || it == DapXDebugSessionState.Paused }
             breakpoints.started()
@@ -787,7 +796,7 @@ internal class ByDapXDebugProcess(
     private val handlers: Array<XBreakpointHandler<*>> by lazy {
         val platform = super.getBreakpointHandlers()
             .map { if (it.breakpointTypeClass == ByLineBreakpointType::class.java) ByDapSourceBreakpointHandler(dapDebugSession, session, breakpoints) else it }
-        (platform + exceptions).toTypedArray()
+        (platform + exceptions + dataBreakpoints).toTypedArray()
     }
 
     override fun getBreakpointHandlers(): Array<XBreakpointHandler<*>> = handlers
@@ -821,12 +830,21 @@ internal class ByDapXDebugProcess(
      * platform has sent the session's breakpoints and `configurationDone`, so they are bound when it
      * runs.
      *
-     * An exception stop no enabled breakpoint claims is shown as a pause rather than let go
+     * A data breakpoint's stop is that breakpoint's ([dataBreakpointHit]). An exception stop no
+     * enabled breakpoint claims is shown as a pause rather than let go
      * ([ByUnclaimedStop]).
      */
     override suspend fun applySuspendContext(context: DapXSuspendContext) {
         if (!arrived.getAndSet(true) && letsArrivalGo && isArrival(context)) {
             resume(context)
+            return
+        }
+        dataBreakpointHit(context)?.let { hit ->
+            if (hit.isEnabled && session.breakpointReached(hit, null, context)) {
+                sessionState.value = DapXDebugSessionState.Paused
+            } else {
+                resume(context)
+            }
             return
         }
         if (ByUnclaimedStop.isShown(context)) {
@@ -849,6 +867,17 @@ internal class ByDapXDebugProcess(
         if (context.activeExecutionStack?.topFrame != null) return
         val caught = ByStopDescription.of((context.activeThread?.state as? DapThreadState.Paused)?.rawEvent) ?: return
         session.consoleView?.print(caught + "\n", ConsoleViewContentType.SYSTEM_OUTPUT)
+    }
+
+    /**
+     * The data breakpoint a stop is for. The platform knows none of them — it sends only the
+     * breakpoints it holds — so it reads bpd's id as no breakpoint of its own and falls back to the
+     * line breakpoints on the line the write was made on, as if one of them had fired.
+     */
+    private fun dataBreakpointHit(context: DapXSuspendContext): XBreakpoint<*>? {
+        val event = (context.activeThread?.state as? DapThreadState.Paused)?.rawEvent ?: return null
+        if (event.reason != StopReason.DataBreakpoint) return null
+        return event.hitBreakpointIds.orEmpty().firstNotNullOfOrNull { dataBreakpoints.breakpointOf(it.id) }
     }
 
     private fun isArrival(context: DapXSuspendContext): Boolean =
