@@ -110,6 +110,7 @@ internal class BasedPythonConfigurable(private val project: Project) :
                         row { checkBox("Formatting").bindSelected(s::buffFormatting) }
                         row { checkBox("Lint fixes").bindSelected(s::buffCodeActions) }
                         row { checkBox("Quick documentation for lint rules").bindSelected(s::buffHover) }
+                        row { checkBox(BasedPythonBundle.message("settings.buffCompletion")).bindSelected(s::buffCompletion) }
                     }
                 }.enabledIf(enabled)
                 row {

@@ -154,6 +154,8 @@ class BasedPythonSettings : PersistentStateComponent<BasedPythonSettings.State> 
     var buffFormatting: Boolean = true,
     var buffCodeActions: Boolean = true,
     var buffHover: Boolean = true,
+    /** The rule codes `buff` completes in a `# noqa:` comment; an older `buff`, which advertises no completion, is asked nothing. */
+    var buffCompletion: Boolean = true,
     /**
      * [ByTestRunnerChoice.id] of what runs the project's tests: empty for what `by` says each project
      * uses. A `String` for the same reason as [debugBackend].
@@ -334,6 +336,9 @@ class BasedPythonSettings : PersistentStateComponent<BasedPythonSettings.State> 
   var buffHover: Boolean
     get() = state.buffHover
     set(value) { state.buffHover = value }
+  var buffCompletion: Boolean
+    get() = state.buffCompletion
+    set(value) { state.buffCompletion = value }
 
   // ---- Effective values: project value, else IDE-wide default (see settings.app) ----
 

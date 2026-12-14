@@ -203,6 +203,7 @@ class BasedPythonSettingsTest {
         assertTrue(d.buffFormatting)
         assertTrue(d.buffCodeActions)
         assertTrue(d.buffHover)
+        assertTrue(d.buffCompletion)
     }
 
     @Test
@@ -228,6 +229,7 @@ class BasedPythonSettingsTest {
             buffFormatting = false,
             buffCodeActions = false,
             buffHover = false,
+            buffCompletion = false,
         )
         settings.loadState(incoming)
         assertFalse(settings.byCompletion)
@@ -241,6 +243,7 @@ class BasedPythonSettingsTest {
         assertFalse(settings.buffFormatting)
         assertFalse(settings.buffCodeActions)
         assertFalse(settings.buffHover)
+        assertFalse(settings.buffCompletion)
     }
 
     // ---- Server toggles layered over the IDE-wide defaults ----

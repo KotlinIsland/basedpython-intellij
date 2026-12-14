@@ -11,17 +11,25 @@ import com.intellij.openapi.progress.ProgressIndicator
 import com.intellij.openapi.progress.ProgressManager
 import com.intellij.openapi.progress.Task
 import com.intellij.openapi.project.Project
-import com.intellij.openapi.ui.popup.Balloon
+import com.intellij.openapi.application.runReadActionBlocking
 import com.intellij.openapi.ui.popup.JBPopupFactory
+import com.intellij.openapi.util.Disposer
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.openapi.wm.WindowManager
+import com.intellij.markdown.utils.doc.DocMarkdownToHtmlConverter
 import com.intellij.psi.PsiFile
-import com.intellij.ui.JBColor
-import com.intellij.ui.awt.RelativePoint
+import com.intellij.ui.BrowserHyperlinkListener
+import com.intellij.ui.ScrollPaneFactory
+import com.intellij.ui.components.JBHtmlPane
+import com.intellij.ui.components.JBHtmlPaneConfiguration
+import com.intellij.ui.components.JBHtmlPaneStyleConfiguration
+import com.intellij.util.concurrency.annotations.RequiresReadLock
+import com.intellij.util.ui.JBUI
 import dev.basedpython.pycharm.actions.ByCli
-import dev.basedpython.pycharm.markup.ByCodeSpans
+import dev.basedpython.pycharm.lang.BasedPythonLanguage
 import dev.basedpython.pycharm.util.BasedPythonBundle
 import org.eclipse.lsp4j.Diagnostic
+import java.awt.Dimension
 
 /**
  * *Explain rule `code`*, offered on the diagnostic that carries [code].
@@ -68,7 +76,12 @@ internal class ExplainRuleFix(val code: String) : IntentionAction, LowPriorityAc
     }
 }
 
-/** Looks a rule up off the EDT and shows what came back beside the caret. */
+/**
+ * Looks a rule up off the EDT and shows what came back beside the caret, rendered as Quick
+ * Documentation renders: both servers answer in markdown, a page of it with headings, examples and
+ * links, which went into a balloon with only its `code` spans marked up, so the rest showed as the
+ * markdown it was (`#`, fences and `[assignable to]: https://…` as text).
+ */
 internal object ExplainRule {
 
     fun show(project: Project, editor: Editor?, code: String, contextFile: VirtualFile?) {
@@ -76,7 +89,10 @@ internal object ExplainRule {
             override fun run(indicator: ProgressIndicator) {
                 indicator.isIndeterminate = true
                 when (val explanation = ByRuleExplainer.explain(project, code, contextFile)) {
-                    is ByRuleExplanationResult.Found -> showBalloon(project, editor, code, explanation.body)
+                    is ByRuleExplanationResult.Found -> {
+                        val html = runReadActionBlocking { html(project, explanation.body) }
+                        ApplicationManager.getApplication().invokeLater({ showPopup(project, editor, html) }, project.disposed)
+                    }
                     is ByRuleExplanationResult.NotFound -> ByCli.notifyError(
                         project,
                         BasedPythonBundle.message("explainRule.noExplanationFor.title", code),
@@ -87,36 +103,41 @@ internal object ExplainRule {
         })
     }
 
-    private fun showBalloon(project: Project, editor: Editor?, code: String, body: String) {
-        val html = buildString {
-            append("<html><body style='font-family:sans-serif'>")
-            append("<b>").append(escape(code)).append("</b><br/>")
-            // Both servers answer in markdown, so its `code` spans are marked up as code.
-            append(ByCodeSpans.toHtml(body))
-            append("</body></html>")
+    /**
+     * [markdown] as the documentation HTML the platform's own LSP hover makes of a server's markdown,
+     * its examples highlighted as basedpython; under a read lock, which highlighting them takes. Its
+     * title is the server's: both open an explanation with the rule's, as `buff rule` and
+     * `by explain rule` print it.
+     */
+    @RequiresReadLock
+    fun html(project: Project, markdown: String): String = DocMarkdownToHtmlConverter.convert(project, markdown, BasedPythonLanguage)
+
+    private fun showPopup(project: Project, editor: Editor?, html: String) {
+        val pane = JBHtmlPane(JBHtmlPaneStyleConfiguration(), JBHtmlPaneConfiguration())
+        pane.text = html
+        pane.isEditable = false
+        pane.addHyperlinkListener(BrowserHyperlinkListener.INSTANCE)
+        pane.border = JBUI.Borders.empty(8, 12)
+        // as wide as Quick Documentation's popup, and as tall as the text is at that width
+        pane.setSize(JBUI.scale(WIDTH), Short.MAX_VALUE.toInt())
+        val height = minOf(pane.preferredSize.height, JBUI.scale(MAX_HEIGHT))
+        val scroll = ScrollPaneFactory.createScrollPane(pane, true)
+        scroll.preferredSize = Dimension(JBUI.scale(WIDTH), height)
+        val popup = JBPopupFactory.getInstance()
+            .createComponentPopupBuilder(scroll, pane)
+            .setResizable(true)
+            .setMovable(true)
+            .setRequestFocus(true)
+            .setCancelOnClickOutside(true)
+            .createPopup()
+        Disposer.register(popup, pane)
+        if (editor != null && !editor.isDisposed) {
+            popup.showInBestPositionFor(editor)
+        } else {
+            WindowManager.getInstance().getFrame(project)?.let { popup.showInCenterOf(it.rootPane) }
         }
-        ApplicationManager.getApplication().invokeLater({
-            val balloon = JBPopupFactory.getInstance()
-                .createHtmlTextBalloonBuilder(html, null, JBColor.background(), null)
-                .setHideOnAction(true)
-                .setHideOnClickOutside(true)
-                .setHideOnKeyOutside(true)
-                .setFadeoutTime(0)
-                .createBalloon()
-            if (editor != null && !editor.isDisposed) {
-                val point = JBPopupFactory.getInstance().guessBestPopupLocation(editor)
-                balloon.show(point, Balloon.Position.above)
-            } else {
-                val frame = WindowManager.getInstance().getFrame(project)
-                if (frame != null) {
-                    balloon.show(RelativePoint.getCenterOf(frame.rootPane), Balloon.Position.above)
-                }
-            }
-        }, project.disposed)
     }
 
-    private fun escape(s: String): String = s
-        .replace("&", "&amp;")
-        .replace("<", "&lt;")
-        .replace(">", "&gt;")
+    private const val WIDTH = 600
+    private const val MAX_HEIGHT = 500
 }

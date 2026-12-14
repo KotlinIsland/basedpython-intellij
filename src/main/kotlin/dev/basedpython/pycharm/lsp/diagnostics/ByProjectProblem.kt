@@ -74,6 +74,6 @@ internal class ByProjectProblem(
         fun codeOf(diagnostic: Diagnostic): String? = diagnostic.code?.let { it.left ?: it.right?.toString() }
 
         /** Holds nothing; its methods are the platform's reading of a diagnostic, and this plugin's. */
-        private val SUPPORT = ByDiagnosticsSupport()
+        private val SUPPORT = ByDiagnosticsSupport(dev.basedpython.pycharm.inspections.rules.RuleOwner.BY)
     }
 }

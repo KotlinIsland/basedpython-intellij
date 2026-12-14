@@ -10,6 +10,9 @@ linter: jetbrains/qodana-jvm-community:2026.3
 projectJDK: "25"
 plugins:
   - id: DevKit
+  # The plugin depends on TOML, and the image does not load it: every language="TOML" in plugin.xml
+  # was a Critical "Cannot resolve language with id 'TOML'".
+  - id: org.toml.lang
 profile:
   name: empty
   inspections:

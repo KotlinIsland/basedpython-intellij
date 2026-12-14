@@ -77,7 +77,7 @@ class ByUnreachableTokensTest {
                     tags = listOf(DiagnosticTag.Unnecessary)
                     this.code = code?.let { Either.forLeft(it) }
                 }
-                ByDiagnosticsSupport().createAnnotation(holder, diagnostic, TextRange(start, start + 1), emptyList())
+                ByDiagnosticsSupport(dev.basedpython.pycharm.inspections.rules.RuleOwner.BY).createAnnotation(holder, diagnostic, TextRange(start, start + 1), emptyList())
             }
         }
     }

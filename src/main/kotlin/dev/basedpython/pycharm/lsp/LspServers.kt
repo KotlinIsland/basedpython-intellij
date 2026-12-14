@@ -61,6 +61,7 @@ import dev.basedpython.pycharm.lsp.diagnostics.ByDiagnosticsSupport
 import dev.basedpython.pycharm.run.test.ByTestCollection
 import dev.basedpython.pycharm.settings.BasedPythonSettings
 import dev.basedpython.pycharm.inspections.rules.ByRuleConfiguration
+import dev.basedpython.pycharm.inspections.rules.RuleOwner
 import dev.basedpython.pycharm.settings.app.BasedPythonAppSettings
 import dev.basedpython.pycharm.ui.log.BasedPythonLog
 import dev.basedpython.pycharm.util.BasedPythonBundle
@@ -387,7 +388,7 @@ internal class ByLspServerDescriptor(
   /** Disables only the `by` capabilities the user turned off in settings. */
   private class ByCapabilityCustomization(project: Project, private val s: BasedPythonSettings) : LspCustomization() {
     /** Not a toggle: `by`'s messages are written in markdown, and a tooltip is HTML. */
-    override val diagnosticsCustomizer = ByDiagnosticsSupport()
+    override val diagnosticsCustomizer = ByDiagnosticsSupport(RuleOwner.BY)
 
     /** `by`'s completion, which smart completion leaves to `by/smartCompletion` — see [dev.basedpython.pycharm.lsp.completion.ByCompletionSupport]. */
     override val completionCustomizer
@@ -581,6 +582,22 @@ internal class BuffLspServerDescriptor(
     super.startServerProcess().mirrorStderrTo(project, "buff")
 
   /**
+   * The rules the inspection profile switches on or off against the default selection, as the
+   * editor's `lint.extendSelect` and `lint.ignore`: `buff` applies an editor's selections after the
+   * project's own (its default `configurationPreference`, `editorFirst`), so they stand above
+   * `[tool.ruff.lint]` as `by`'s `configuration.rules` stand above `[tool.basedpython.rules]`. Read
+   * once, at start; ByRuleConfiguration restarts the servers when a profile change changes them.
+   */
+  override fun createInitializationOptions(): Any {
+    val selection = ByRuleConfiguration.getInstance(project).currentBuff()
+    val lint = buildMap {
+      if (selection.extendSelect.isNotEmpty()) put("extendSelect", selection.extendSelect)
+      if (selection.ignore.isNotEmpty()) put("ignore", selection.ignore)
+    }
+    return mapOf("settings" to if (lint.isEmpty()) emptyMap() else mapOf("lint" to lint))
+  }
+
+  /**
    * Adds `buff/explainRule`, `buff/formatSettings` and `buff/formatSample`; see
    * [dev.basedpython.pycharm.lsp.ext.BuffServerExtensions].
    *
@@ -592,21 +609,20 @@ internal class BuffLspServerDescriptor(
   override val lsp4jServerClass: Class<out org.eclipse.lsp4j.services.LanguageServer> =
     dev.basedpython.pycharm.lsp.ext.BuffLanguageServer::class.java
 
-  // `buff` advertises only formatting + code actions + hover + diagnostics.
-  // Everything the type-checker (`by`) handles better stays disabled; the three
-  // buff capabilities are individually user-gated (§142).
+  // `buff` advertises formatting + code actions + hover + diagnostics + completion in `noqa` comments.
+  // Everything the type-checker (`by`) handles better stays disabled; each of buff's
+  // that is shown, but diagnostics, is user-gated (§142).
   override val lspCustomization: LspCustomization =
     BuffCapabilityCustomization(BasedPythonSettings.getInstance(project))
 
   private class BuffCapabilityCustomization(private val s: BasedPythonSettings) : LspCustomization() {
     // `buff`'s messages quote names in backticks the same way `by`'s do (it is a ruff fork), so
     // its tooltips are rendered the same way.
-    override val diagnosticsCustomizer = ByDiagnosticsSupport()
+    override val diagnosticsCustomizer = ByDiagnosticsSupport(RuleOwner.BUFF)
 
     // Always-off (handled by `by`):
     override val goToDefinitionCustomizer = LspGoToDefinitionDisabled
     override val goToTypeDefinitionCustomizer = LspGoToTypeDefinitionDisabled
-    override val completionCustomizer = LspCompletionDisabled
     override val findReferencesCustomizer = LspFindReferencesDisabled
     override val renameCustomizer = LspRenameDisabled
     override val signatureHelpCustomizer = LspSignatureHelpDisabled
@@ -643,6 +659,14 @@ internal class BuffLspServerDescriptor(
       get() = if (s.buffCodeActions) super.codeActionsCustomizer else LspCodeActionsDisabled
     override val hoverCustomizer
       get() = if (s.buffHover) super.hoverCustomizer else LspHoverDisabled
+
+    /**
+     * The rule codes of a `# noqa:` comment, each documented as `buff rule` prints it. `buff` answers
+     * an empty list everywhere else, so it adds nothing to `by`'s completion of code, and `by` answers
+     * nothing among `noqa` codes: no position is offered items by both.
+     */
+    override val completionCustomizer
+      get() = if (s.buffCompletion) super.completionCustomizer else LspCompletionDisabled
   }
 }
 

@@ -2,8 +2,41 @@
 
 ## [Unreleased]
 
+### Added
+
+- Each of `buff`'s rules is an inspection, under *Settings | Editor | Inspections | basedpython |
+  buff rules*, by linter: `unused-import (F401)` under *Pyflakes*. A rule is on where `buff`'s
+  default selection has it. Switching one on or off there reaches `buff` above the project's
+  `[tool.ruff.lint]`, and a severity given there is how its problems are drawn. It needs a `buff`
+  with `buff/rules`.
+- `pyproject.toml`, `ruff.toml` and `.ruff.toml` are completed and documented from what `buff` and
+  `by` say of them: each of `buff`'s tables offers its own options, with Quick Documentation of
+  each (its description, type, default and an example), a value offers its option's choices, and a
+  rule selector offers every rule code, linter and category `buff` has, each documented.
+  `[tool.basedpython.rules]` offers `by`'s rules and their levels, each documented by `by`. Only in
+  a project with basedpython in it, and there ahead of PyCharm's Ruff plugin, which completes them
+  from a stock ruff and so never offered `buff`'s own rules, as `BY001`.
+- The codes of a suppression comment are completed: `by`'s lints inside `# ty: ignore[...]`, and as
+  `ty:` and the name inside `# type: ignore[...]`, each with its default level and documentation;
+  `buff`'s rule codes inside `# noqa:` in a `.by` file, each with its name and documentation,
+  switched off with *Completion of rule codes in noqa comments* on the settings page. It needs a `by`
+  and a `buff` newer than the bundled 0.0.8.
+
+### Changed
+
+- A rule's inspection is described by the rule's documentation, as `by explain rule` and
+  `buff rule` print it, where it was a one-line summary.
+- *Explain rule* shows the rule's documentation rendered as Quick Documentation renders, in a
+  popup that can be resized and scrolled, where it showed the markdown as it was.
+
 ### Fixed
 
+- Alt+Enter on a diagnostic of a rule leads to the rule's inspection as on any inspection's
+  problem: an *Inspection 'rule' options* entry where the server offers no fix, and the options
+  under each fix it offers. They were only under *Explain rule*, where *Fix all* would have
+  explained the rule once for each of its problems.
+- A diagnostic of `buff`'s offers *Explain rule* again. Since 0.0.10 only `by`'s codes were taken
+  for rules, so `F401` was offered none.
 - A redraw of basedpython's inlay hints that failed no longer stops every later one in that project:
   `by`'s refreshes after it, sent when the venv, its settings or watched files change, redrew
   nothing until the project was reopened. Switching scope ends or a kind of hint on or off redraws

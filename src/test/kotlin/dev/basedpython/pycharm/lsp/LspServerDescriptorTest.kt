@@ -135,15 +135,14 @@ class LspServerDescriptorTest {
   }
 
   // ---------------------------------------------------------------------------
-  // buff capability customization: only format/lint/hover/code-actions stay on
+  // buff capability customization: only format/lint/hover/code-actions/noqa completion stay on
   // ---------------------------------------------------------------------------
 
   @Test
-  fun `buff disables navigation completion and structural capabilities`() = onEdt {
+  fun `buff disables navigation and structural capabilities`() = onEdt {
     val c = buffDescriptor().lspCustomization
     assertSame(LspGoToDefinitionDisabled, c.goToDefinitionCustomizer)
     assertSame(LspGoToTypeDefinitionDisabled, c.goToTypeDefinitionCustomizer)
-    assertSame(LspCompletionDisabled, c.completionCustomizer)
     assertSame(LspFindReferencesDisabled, c.findReferencesCustomizer)
     assertSame(LspRenameDisabled, c.renameCustomizer)
     assertSame(LspSignatureHelpDisabled, c.signatureHelpCustomizer)
@@ -171,6 +170,21 @@ class LspServerDescriptorTest {
     assertNotNull(c.hoverCustomizer)
     assertNotNull(c.codeActionsCustomizer)
     assertNotNull(c.diagnosticsCustomizer)
+  }
+
+  /** buff completes only the codes of a `noqa` comment, so it is on, behind its own switch. */
+  @Test
+  fun `buff's completion of noqa codes follows its setting`() = onEdt {
+    val s = BasedPythonSettings.getInstance(project)
+    val before = s.buffCompletion
+    try {
+      s.buffCompletion = true
+      assertNotSame(LspCompletionDisabled, buffDescriptor().lspCustomization.completionCustomizer)
+      s.buffCompletion = false
+      assertSame(LspCompletionDisabled, buffDescriptor().lspCustomization.completionCustomizer)
+    } finally {
+      s.buffCompletion = before
+    }
   }
 
   // ---------------------------------------------------------------------------

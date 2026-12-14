@@ -50,7 +50,7 @@ class ByDiagnosticColorsTest {
                     this.code = code?.let { Either.forLeft(it) }
                     this.tags = tags
                 }
-                ByDiagnosticsSupport().createAnnotation(holder, diagnostic, TextRange(start, start + 1), emptyList())
+                ByDiagnosticsSupport(dev.basedpython.pycharm.inspections.rules.RuleOwner.BY).createAnnotation(holder, diagnostic, TextRange(start, start + 1), emptyList())
             }
         }
     }

@@ -54,7 +54,7 @@ class ExplainRuleFixTest {
         severity = DiagnosticSeverity.Warning
         this.code = Either.forLeft("invalid-argument-type")
       }
-      ByDiagnosticsSupport().createAnnotation(holder, diagnostic, TextRange(0, 1), emptyList())
+      ByDiagnosticsSupport(dev.basedpython.pycharm.inspections.rules.RuleOwner.BY).createAnnotation(holder, diagnostic, TextRange(0, 1), emptyList())
     }
   }
 
@@ -75,5 +75,37 @@ class ExplainRuleFixTest {
     } finally {
       Disposer.dispose(disposable)
     }
+  }
+}
+
+/** *Explain rule* shows the servers' markdown rendered, not as the markdown it is. */
+@TestFixtures
+class ExplainRuleRenderTest {
+
+  private val fixture by codeInsightFixture()
+
+  @Test
+  fun `an explanation's headings, examples and links are rendered`() = onEdt {
+    val markdown = """
+      |# invalid-assignment
+      |
+      |## What it does
+      |
+      |Checks for assignments where the type of the value is not [assignable to] the type of `the assignee`.
+      |
+      |```python
+      |a: int = ""  # error
+      |```
+      |
+      |[assignable to]: https://typing.python.org/en/latest/spec/glossary.html#term-assignable
+    """.trimMargin()
+    // on the EDT, which holds the read access the converter needs
+    val html = ExplainRule.html(fixture.project, markdown)
+    assertTrue("<h1>" in html && "<h2>" in html, html)
+    // a code span is highlighted as basedpython, as the hover's are
+    assertTrue(Regex("<code><span[^>]*>the&#32;assignee</span></code>") in html, html)
+    assertTrue("href=\"https://typing.python.org/en/latest/spec/glossary.html#term-assignable\"" in html, html)
+    assertTrue("<pre" in html, html)
+    for (raw in listOf("# invalid", "## What", "```", "[assignable to]:")) assertTrue(raw !in html, "$raw in $html")
   }
 }

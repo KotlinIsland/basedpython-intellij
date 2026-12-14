@@ -618,7 +618,14 @@
             implementation="dev.basedpython.pycharm.project.BasedPythonLanguageGenerator"/>
         <completion.contributor
             language="TOML"
+            order="first"
             implementationClass="dev.basedpython.pycharm.project.PyprojectCompletionContributor"/>
+        <!-- Quick Documentation for buff's options, rule selectors and by's rules in the configuration
+             files, from what the servers say of them; first, so it is shown ahead of PyCharm's Ruff
+             plugin's, from a stock ruff, where both answer. -->
+        <platform.backend.documentation.targetProvider
+            order="first"
+            implementation="dev.basedpython.pycharm.project.PyprojectDocumentationTargetProvider"/>
         <directoryIndexExcludePolicy
             implementation="dev.basedpython.pycharm.project.BuildDirectoryExcludePolicy"/>
         <!-- What `by build` wrote: generated to the platform, named back to its source, and read-only

@@ -1868,7 +1868,82 @@ interface BuffServerExtensions {
      */
     @JsonRequest("buff/formatSample")
     fun formatSample(args: BuffFormatSampleParams): CompletableFuture<String?>
+
+    /**
+     * Every rule `buff` can report, by code, with its linter, summary, status, whether the default
+     * selection has it and what it means. What the rules' inspections are made from. A `buff` from
+     * before the request answers `MethodNotFound`.
+     */
+    @JsonRequest("buff/rules")
+    fun rules(): CompletableFuture<List<BuffRule>?>
+
+    /** Every linter `buff` takes rules from, as `buff linter` lists them. */
+    @JsonRequest("buff/linters")
+    fun linters(): CompletableFuture<List<BuffLinter>?>
+
+    /** Every option and section of `buff`'s configuration, as `buff config` describes them. */
+    @JsonRequest("buff/configOptions")
+    fun configOptions(): CompletableFuture<List<BuffConfigOption>?>
 }
+
+/** A rule `buff` reports diagnostics under: the `code` of each of them. */
+data class BuffRule(
+    /** `F401`. */
+    val code: String = "",
+    /** `unused-import`. */
+    val name: String = "",
+    /** The prefix of its linter in `buff/linters`: `F`. */
+    val linter: String? = null,
+    /** One line, in markdown. */
+    val summary: String? = null,
+    /** `always`, `sometimes` or `none`. */
+    val fix: String? = null,
+    /** `stable`, `preview` or `deprecated`. */
+    val status: String? = null,
+    /** Whether the rules a configuration that names none applies include it. */
+    val defaultSelected: Boolean = false,
+    /** What the rule means, in markdown: what `buff rule` prints for it. */
+    val documentation: String? = null,
+)
+
+/** A linter `buff` takes rules from: `F`, Pyflakes. */
+data class BuffLinter(
+    val prefix: String = "",
+    val name: String = "",
+    val url: String? = null,
+    /** The prefixes it divides its rules into, as pycodestyle's `E` and `W`; absent for one that has none. */
+    val categories: List<BuffLinterCategory>? = null,
+)
+
+/** A part of a linter's rules under a prefix of its own. */
+data class BuffLinterCategory(
+    val prefix: String = "",
+    val name: String = "",
+)
+
+/** An option of `buff`'s configuration, or a section of it. */
+data class BuffConfigOption(
+    /** Dotted, from the top of `[tool.ruff]`: `lint.select`, `lint.isort`. */
+    val name: String = "",
+    /** `field` or `section`. */
+    val kind: String = "",
+    /** In markdown. */
+    val doc: String? = null,
+    /** As TOML. */
+    val default: String? = null,
+    /** `list[RuleSelector]`, `"dependents" | "dependencies"`. */
+    val valueType: String? = null,
+    /** A TOML example. */
+    val example: String? = null,
+    val scope: String? = null,
+    val deprecated: BuffDeprecation? = null,
+)
+
+/** Since when an option is deprecated, and what to use instead. */
+data class BuffDeprecation(
+    val since: String? = null,
+    val message: String? = null,
+)
 
 /** The document to ask about. */
 data class BuffFormatSettingsParams(val textDocument: TextDocumentIdentifier)
@@ -1959,6 +2034,8 @@ data class ByRule(
     val defaultLevel: String? = null,
     /** `stable`, `preview` or `deprecated`. */
     val status: String? = null,
+    /** What the rule means, in markdown: what `by explain rule` prints for it. Absent from a `by` from before it. */
+    val documentation: String? = null,
 )
 
 /** An HTTP route `by/endpoints` names. */
