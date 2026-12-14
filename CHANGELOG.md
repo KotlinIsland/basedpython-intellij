@@ -7,8 +7,7 @@
 - Under bpd, *Reset Frame* at an exception stop retries the call: the exception is let go, every
   frame it leaves runs its own cleanup, and the caller runs the line of the call again. The console
   says which exception was discarded, that the caller's whole line runs again, that nothing the
-  failed call did is undone, and which breakpoints on that line will not fire this pass. It needs a
-  `bpd` newer than the bundled 0.0.1a7.
+  failed call did is undone, and which breakpoints on that line will not fire this pass.
 - A stop made by a catchpoint or a data breakpoint says what it caught at the top of the Variables
   view, where an exception's message goes: the event and its arguments, or the key, the function
   that wrote it and both values. A catch on a thread with no Python frame, which has no frame to
@@ -17,21 +16,29 @@
   `by run` or a plain Python one. bpd attaches through PEP 768 and finds a basedpython program's
   source map itself, so breakpoints and frames are the `.by` file's. Stop gives the program back
   running. The `bpd` used is the one in the program's venv, else the project's, the bundled one, or
-  the one on `PATH`. It needs a `bpd` newer than the bundled 0.0.1a7, and on macOS one signed to
-  debug other processes.
+  the one on `PATH`. It needs `bpd` 0.0.1a8 or newer, and on macOS one signed to debug other
+  processes, as the published ones are.
 - Under bpd, *Stop When Written* on a value in the Variables view, Watches or an evaluation's result
   stops the program the next time something writes to it, from anywhere: a global, an attribute or
   a dict entry. The data breakpoint is listed with the others, where its condition and suspend
   policy are set, and it lasts as long as the session. A value bpd cannot watch, such as a function's
-  local, says why. It needs a `bpd` newer than the bundled 0.0.1a7.
+  local, says why. It needs `bpd` 0.0.1a8 or newer.
 - Catchpoints, under bpd: the Breakpoints dialog's *basedpython Catchpoints* stop the program before
   it does something, wherever in the program or its libraries that happens. A catchpoint names an
   audit event: `open`, `socket.connect`, or a whole family such as `subprocess.*`. Each can stop on
   only the nth event, from the nth on, or on every nth, and has the usual condition, log expression
   and suspend policy, read against the event's `event` and `args`. They are armed before the
   program's first line, and each says whether bpd armed it and on which events, or why it did not.
-  An event the program raises itself through `sys.audit` is marked as such. Catchpoints need a `bpd`
-  newer than the bundled 0.0.1a7.
+  An event the program raises itself through `sys.audit` is marked as such. Catchpoints need `bpd`
+  0.0.1a8 or newer.
+
+### Changed
+
+- Bundles `by` and `buff` from basedpython 0.0.8, where 0.0.11 bundled basedpython 0.0.7, and `bpd`
+  from basedpython-debugger 0.0.1a8, where it bundled 0.0.1a7. *Attach to Process*, *Stop When
+  Written*, catchpoints and retrying a call at an exception stop need 0.0.1a8. A `bpd` in the
+  program's or the project's venv is used before the bundled one, so one older than 0.0.1a8 there
+  lacks them.
 
 ### Fixed
 
