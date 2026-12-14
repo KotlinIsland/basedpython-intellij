@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.0.12] - 2026-12-14
+
 ### Added
 
 - Under bpd, *Reset Frame* at an exception stop retries the call: the exception is let go, every
@@ -1830,7 +1832,8 @@
   that triggered it was not applied either. It now goes through a write action, the way the roots
   rescan beside it already did.
 
-[Unreleased]: https://github.com/KotlinIsland/basedpython-intellij/compare/0.0.11...HEAD
+[Unreleased]: https://github.com/KotlinIsland/basedpython-intellij/compare/0.0.12...HEAD
+[0.0.12]: https://github.com/KotlinIsland/basedpython-intellij/compare/0.0.11...0.0.12
 [0.0.11]: https://github.com/KotlinIsland/basedpython-intellij/compare/0.0.10...0.0.11
 [0.0.10]: https://github.com/KotlinIsland/basedpython-intellij/compare/0.0.9...0.0.10
 [0.0.9]: https://github.com/KotlinIsland/basedpython-intellij/compare/0.0.8.2...0.0.9
