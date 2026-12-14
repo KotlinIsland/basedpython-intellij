@@ -1,6 +1,7 @@
 package dev.basedpython.pycharm.lsp.inlay
 
 import com.intellij.openapi.project.Project
+import com.intellij.util.concurrency.annotations.RequiresEdt
 import dev.basedpython.pycharm.lsp.reload.BasedPythonLspReloader
 import dev.basedpython.pycharm.settings.BasedPythonSettings
 
@@ -16,6 +17,7 @@ import dev.basedpython.pycharm.settings.BasedPythonSettings
 object ByHintModeChange {
 
     /** Applies [modes]; whether anything changed. */
+    @RequiresEdt
     fun apply(project: Project, modes: Map<ByHintKind, ByHintMode>, pushKey: ByPushKey? = null): Boolean {
         val settings = BasedPythonSettings.getInstance(project)
         var neverChanged = false
@@ -29,7 +31,7 @@ object ByHintModeChange {
         }
         if (pushKey != null) settings.inlayPushKey = pushKey
         if (neverChanged) BasedPythonLspReloader.getInstance(project).onSettingsChanged()
-        if (changed) ByInlayRefresh.getInstance(project).request()
+        if (changed) ByInlayRefresh.getInstance(project).redraw()
         return changed
     }
 }

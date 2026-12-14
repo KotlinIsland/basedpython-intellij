@@ -7,9 +7,13 @@ import com.intellij.openapi.application.ModalityState
 import com.intellij.openapi.application.asContextElement
 import com.intellij.openapi.components.Service
 import com.intellij.openapi.components.service
+import com.intellij.openapi.diagnostic.ControlFlowException
+import com.intellij.openapi.diagnostic.logger
 import com.intellij.openapi.editor.EditorFactory
 import com.intellij.openapi.project.Project
 import com.intellij.platform.lsp.api.LspServerNotificationsHandler
+import com.intellij.util.concurrency.annotations.RequiresEdt
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
@@ -31,7 +35,10 @@ import java.util.concurrent.CompletableFuture
  * ran, and here the PSI had not.
  *
  * A burst of refreshes — `by` sends one per batch of watched changes — is one redraw: the channel
- * is conflated, so a request that arrives while one is queued replaces it.
+ * is conflated, so a request that arrives while one is queued replaces it. A change made on the EDT,
+ * a settings switch, redraws at once instead ([redraw]): it is one change, and drawn before the EDT
+ * does anything else, where a queued redraw reaches the EDT whenever the background pool hands it
+ * over, in tests in the middle of a highlighting pass the test is waiting on.
  */
 @Service(Service.Level.PROJECT)
 internal class ByInlayRefresh(private val project: Project, scope: CoroutineScope) {
@@ -40,7 +47,17 @@ internal class ByInlayRefresh(private val project: Project, scope: CoroutineScop
 
     init {
         scope.launch {
-            for (request in requests) redraw()
+            for (request in requests) {
+                // A redraw that throws is logged and the next request still heard: thrown out of
+                // this loop, it ended the loop for the project's lifetime, and every later refresh
+                // from `by` went into a channel no one read.
+                try {
+                    withContext(Dispatchers.EDT + ModalityState.any().asContextElement()) { redraw() }
+                } catch (e: Throwable) {
+                    if (e is CancellationException || e is ControlFlowException) throw e
+                    LOG.error("Redrawing basedpython's inlay hints failed", e)
+                }
+            }
         }
     }
 
@@ -53,8 +70,9 @@ internal class ByInlayRefresh(private val project: Project, scope: CoroutineScop
      * Forgets for each editor of the project that its hints are up to date, then restarts the
      * daemon, in one EDT turn so that no pass can run in between and stamp the editor again.
      */
-    private suspend fun redraw() = withContext(Dispatchers.EDT + ModalityState.any().asContextElement()) {
-        if (project.isDisposed) return@withContext
+    @RequiresEdt
+    fun redraw() {
+        if (project.isDisposed) return
         for (editor in EditorFactory.getInstance().allEditors) {
             if (editor.project != project) continue
             InlayHintsPassFactoryInternal.clearModificationStamp(editor)
@@ -88,5 +106,7 @@ internal class ByInlayRefresh(private val project: Project, scope: CoroutineScop
         const val REASON = "by asked for its inlay hints again (workspace/inlayHint/refresh)"
 
         fun getInstance(project: Project): ByInlayRefresh = project.service()
+
+        private val LOG = logger<ByInlayRefresh>()
     }
 }

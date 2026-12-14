@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- A redraw of basedpython's inlay hints that failed no longer stops every later one in that project:
+  `by`'s refreshes after it, sent when the venv, its settings or watched files change, redrew
+  nothing until the project was reopened. Switching scope ends or a kind of hint on or off redraws
+  at once.
+
 ## [0.0.12] - 2026-12-14
 
 ### Added

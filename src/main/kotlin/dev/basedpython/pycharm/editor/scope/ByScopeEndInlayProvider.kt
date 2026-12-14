@@ -141,15 +141,15 @@ object ByScopeEndHints {
     fun isEnabled(): Boolean = InlayHintsSettings.instance().hintsEnabled(KEY, BasedPythonLanguage)
 
     /**
-     * Switches scope ends on or off for every project, and asks each open one's editors to draw their
-     * hints again, since the inlay pass sits out a restart of the daemon when no PSI has changed.
+     * Switches scope ends on or off for every project, and has each open one's editors draw their
+     * hints again at once, since the inlay pass sits out a restart of the daemon when no PSI has changed.
      */
     @RequiresEdt
     fun setEnabled(enabled: Boolean) {
         if (enabled == isEnabled()) return
         InlayHintsSettings.instance().changeHintTypeStatus(KEY, BasedPythonLanguage, enabled)
         for (project in ProjectManager.getInstance().openProjects) {
-            if (!project.isDisposed) ByInlayRefresh.getInstance(project).request()
+            if (!project.isDisposed) ByInlayRefresh.getInstance(project).redraw()
         }
     }
 }
