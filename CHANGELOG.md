@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.0.13] - 2026-12-15
+
 ### Added
 
 - Each of `buff`'s rules is an inspection, under *Settings | Editor | Inspections | basedpython |
@@ -17,8 +19,11 @@
   a project with basedpython in it, and there ahead of PyCharm's Ruff plugin, which completes them
   from a stock ruff and so never offered `buff`'s own rules, as `BY001`.
 - The codes of a suppression comment are completed: `by`'s lints inside `# ty: ignore[...]`, and as
+
   `ty:` and the name inside `# type: ignore[...]`, each with its default level and documentation;
+
   `buff`'s rule codes inside `# noqa:` in a `.by` file, each with its name and documentation,
+
   switched off with *Completion of rule codes in noqa comments* on the settings page. It needs `by`
   and `buff` from basedpython 0.0.9 or newer.
 
@@ -1878,7 +1883,8 @@
   that triggered it was not applied either. It now goes through a write action, the way the roots
   rescan beside it already did.
 
-[Unreleased]: https://github.com/KotlinIsland/basedpython-intellij/compare/0.0.12...HEAD
+[Unreleased]: https://github.com/KotlinIsland/basedpython-intellij/compare/0.0.13...HEAD
+[0.0.13]: https://github.com/KotlinIsland/basedpython-intellij/compare/0.0.12...0.0.13
 [0.0.12]: https://github.com/KotlinIsland/basedpython-intellij/compare/0.0.11...0.0.12
 [0.0.11]: https://github.com/KotlinIsland/basedpython-intellij/compare/0.0.10...0.0.11
 [0.0.10]: https://github.com/KotlinIsland/basedpython-intellij/compare/0.0.9...0.0.10
