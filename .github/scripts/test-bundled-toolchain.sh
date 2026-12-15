@@ -5,8 +5,9 @@
 #     .github/scripts/test-bundled-toolchain.sh <python> [basedpython version] [basedpython-debugger version]
 #
 # The versions default to `basedpythonVersion` and `basedpythonDebuggerVersion` in gradle.properties,
-# the pair a release bundles. They are fetched out of their PyPI wheels for this machine by the
-# script the release fetches them with, and ByBpdLiveSessionTest runs the whole chain against them —
+# the pair a release bundles. They are fetched for this machine, basedpython's from its GitHub
+# release and basedpython-debugger's from its PyPI wheel, by the script the release fetches them
+# with, and ByBpdLiveSessionTest runs the whole chain against them —
 # `by run`, the plugin's wrapper, `bpd dap`, the plugin's own connection — with a debuggee on
 # <python>, which has to be one bpd ships an agent for.
 #

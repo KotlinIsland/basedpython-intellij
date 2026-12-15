@@ -1,26 +1,36 @@
-"""Fetch the toolchain a bundle carries, for one platform, out of the wheels on PyPI.
+"""Fetch the toolchain a bundle carries, for one platform, out of basedpython's and
+basedpython-debugger's releases.
 
     python fetch-bundled-binaries.py <platform slug> <output dir> \\
         --basedpython <version> --basedpython-debugger <version>
 
-`by` and `buff` come from the `basedpython` wheel; `bpd` and the agents it loads into a debuggee from
-the `basedpython-debugger` wheel. The output directory becomes the plugin's `bin/`: the executables
-at its top, and `bpd`'s `agents/<tag>/` beside `bpd`, which is where `bpd` looks for them.
+`by` and `buff` come from the `basedpython-<target>` archive of basedpython's GitHub release;
+`bpd` and the agents it loads into a debuggee from the `basedpython-debugger` wheel on PyPI. The
+output directory becomes the plugin's `bin/`: the executables at its top, and `bpd`'s
+`agents/<tag>/` beside `bpd`, which is where `bpd` looks for them.
 
-The CI half of the plugin's own download (`ByBinaryDownloadPlan`): the same wheel-tag rules per
-platform slug, the same `.data/scripts/` entries, and the same refusal of a file that is yanked or
-carries no SHA-256. Keep `WHEEL_TAGS` in step with `ByBinaryDownloadPlan.Platform` so that a bundle
-holds exactly the binaries the IDE would download on that machine.
+basedpython from GitHub, not PyPI: its release publishes to PyPI after GitHub's archives are built,
+and 0.0.9's PyPI upload failed part way, leaving 5 of its wheels there and none for linux-x64,
+windows-x64 or windows-arm64. The GitHub release is cargo-dist's own, complete by the time it is
+announced, and its archives hold the very binaries the wheels do: measured on 0.0.9, `by` and
+`buff` are byte for byte the wheel's on mac-arm64 and linux-arm64, and the `-gnu` builds ask for
+glibc 2.17 at most, manylinux_2_17's floor. The archive is the one `dist-manifest.json` lists for the
+platform's target triple, and its SHA-256 is the manifest's.
 
-Fails, rather than picking something close, when a release has no wheel for the platform or more
+For basedpython-debugger, the CI half of the plugin's own download (`ByBinaryDownloadPlan`): the same
+wheel-tag rules per platform slug, the same `.data/scripts/` entries, and the same refusal of a file
+that is yanked or carries no SHA-256. Keep `WHEEL_TAGS` and `TARGET_TRIPLES` in step with
+`ByBinaryDownloadPlan.Platform`, glibc on Linux for the reason given there.
+
+Fails, rather than picking something close, when a release has no file for the platform or more
 than one: a release that silently lost a target is what this exists to catch. The one exception is
 declared in `NOT_PUBLISHED`, with the reason.
 
 Retries what a network drops, a few times with a pause between: plugin 0.0.11's windows-arm64 job
 failed its release on one `SSLEOFError`, PyPI's CDN cutting the TLS handshake for the wheel short,
-and passed when re-run. An answer PyPI gives is not retried, a 404 or a SHA-256 that does not match
-failing at once, except a 429 or a 5xx: those are PyPI or its CDN having a bad moment, not the
-release lacking a file.
+and passed when re-run. An answer a server gives is not retried, a 404 or a SHA-256 that does not
+match failing at once, except a 429 or a 5xx: those are PyPI, GitHub or their CDNs having a bad
+moment, not the release lacking a file.
 """
 
 import argparse
@@ -30,6 +40,7 @@ import json
 import shutil
 import ssl
 import sys
+import tarfile
 import time
 import urllib.error
 import urllib.request
@@ -47,10 +58,29 @@ WHEEL_TAGS = {
     "windows-arm64": (lambda t: t == "win_arm64", ".exe"),
 }
 
-# distribution -> (executables under `.data/scripts/`, directories under `.data/data/` to copy)
-DISTRIBUTIONS = {
-    "basedpython": (["by", "buff"], []),
-    "basedpython-debugger": (["bpd"], ["agents"]),
+# slug -> the Rust target triple of basedpython's archive for it, `-gnu` on Linux as the wheels are
+# manylinux.
+TARGET_TRIPLES = {
+    "mac-arm64": "aarch64-apple-darwin",
+    "mac-x64": "x86_64-apple-darwin",
+    "linux-x64": "x86_64-unknown-linux-gnu",
+    "linux-arm64": "aarch64-unknown-linux-gnu",
+    "windows-x64": "x86_64-pc-windows-msvc",
+    "windows-arm64": "aarch64-pc-windows-msvc",
+}
+
+# The repository whose GitHub releases carry basedpython's archives, tagged with the bare version.
+BASEDPYTHON_REPOSITORY = "KotlinIsland/basedpython"
+
+# distribution -> its executables
+EXECUTABLES = {
+    "basedpython": ["by", "buff"],
+    "basedpython-debugger": ["bpd"],
+}
+
+# PyPI distribution -> directories under its wheel's `.data/data/` to copy
+WHEEL_DATA_DIRS = {
+    "basedpython-debugger": ["agents"],
 }
 
 # (distribution, slug) -> why that distribution publishes no wheel for that platform. A bundle for
@@ -65,7 +95,7 @@ NOT_PUBLISHED = {
 
 # How long a connection may go without a byte, each socket operation's timeout, not the whole
 # download's: a connection silent this long is stuck, and is retried. Without one, a stalled
-# connection hangs the job until GitHub cancels it. The wheels are 42 to 47 MB (basedpython 0.0.7).
+# connection hangs the job until GitHub cancels it. basedpython 0.0.9's archives are 40 to 47 MB.
 TIMEOUT_S = 60
 ATTEMPTS = 5
 # Before the 2nd, 3rd, ... attempt.
@@ -119,9 +149,73 @@ def fetch(distribution: str, version: str, slug: str, out: Path) -> None:
     if (distribution, slug) in NOT_PUBLISHED:
         print(f"{slug}: no {distribution}: {NOT_PUBLISHED[distribution, slug]}")
         return
+    out.mkdir(parents=True, exist_ok=True)
+    if distribution == "basedpython":
+        fetch_github_archive(version, slug, out)
+    else:
+        fetch_wheel(distribution, version, slug, out)
 
+
+def fetch_github_archive(version: str, slug: str, out: Path) -> None:
+    """`by` and `buff` out of the archive basedpython's GitHub release `version` has for `slug`."""
+    triple = TARGET_TRIPLES[slug]
+    _, exe = WHEEL_TAGS[slug]
+    base = f"https://github.com/{BASEDPYTHON_REPOSITORY}/releases/download/{version}"
+    manifest = json.loads(download(f"{base}/dist-manifest.json"))
+    artifacts = list(manifest.get("artifacts", {}).values())
+    archives = [
+        a for a in artifacts if a.get("kind") == "executable-zip" and a.get("target_triples") == [triple]
+    ]
+    if len(archives) != 1:
+        available = "\n  ".join(sorted(a["name"] for a in artifacts if a.get("kind") == "executable-zip"))
+        sys.exit(
+            f"basedpython {version} has {len(archives)} archives for {slug} ({triple}), expected exactly one. "
+            f"Archives in the release:\n  {available}"
+        )
+    archive = archives[0]
+    expected = archive.get("checksums", {}).get("sha256")
+    if not expected:
+        sys.exit(f"{archive['name']}: dist-manifest.json gives no SHA-256")
+    print(f"{slug}: {archive['name']}")
+
+    body = download(f"{base}/{archive['name']}")
+    digest = hashlib.sha256(body).hexdigest()
+    if digest != expected.lower():
+        sys.exit(f"{archive['name']}: SHA-256 {digest}, dist-manifest.json says {expected}")
+    path = out / archive["name"]
+    path.write_bytes(body)
+
+    # The manifest names each executable's path in the archive: `by` at the top of a Windows zip,
+    # under `basedpython-<triple>/` in a tarball.
+    paths = {a["name"]: a["path"] for a in archive.get("assets", []) if a.get("kind") == "executable"}
+    if archive["name"].endswith(".zip"):
+        with zipfile.ZipFile(path) as zf:
+            members = {name: (lambda name=name: zf.read(name)) for name in zf.namelist() if not name.endswith("/")}
+            extract(archive["name"], members, paths, exe, out)
+    else:
+        with tarfile.open(path) as tf:
+            members = {m.name: (lambda m=m: tf.extractfile(m).read()) for m in tf.getmembers() if m.isfile()}
+            extract(archive["name"], members, paths, exe, out)
+    path.unlink()
+
+
+def extract(archive: str, members: dict, paths: dict, exe: str, out: Path) -> None:
+    for name in EXECUTABLES["basedpython"]:
+        file = name + exe
+        if paths.get(name) != file:
+            sys.exit(f"{archive}: dist-manifest.json puts {name} at {paths.get(name)!r}, expected {file!r}")
+        entries = [m for m in members if m == file or m.endswith(f"/{file}")]
+        if len(entries) != 1:
+            sys.exit(f"{archive}: expected one {file}, found {entries}")
+        target = out / file
+        target.write_bytes(members[entries[0]]())
+        target.chmod(0o755)
+
+
+def fetch_wheel(distribution: str, version: str, slug: str, out: Path) -> None:
+    """The executables and data directories of `distribution`'s wheel `version` for `slug`, on PyPI."""
     tag_runs, exe = WHEEL_TAGS[slug]
-    scripts, data_dirs = DISTRIBUTIONS[distribution]
+    scripts, data_dirs = EXECUTABLES[distribution], WHEEL_DATA_DIRS.get(distribution, [])
     files = json.loads(download(f"https://pypi.org/pypi/{distribution}/{version}/json"))["urls"]
 
     wheels = [
@@ -138,7 +232,6 @@ def fetch(distribution: str, version: str, slug: str, out: Path) -> None:
     wheel = wheels[0]
     print(f"{slug}: {wheel['filename']}")
 
-    out.mkdir(parents=True, exist_ok=True)
     archive = out / wheel["filename"]
     archive.write_bytes(download(wheel["url"]))
     digest = hashlib.sha256(archive.read_bytes()).hexdigest()
@@ -172,10 +265,10 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("slug", choices=sorted(WHEEL_TAGS))
     parser.add_argument("out", type=Path)
-    for distribution in DISTRIBUTIONS:
+    for distribution in EXECUTABLES:
         parser.add_argument(f"--{distribution}", required=True, metavar="VERSION")
     args = parser.parse_args()
-    for distribution in DISTRIBUTIONS:
+    for distribution in EXECUTABLES:
         fetch(distribution, getattr(args, distribution.replace("-", "_")), args.slug, args.out)
 
 

@@ -7,8 +7,8 @@
 - Each of `buff`'s rules is an inspection, under *Settings | Editor | Inspections | basedpython |
   buff rules*, by linter: `unused-import (F401)` under *Pyflakes*. A rule is on where `buff`'s
   default selection has it. Switching one on or off there reaches `buff` above the project's
-  `[tool.ruff.lint]`, and a severity given there is how its problems are drawn. It needs a `buff`
-  with `buff/rules`.
+  `[tool.ruff.lint]`, and a severity given there is how its problems are drawn. It needs `buff`
+  from basedpython 0.0.9 or newer.
 - `pyproject.toml`, `ruff.toml` and `.ruff.toml` are completed and documented from what `buff` and
   `by` say of them: each of `buff`'s tables offers its own options, with Quick Documentation of
   each (its description, type, default and an example), a value offers its option's choices, and a
@@ -19,11 +19,17 @@
 - The codes of a suppression comment are completed: `by`'s lints inside `# ty: ignore[...]`, and as
   `ty:` and the name inside `# type: ignore[...]`, each with its default level and documentation;
   `buff`'s rule codes inside `# noqa:` in a `.by` file, each with its name and documentation,
-  switched off with *Completion of rule codes in noqa comments* on the settings page. It needs a `by`
-  and a `buff` newer than the bundled 0.0.8.
+  switched off with *Completion of rule codes in noqa comments* on the settings page. It needs `by`
+  and `buff` from basedpython 0.0.9 or newer.
 
 ### Changed
 
+- Bundles `by` and `buff` from basedpython 0.0.9, where 0.0.12 bundled basedpython 0.0.8, and
+  `bpd` from basedpython-debugger 0.0.1a8 as before. `buff`'s rules as inspections, completing and
+  documenting `pyproject.toml`, completing the codes of suppression comments, and the rules'
+  documentation need basedpython 0.0.9. A `by` or `buff` in the project's venv, or one *Download
+  Prebuilt by Binaries* fetched, is used before the bundled one, so one older than 0.0.9 there
+  lacks them.
 - A rule's inspection is described by the rule's documentation, as `by explain rule` and
   `buff rule` print it, where it was a one-line summary.
 - *Explain rule* shows the rule's documentation rendered as Quick Documentation renders, in a
