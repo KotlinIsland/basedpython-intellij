@@ -380,7 +380,7 @@ both ways against one session, the unaware client still gets
 
 ## Data flow: what a stopped program settles about the code below it
 
-Off by default; the switch is beside the backend one. While the program is stopped, the branches
+On by default; the switch is beside the backend one. While the program is stopped, the branches
 below the stop line are answered as the definite `true` or `false` they will be, and code that will
 not run is greyed.
 

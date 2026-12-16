@@ -41,7 +41,16 @@ internal object ByTaskActions {
             name(node),
             ByTaskConfigurationType.getInstance().taskFactory,
         )
-        val configuration = settings.configuration as ByTaskConfiguration
+        fill(project, node, settings.configuration as ByTaskConfiguration)
+        return settings
+    }
+
+    /**
+     * Makes [configuration] run [node]: what the tool window and [ByTaskRunConfigurationProducer]
+     * both fill a configuration with, so the two make the same one.
+     */
+    fun fill(project: Project, node: ByTaskNode, configuration: ByTaskConfiguration) {
+        configuration.name = name(node)
         val options = configuration.options
         options.runner = node.runner.id
         options.configPath = node.path
@@ -51,7 +60,6 @@ internal object ByTaskActions {
         options.allFiles = ByTaskService.getInstance(project).allFiles &&
             ByTaskCommands.supportsAllFiles(node.runner)
         project.basePath?.let { options.workingDir = it }
-        return settings
     }
 
     /**

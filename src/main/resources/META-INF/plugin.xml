@@ -28,6 +28,8 @@
     <depends optional="true" config-file="basedpython-git.xml">Git4Idea</depends>
     <!-- A terminal's shell started with the project's by and buff on PATH; see basedpython-terminal.xml. -->
     <depends optional="true" config-file="basedpython-terminal.xml">org.jetbrains.plugins.terminal</depends>
+    <!-- Run icons beside the tasks of a `.pre-commit-config.yaml` or `lefthook.yml`; see basedpython-yaml.xml. -->
+    <depends optional="true" config-file="basedpython-yaml.xml">org.jetbrains.plugins.yaml</depends>
     <!-- A django project's DATABASES as data sources of the Database tool window; see basedpython-database.xml. -->
     <depends optional="true" config-file="basedpython-database.xml">com.intellij.database</depends>
     <!-- A django project's models as a diagram; see basedpython-diagram.xml. -->
@@ -1028,6 +1030,16 @@
             implementation="dev.basedpython.pycharm.tasks.ByTaskConfigurationType"/>
         <postStartupActivity
             implementation="dev.basedpython.pycharm.tasks.ByTaskSyncActivity"/>
+        <!-- A run icon beside each task the files declare, and Run from the editor on its line.
+             YAML's is in basedpython-yaml.xml; plain text is a `.yaml` in an IDE without YAML. -->
+        <runConfigurationProducer
+            implementation="dev.basedpython.pycharm.tasks.ByTaskRunConfigurationProducer"/>
+        <runLineMarkerContributor
+            language="TOML"
+            implementationClass="dev.basedpython.pycharm.tasks.ByTaskRunLineMarkerContributor"/>
+        <runLineMarkerContributor
+            language="TEXT"
+            implementationClass="dev.basedpython.pycharm.tasks.ByTaskRunLineMarkerContributor"/>
 
         <!-- ===== Wave 16: environment management (§5) =====
              Which environment the project runs in, what is in it, and the one button that fixes it.

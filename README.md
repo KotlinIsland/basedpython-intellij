@@ -188,6 +188,9 @@ Edit, type check, refactor, run, test and debug both Python and [basedpython](ht
 - Double-click a row to run it; the run is a real run configuration, so it lands in the run
   combo box with a Rerun button and can be edited or saved. The row then shows how it went,
   and a group turns red when anything under it failed.
+- **Run icons in the gutter** of those files, beside each hook, command, script, job and alias,
+  green or red for how it last ran; *Run* from the editor's context menu runs the task on the
+  caret's line. Drawn from the text in the editor, so a task typed and not yet saved has one.
 - **All files** toggle (on by default): a hook run from a tool window with nothing staged
   would otherwise inspect nothing and report success.
 - Runners come from the project first — `.venv/bin/pre-commit` before a global one — and

@@ -121,16 +121,16 @@ class BasedPythonSettings : PersistentStateComponent<BasedPythonSettings.State> 
     /**
      * Draw what a stopped program's own state settles about the code below it.
      *
-     * Off by default. It costs a round trip to the debuggee on every stop and every step, and it
-     * only says anything at all when a debugger is attached — a user who has not asked for it
-     * should not be paying for it.
+     * On by default. It costs a round trip to the debuggee on every stop and every step, made off
+     * the EDT and dropped when the program moves on; a debugpy session answers it at once with
+     * `unknown command`, and draws nothing.
      */
-    var debuggerDataFlow: Boolean = false,
+    var debuggerDataFlow: Boolean = true,
     /**
      * Show why basedpython-ui composables ran: the Recompositions tool window, and a label on
      * each composable that ran in the latest frame while the program is stopped.
      *
-     * On by default, unlike data flow. It costs one round trip per stop, and only a program with
+     * On by default, as data flow is. It costs one round trip per stop, and only a program with
      * a compose runtime has anything to answer — every other program is refused in one sentence
      * that is logged once and shown in the window. Needs the bpd backend; a debugpy session is
      * asked nothing.

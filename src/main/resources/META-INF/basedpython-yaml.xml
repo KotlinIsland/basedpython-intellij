@@ -1,0 +1,12 @@
+<!--
+  Loaded only when the YAML plugin is present: a run icon beside each task of a `.pre-commit-config.yaml`
+  or a lefthook file (tasks.ByTaskRunLineMarkerContributor), which the plain-text registration in
+  plugin.xml covers when it is not. Optional because those files are read without it.
+-->
+<idea-plugin>
+    <extensions defaultExtensionNs="com.intellij">
+        <runLineMarkerContributor
+            language="yaml"
+            implementationClass="dev.basedpython.pycharm.tasks.ByTaskRunLineMarkerContributor"/>
+    </extensions>
+</idea-plugin>

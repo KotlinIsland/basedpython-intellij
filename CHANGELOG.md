@@ -2,6 +2,19 @@
 
 ## [Unreleased]
 
+### Added
+
+- A run icon in the gutter beside each task of a `.pre-commit-config.yaml`, a lefthook file and a
+  `pyproject.toml`'s `[tool.pyprojectx.aliases]`, green or red for how it last ran, as a test's is.
+  *Run* from the editor's context menu runs the task on the caret's line. Both make the
+  configuration the basedpython Tasks window does, so a run from either colours its row there.
+
+### Changed
+
+- Data flow in the debugger is on by default: while a bpd session is stopped, the branches below
+  the stop line are answered and code that will not run is greyed. The switch is under
+  *Settings | Languages & Frameworks | basedpython*, beside the debugger backend.
+
 ### Fixed
 
 - A rule's inspection page shows the rule's documentation again when one open project has a `by` or

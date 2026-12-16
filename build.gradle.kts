@@ -84,6 +84,9 @@ dependencies {
     // Diagrams, which a django project's models are drawn in. An optional dependency in plugin.xml
     // (basedpython-diagram.xml).
     bundledPlugin("com.intellij.diagram")
+    // YAML, whose files `.pre-commit-config.yaml` and lefthook's are, for the run icons beside their
+    // tasks. An optional dependency in plugin.xml (basedpython-yaml.xml).
+    bundledPlugin("org.jetbrains.plugins.yaml")
     // Spellchecker ships as a platform module, not a bundled plugin.
     bundledModule("intellij.spellchecker")
     // IntelliLang, the platform's language injection, also a platform module: which injections in a

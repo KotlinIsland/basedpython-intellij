@@ -54,4 +54,13 @@ internal object ByTaskScan {
      */
     fun scan(read: (String) -> String?): List<ByTaskNode> =
         SOURCES.mapNotNull { (name, parse) -> read(name)?.let { parse(it, name) } }
+
+    /**
+     * The tasks [text] declares, read as the configuration file called [name]; null when [name] is
+     * not one of [FILES] or the text declares none.
+     *
+     * What the gutter reads an editor's text with, saved or not: see [ByTaskGutter].
+     */
+    fun parse(name: String, text: String): ByTaskNode? =
+        SOURCES.firstOrNull { it.first == name }?.second?.invoke(text, name)
 }

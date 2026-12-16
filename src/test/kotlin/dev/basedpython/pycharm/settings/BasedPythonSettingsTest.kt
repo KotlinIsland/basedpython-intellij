@@ -34,9 +34,9 @@ class BasedPythonSettingsTest {
     }
 
     @Test
-    fun `recompositions are shown unless turned off, data flow only when turned on`() = onEdt {
+    fun `recompositions and data flow are shown unless turned off`() = onEdt {
         assertTrue(BasedPythonSettings.State().debuggerRecompositions)
-        assertFalse(BasedPythonSettings.State().debuggerDataFlow)
+        assertTrue(BasedPythonSettings.State().debuggerDataFlow)
         settings.debuggerRecompositions = false
         assertFalse(settings.debuggerRecompositions)
     }

@@ -129,6 +129,10 @@ internal class ByOutlines(private val project: Project, private val scope: Corou
         EditorFactory.getInstance().eventMulticaster.addDocumentListener(
             object : DocumentListener {
                 override fun documentChanged(event: DocumentEvent) {
+                    // The multicaster is the application's, so this hears every project's edits,
+                    // including those made after this project was closed and before this listener
+                    // was let go: the light test project is closed that way between test classes.
+                    if (project.isDisposed) return
                     val file = FileDocumentManager.getInstance().getFile(event.document) ?: return
                     val psi = PsiDocumentManager.getInstance(project).getCachedPsiFile(event.document)
                     if (psi !is BasedPythonFile) return

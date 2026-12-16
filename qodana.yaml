@@ -13,6 +13,8 @@ plugins:
   # The plugin depends on TOML, and the image does not load it: every language="TOML" in plugin.xml
   # was a Critical "Cannot resolve language with id 'TOML'".
   - id: org.toml.lang
+  # Likewise YAML, for the language="yaml" in basedpython-yaml.xml.
+  - id: org.jetbrains.plugins.yaml
 profile:
   name: empty
   inspections:

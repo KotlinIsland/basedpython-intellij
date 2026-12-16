@@ -8,6 +8,7 @@ import dev.basedpython.pycharm.testFramework.codeInsightFixture
 import dev.basedpython.pycharm.testFramework.onEdt
 import org.eclipse.lsp4j.Position
 import org.eclipse.lsp4j.Range
+import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
@@ -28,6 +29,12 @@ import org.junit.jupiter.api.Test
 class ByDataFlowPassTest {
 
     private val fixture by codeInsightFixture()
+
+    /** The light project is shared by every class, and its settings with it. */
+    @AfterEach
+    fun restoreSettings() = onEdt {
+        BasedPythonSettings.getInstance(fixture.project).loadState(BasedPythonSettings.State())
+    }
 
     private val source = """
         def f(a=1):
