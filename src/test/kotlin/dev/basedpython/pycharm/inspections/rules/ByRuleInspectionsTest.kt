@@ -109,6 +109,30 @@ class ByRuleInspectionsTest {
     }
 
     @Test
+    fun `a by with no documentation, in another project, keeps the documentation a newer one gave`() = onEdt {
+        // as a by of 0.0.9 in one project and one of November, without `documentation`, in another
+        val documented = ByRule("invalid-assignment", "detects invalid assignments", "error", "stable", "# invalid-assignment\n\n## What it does\n\nChecks.")
+        ByRuleInspections.getInstance().update(listOf(documented))
+        ByRuleInspections.getInstance().update(listOf(documented.copy(documentation = null), ByRule("new-rule", "a rule only the older has", "warn", "stable")))
+        assertEquals(documented.documentation, ByRuleInspections.getInstance().rules.single { it.name == "invalid-assignment" }.documentation)
+        // what the older by says of the rest stands
+        assertEquals(listOf("invalid-assignment", "new-rule"), ByRuleInspections.getInstance().rules.map { it.name })
+        ByRuleInspections.getInstance().installEverywhere()
+        val description = InspectionProjectProfileManager.getInstance(fixture.project).currentProfile
+            .getInspectionTool("ByRule_invalid-assignment", fixture.project)!!.loadDescription()!!
+        assertTrue("<h2>What it does</h2>" in description, description)
+    }
+
+    @Test
+    fun `a buff with no documentation keeps the documentation a newer one gave`() = onEdt {
+        val linters = listOf(BuffLinter("F", "Pyflakes"))
+        val documented = BuffRule("F401", "unused-import", "Pyflakes", "`{name}` imported but unused", documentation = "# unused-import (F401)\n\n## What it does")
+        ByRuleInspections.getInstance().updateBuff(listOf(documented), linters)
+        ByRuleInspections.getInstance().updateBuff(listOf(documented.copy(documentation = null)), linters)
+        assertEquals(documented.documentation, ByRuleInspections.getInstance().buffRules.single().documentation)
+    }
+
+    @Test
     fun `only buff rules the profile switches on or off are sent to buff, a severity is not`() = onEdt {
         ByRuleInspections.getInstance().updateBuff(buffRules, linters)
         ByRuleInspections.getInstance().installEverywhere()

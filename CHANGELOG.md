@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- A rule's inspection page shows the rule's documentation again when one open project has a `by` or
+  `buff` older than 0.0.9: that one answered without documentation and blanked the pages for every
+  project.
+
 ## [0.0.13] - 2026-12-15
 
 ### Added

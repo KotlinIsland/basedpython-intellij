@@ -259,8 +259,15 @@ internal class ByRuleInspections : PersistentStateComponent<ByRuleInspections.St
     /**
      * Keeps [rules] as `by`'s rules from now on, and adds an inspection to every profile for each one
      * it has not got yet. Whether anything changed.
+     *
+     * The rules are the application's, and each project's `by` answers in turn, so a `by` from before
+     * `by/rules` gave documentation, in a venv of one project, answered after a newer one in another
+     * and the rules' pages lost their documentation (measured: a `by` of 2026-11-17 beside 0.0.9). A
+     * rule is kept with the documentation it was last given, where the answer has none for it.
      */
     fun update(rules: List<ByRule>): Boolean {
+        val known = this.rules.associateBy { it.name }
+        val rules = rules.map { if (it.documentation != null) it else it.copy(documentation = known[it.name]?.documentation) }
         if (rules == this.rules) return false
         state = copy(state).apply { this.rules = rules.map(StoredRule::of).toMutableList() }
         installEverywhere()
@@ -271,7 +278,10 @@ internal class ByRuleInspections : PersistentStateComponent<ByRuleInspections.St
     fun updateBuff(rules: List<BuffRule>, linters: List<BuffLinter>): Boolean {
         // A preview rule that has only a name, as `pytest-fixture-autouse`, is never reported under a code, so no
         // diagnostic could reach its inspection, and every such rule would share one short name.
+        val known = buffRules.associateBy { it.code }
+        // as by's (update): a rule's documentation stays where the answer has none for it
         val coded = rules.filter { it.code.isNotEmpty() }
+            .map { if (it.documentation != null) it else it.copy(documentation = known[it.code]?.documentation) }
         if (coded == buffRules && linters == buffLinters) return false
         val stored = linters.map(StoredLinter::of)
         state = copy(state).apply {
