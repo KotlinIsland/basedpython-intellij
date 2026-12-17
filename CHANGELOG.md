@@ -11,6 +11,9 @@
 
 ### Changed
 
+- The plugin needs a paid licence for a JetBrains IDE: IntelliJ IDEA Ultimate, PyCharm Pro or
+  another commercial IDE. In a free tier it is disabled, and it is enabled again once a
+  subscription is activated.
 - Data flow in the debugger is on by default: while a bpd session is stopped, the branches below
   the stop line are answered and code that will not run is greyed. The switch is under
   *Settings | Languages & Frameworks | basedpython*, beside the debugger backend.

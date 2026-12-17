@@ -58,6 +58,11 @@ dependencies {
     testFramework(TestFrameworkType.JUnit5)
 
     // Bundled plugins used by features
+    // "JetBrains Ultimate", the licence gate plugin.xml requires, listed as every plugin plugin.xml
+    // depends on is, so the project model the IDE and Qodana import has it. The tests do not need
+    // the line: the IU they run loads all of its bundled plugins, this one among them, with or
+    // without it (log-test/idea.log, measured 2026-12-18).
+    bundledPlugin("com.intellij.modules.ultimate")
     bundledPlugin("org.toml.lang")
     // The SM test runner (SMTRunnerConsoleProperties, TestConsoleProperties, …) left the core
     // platform in 2026.2 and now ships as this bundled plugin.

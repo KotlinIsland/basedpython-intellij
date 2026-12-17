@@ -5,6 +5,8 @@ Python support with a powerful Python debugger for IntelliJ IDEA and PyCharm
 
 Edit, type check, refactor, run, test and debug both Python and [basedpython](https://kotlinisland.github.io/basedpython/).
 
+Requires a paid licence: IntelliJ IDEA Ultimate, PyCharm Pro or another commercial JetBrains IDE.
+
 - **A debugger built for modern Python.** the ability to reset the stack and hot reload of edited code without restarting the program, and data flow analysis support.
   - **Debugs Django the way you run it.** `runserver` without `--noreload`, and breakpoints in templates.
 - **A type checker that knows your frameworks.** Pydantic, SQLAlchemy, pytest and Django support is built in, so synthesized constructors and injected fixtures are checked like ordinary code.
@@ -339,9 +341,10 @@ Edit, type check, refactor, run, test and debug both Python and [basedpython](ht
   `__iter__`, `__add__` and the rest, complete whole with their imports; all from `by`.
 
 ## Requirements
-- IntelliJ Platform 2026.3 or newer, build 263.7307 on (IntelliJ IDEA Ultimate or PyCharm
-  Professional). Not the Community editions: `com.intellij.modules.lsp` is a paid-IDE module, which is why
-  Marketplace lists IntelliJ IDEA Community and PyCharm Community as unsupported products.
+- IntelliJ Platform 2026.3 or newer, build 263.7307 on, with a paid licence: IntelliJ IDEA
+  Ultimate, PyCharm Pro or another commercial JetBrains IDE. Not a free tier. The plugin requires
+  `com.intellij.modules.ultimate`, which the IDE disables while it has no paid licence, so the
+  plugin is disabled with it and comes back when a subscription is activated.
 - A project with basedpython installed (`uv add --dev basedpython`), exposing `by` in
   `.venv/` or on `PATH`, with the `buff` it installs beside it.
 
@@ -363,6 +366,11 @@ port, and it never reaches the built plugin either way.
 
 `runIde` starts IntelliJ IDEA. **`./gradlew runPyCharm` starts PyCharm Professional**, in a sandbox
 of its own, for whatever behaves differently in the IDE the plugin is mostly used in.
+
+A new sandbox has no licence, so the IDE disables JetBrains Ultimate and the plugin with it.
+Activate a licence in each sandbox once (*Help | Register*). An IDE keeps its licence in its config
+directory (`idea.key`, `pycharm.key`), and a sandbox's (`config_runIde`, `config_runPyCharm` under
+`.intellijPlatform/sandbox`) is kept from one run to the next.
 
 ```bash
 ./gradlew runPyCharm

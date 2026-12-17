@@ -49,6 +49,16 @@
          so the cleanup rests on what it uses. The Plugin Verifier cannot check this either way:
          it resolves every product module as part of the core. -->
     <dependencies>
+        <!-- Only with a paid licence for a JetBrains IDE: IntelliJ IDEA Ultimate, PyCharm Pro or
+             any other commercial IDE, never a free tier. `com.intellij.modules.ultimate` is the
+             hidden "JetBrains Ultimate" plugin, which the IDE disables while it has no paid
+             licence, and a plugin that requires it is disabled with it, as PyCharm's own Pro
+             plugins (Pythonid among them) are. When a subscription is activated,
+             DynamicPaidPluginsService enables every plugin that requires it, this one included.
+             `com.intellij.modules.lsp` is no such gate: in PyCharm 2026.3 it is a platform module
+             of the free tier as well. Here rather than as a <depends>, which DevKit's
+             PluginXmlValidity reports as High beside a <dependencies>. -->
+        <plugin id="com.intellij.modules.ultimate"/>
         <module name="intellij.platform.dap"/>
         <module name="intellij.platform.vcs"/>
         <!-- CommitContext, which CheckinHandlerFactory.createHandler takes. Reached only through
