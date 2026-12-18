@@ -33,7 +33,6 @@ import com.intellij.ui.TreeSpeedSearch
 import com.intellij.ui.components.JBScrollPane
 import com.intellij.ui.treeStructure.Tree
 import com.intellij.util.ui.tree.TreeUtil
-import dev.basedpython.pycharm.BasedPythonIcons
 import dev.basedpython.pycharm.lsp.ByServerStatus
 import dev.basedpython.pycharm.lsp.reload.BasedPythonLspReloader
 import dev.basedpython.pycharm.lsp.startByServer
@@ -45,7 +44,6 @@ import java.awt.datatransfer.StringSelection
 import java.awt.event.MouseEvent
 import org.jetbrains.annotations.Nls
 import org.jetbrains.annotations.TestOnly
-import javax.swing.Icon
 import javax.swing.JPanel
 import javax.swing.JTree
 import javax.swing.ToolTipManager
@@ -400,7 +398,7 @@ internal class ByTestNodePanel(private val project: Project) :
         ) {
             val node = (value as? DefaultMutableTreeNode)?.userObject as? ByTestNode ?: return
             val state = states()[node] ?: ByTestState.NOT_RUN
-            icon = iconFor(node.kind, state)
+            icon = ByTestNodeIcons.of(node, state)
             // Set or cleared on every row: the renderer is one component, painted for each.
             toolTipText = node.report?.let(ByErrorReports::tooltip)
             append(node.name)
@@ -421,42 +419,6 @@ internal class ByTestNodePanel(private val project: Project) :
                 }
             }
             if (node.kind == ByTestNodeKind.ROOT) rootNote()?.let { append("  $it", SimpleTextAttributes.GRAYED_ITALIC_ATTRIBUTES) }
-        }
-
-        /**
-         * The icon for a node: what it *is*, until a run has said something about it.
-         *
-         * A test carries its own outcome; a file, class or directory carries the worst of what is
-         * under it, so a collapsed tree still points at the failure. Containers keep their own icon
-         * while nothing has run, since a folder of never-run tests is a folder, not a result.
-         */
-        private fun iconFor(kind: ByTestNodeKind, state: ByTestState): Icon {
-            if (state != ByTestState.NOT_RUN) {
-                outcomeIcon(state)?.let { return it }
-            }
-            return structureIcon(kind)
-        }
-
-        private fun outcomeIcon(state: ByTestState): Icon? = when (state) {
-            ByTestState.PASSED -> AllIcons.RunConfigurations.TestPassed
-            ByTestState.FAILED -> AllIcons.RunConfigurations.TestFailed
-            ByTestState.SKIPPED -> AllIcons.RunConfigurations.TestSkipped
-            // The platform's spinner, which paints its own frames — but only in a renderer whose
-            // tree opted in with ANIMATION_IN_RENDERER_ALLOWED; without that flag a renderer is
-            // assumed to be a stamp and the icon never advances.
-            ByTestState.RUNNING -> AnimatedIcon.Default.INSTANCE
-            ByTestState.NOT_RUN -> null
-        }
-
-        private fun structureIcon(kind: ByTestNodeKind): Icon = when (kind) {
-            ByTestNodeKind.ROOT -> AllIcons.Nodes.TestSourceFolder
-            ByTestNodeKind.DIRECTORY -> AllIcons.Nodes.Folder
-            ByTestNodeKind.FILE -> BasedPythonIcons.Logo
-            ByTestNodeKind.CLASS -> AllIcons.Nodes.Class
-            // "Not ran" rather than "unknown": these are tests whose outcome nothing has asked for
-            // yet, which is exactly what the icon means in the platform's own test trees.
-            ByTestNodeKind.TEST, ByTestNodeKind.CASE -> AllIcons.RunConfigurations.TestNotRan
-            ByTestNodeKind.ERROR -> AllIcons.General.Error
         }
     }
 

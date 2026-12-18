@@ -17,6 +17,9 @@
 - Data flow in the debugger is on by default: while a bpd session is stopped, the branches below
   the stop line are answered and code that will not run is greyed. The switch is under
   *Settings | Languages & Frameworks | basedpython*, beside the debugger backend.
+- In the basedpython Tests window a `.py` or `.pyi` test file has the Python icon, and a `.by` one
+  the basedpython logo, where every file had the logo. A test that has not run yet is a grey ring
+  the size of the pass and fail icons, rather than a small dot.
 
 ### Fixed
 

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  A test nothing has run yet, in the basedpython test view. A ring whose outer edge is the 14px
+  circle of the platform's new-UI outcome icons (expui/run/testFailed.svg), in the grey of its
+  testNotRunYet (#818594 light / #CED0D6 dark): that icon is a 4px dot, which beside the
+  outcomes reads as a speck.
+-->
+<svg width="16" height="16" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <circle cx="8" cy="8" r="6.25" fill="none" stroke="#818594" stroke-width="1.5"/>
+</svg>

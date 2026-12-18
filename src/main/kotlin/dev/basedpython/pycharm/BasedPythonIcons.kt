@@ -37,4 +37,12 @@ object BasedPythonIcons {
     @JvmField
     val PyprojectToml: Icon =
         IconLoader.getIcon("/icons/pyprojectToml.svg", BasedPythonIcons::class.java)
+
+    /**
+     * A test nothing has run yet: a grey ring the size of the platform's outcome icons, in the grey
+     * of its own `TestNotRan`, which the new UI draws as a 4px dot.
+     */
+    @JvmField
+    val TestNotRun: Icon =
+        IconLoader.getIcon("/icons/testNotRun.svg", BasedPythonIcons::class.java)
 }
