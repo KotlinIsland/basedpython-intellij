@@ -267,7 +267,8 @@ internal class ByLspServerDescriptor(
   override fun isSupportedFile(file: VirtualFile): Boolean = file.isByServerFile() && isProjectsFile(project, file)
 
   /** Start/stop for [dev.basedpython.pycharm.lsp.reload.BasedPythonLspReloader] and the rest of [ByLspLifecycleListener.TOPIC]. */
-  override val lspServerListener: LspServerListener = ByLspLifecycleListener.Broadcaster(ByLspLifecycle.getInstance(project), "by")
+  override val lspServerListener: LspServerListener =
+    ByLspLifecycleListener.Broadcaster(ByLspLifecycle.getInstance(project), "by", ByProjectModelOptions.getInstance(project)::initialized)
 
   override fun createCommandLine(): GeneralCommandLine =
     GeneralCommandLine(buildList(2 + launch.prependArgs.size + extraArgs.size) {
@@ -344,8 +345,9 @@ internal class ByLspServerDescriptor(
       }
     }
 
-  override fun createInitializationOptions(): Any =
-    mapOf(
+  override fun createInitializationOptions(): Any {
+    val model = ByProjectModelOptions.getInstance(project).current()
+    return mapOf(
       "inlayHints" to BasedPythonSettings.getInstance(project).inlayModes.serverOptions(),
       // Every file checked when a whole-project request asks — `workspace/diagnostic`, for
       // Problems | Project Errors, and `by/checkWorkspace`, for an inspection run. The mode costs
@@ -374,8 +376,15 @@ internal class ByLspServerDescriptor(
       // The rules the inspection profile changes from their defaults, a rule switched off as
       // `ignore`, above the project's own configuration; ByRuleConfiguration restarts the servers
       // when a profile change changes them.
-      "configuration" to mapOf("rules" to ByRuleConfiguration.getInstance(project).current()),
-    ) + testCollectionOption(project)
+      // And what the IDE excludes, as `src.exclude`, after the configuration file's own; see
+      // ByProjectModelOptions, which restarts the servers when the roots change it, and adds the
+      // source roots beside `configuration` for a `by` that takes them.
+      "configuration" to buildMap {
+        put("rules", ByRuleConfiguration.getInstance(project).current())
+        if (model.exclude.isNotEmpty()) put("src", mapOf("exclude" to model.exclude))
+      },
+    ) + model.topLevel + testCollectionOption(project)
+  }
 
   // `by` advertises: completion, hover, goto-def/decl/type-def, references, rename,
   // doc highlight, signature help, diagnostics, inlay hints, semantic tokens,

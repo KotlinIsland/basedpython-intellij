@@ -23,6 +23,9 @@
 
 ### Fixed
 
+- A directory marked Excluded, and the names in a module's *Exclude files*, are left out by `by`
+  too: Find Usages no longer lists usages in them, and project-wide checks no longer report them. Source and test source roots are sent to a `by` that takes them, which resolves imports from
+  them beside its own roots.
 - A rule's inspection page shows the rule's documentation again when one open project has a `by` or
   `buff` older than 0.0.9: that one answered without documentation and blanked the pages for every
   project.

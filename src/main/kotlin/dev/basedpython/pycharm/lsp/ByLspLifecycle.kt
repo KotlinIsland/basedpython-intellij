@@ -67,10 +67,18 @@ internal interface ByLspLifecycleListener {
    * Both callbacks run on a background thread without a read lock (the platform annotates them
    * `@RequiresBackgroundThread` / `@RequiresReadLockAbsence`), and the publish runs on another one,
    * so a subscriber that needs the EDT or a read action must ask for one.
+   *
+   * [initialized] is told the server's `initialize` answer first, on the callback's own thread, for
+   * what reads it before the server counts as running.
    */
-  class Broadcaster(private val lifecycle: ByLspLifecycle, private val serverName: String) : LspServerListener {
+  class Broadcaster(
+    private val lifecycle: ByLspLifecycle,
+    private val serverName: String,
+    private val initialized: (InitializeResult) -> Unit = {},
+  ) : LspServerListener {
 
     override fun serverInitialized(params: InitializeResult) {
+      initialized(params)
       lifecycle.publish { it.serverInitialized(serverName) }
     }
 
