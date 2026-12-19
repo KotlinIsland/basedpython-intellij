@@ -115,7 +115,20 @@ internal class ByProjectModelOptions(private val project: Project) :
     @get:TestOnly
     val restarts: Int get() = restartsAsked.get()
 
-    private fun now(): Options = ReadAction.computeBlocking<Options, RuntimeException> {
+    /**
+     * The `--source-root` arguments for `by [command]`, one per source and test source root, where the
+     * `by` that [flags] describe takes the flag for that command, and none where it does not. What a
+     * program `by` starts imports from, so that a module the editor resolves from a source root is one
+     * the program finds too. [flags] is asked only when the project has a source root, since asking it
+     * can start `by`.
+     */
+    fun sourceRootArguments(command: String, flags: () -> ByCommandFlags): List<String> {
+        val roots = now(gated = false).sourceRoots
+        if (roots.isEmpty() || !flags().takes(command, ByCommandFlags.SOURCE_ROOT)) return emptyList()
+        return roots.flatMap { listOf(ByCommandFlags.SOURCE_ROOT_FLAG, it) }
+    }
+
+    private fun now(gated: Boolean = true): Options = ReadAction.computeBlocking<Options, RuntimeException> {
         if (project.isDisposed) return@computeBlocking Options(emptyList(), emptyList())
         val base = ByServerRoots.workingDirectory(project)
         val exclude = sortedSetOf<String>()
@@ -132,7 +145,7 @@ internal class ByProjectModelOptions(private val project: Project) :
             // source and test source roots, as python puts both on its path
             for (file in roots.getSourceRoots(true)) localPath(file)?.let { sourceRoots.add(it.toString()) }
         }
-        Options(exclude.toList(), if (state.takesSourceRoots) sourceRoots.toList() else emptyList())
+        Options(exclude.toList(), if (state.takesSourceRoots || !gated) sourceRoots.toList() else emptyList())
     }
 
     /**

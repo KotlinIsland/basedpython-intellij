@@ -5,6 +5,7 @@ import dev.basedpython.pycharm.env.ByEnvironments
 import dev.basedpython.pycharm.env.ByLaunch
 import dev.basedpython.pycharm.lsp.BasedPythonBinaries
 import dev.basedpython.pycharm.lsp.ByCommandFlags
+import dev.basedpython.pycharm.lsp.ByProjectModelOptions
 import dev.basedpython.pycharm.run.ergonomics.ByConsoleFilter
 import dev.basedpython.pycharm.run.target.ByTargetFlags
 import dev.basedpython.pycharm.run.target.ByTargetLaunch
@@ -462,6 +463,12 @@ internal fun byTargetEnvironment(
  * describe. [workingDirectoryOnPath] puts the working directory on `PYTHONPATH` as well, for a `by` that
  * stages the program it starts.
  *
+ * [flags] says which of `by`'s flags it takes, for the project's source roots ([withSourceRoots]), and
+ * is asked only when the project has one. By default it asks the project's server
+ * ([ByCommandFlags.ofBlocking]), which waits for a `by` that is initializing, as one restarting for a
+ * roots change is, and off the EDT starts one that is not running and waits for it; on the EDT that
+ * one is only asked to start, and the command gets no roots.
+ *
  * @throws ExecutionException when no `by` can be found.
  */
 internal fun byCommandLine(
@@ -472,6 +479,7 @@ internal fun byCommandLine(
     pythonPathPrefix: List<String> = emptyList(),
     workingDirectoryOnPath: Boolean = false,
     fileEnvironment: Map<String, String> = emptyMap(),
+    flags: () -> ByCommandFlags = { ByCommandFlags.ofBlocking(project, BasedPythonBundle.message("run.askingCommandFlags")) },
 ): GeneralCommandLine {
     val launch = BasedPythonBinaries.launchBy(project, kind = options.environmentKind)
         ?: throw ExecutionException(byNotFoundMessage(options.environmentKind))
@@ -482,7 +490,7 @@ internal fun byCommandLine(
 
     // Empty for a plain venv launch; for uv this is `run --project <dir> by`.
     cmd.addParameters(launch.prependArgs)
-    cmd.addParameters(arguments)
+    cmd.addParameters(withSourceRoots(project, arguments, flags))
 
     val wd = FileUtil.toSystemDependentName(
         options.workingDir.ifBlank { project.basePath ?: System.getProperty("user.home") },
@@ -592,6 +600,18 @@ internal fun composePythonPath(
         .filter { it.isNotBlank() }
         .distinct()
         .joinToString(separator.toString())
+
+/**
+ * [arguments], a subcommand first, with the project's source roots as `--source-root` after the
+ * subcommand where the `by` [flags] describe takes them for it ([ByProjectModelOptions.sourceRootArguments]):
+ * a program `by` runs, builds or collects then imports from the roots the editor resolves from.
+ */
+internal fun withSourceRoots(project: Project, arguments: List<String>, flags: () -> ByCommandFlags): List<String> {
+    val command = arguments.firstOrNull() ?: return arguments
+    val roots = ByProjectModelOptions.getInstance(project).sourceRootArguments(command, flags)
+    if (roots.isEmpty()) return arguments
+    return listOf(command) + roots + arguments.drop(1)
+}
 
 /**
  * The `by` argument list for one subcommand: the subcommand, its own flags, then its positionals.

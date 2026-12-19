@@ -353,6 +353,7 @@ internal class ByConsoleSession private constructor(
                     // the session imports the project's modules as a program does
                     workingDirectoryOnPath = !flags.replsInPlace,
                     fileEnvironment = fileEnvironment,
+                    flags = { flags },
                 )
             } catch (e: com.intellij.execution.ExecutionException) {
                 events?.close()

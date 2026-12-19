@@ -13,7 +13,9 @@ import com.intellij.openapi.diagnostic.Logger
 import com.intellij.openapi.progress.runBlockingMaybeCancellable
 import com.intellij.openapi.project.Project
 import com.intellij.platform.ide.progress.withBackgroundProgress
+import dev.basedpython.pycharm.util.BasedPythonBundle
 import dev.basedpython.pycharm.actions.ByCli
+import dev.basedpython.pycharm.lsp.ByCommandFlags
 import dev.basedpython.pycharm.run.watch.WatchModeState
 import dev.basedpython.pycharm.util.Debounced
 import kotlinx.coroutines.CancellationException
@@ -55,8 +57,10 @@ internal class ByBuildService(private val project: Project, private val scope: C
         // Checked when the build would start, not when it was asked for: turning watch mode off
         // straight after a save should stop the build that save asked for.
         if (!WatchModeState.isEnabled(project)) return
+        // asked here, suspending, rather than by blocking this coroutine's thread
+        val flags = ByCommandFlags.of(project, waitForNewStart = true)
         val cmd = try {
-            projectBuildCommandLine(project)
+            projectBuildCommandLine(project) { flags }
         } catch (_: ExecutionException) {
             ByCli.notifyBinaryMissing(project, "by")
             return
@@ -118,8 +122,11 @@ internal class ByBuildService(private val project: Project, private val scope: C
  *
  * @throws ExecutionException when no `by` can be found.
  */
-internal fun projectBuildCommandLine(project: Project): GeneralCommandLine =
-    byCommandLine(project, ByBuildOptions(), byArguments("build", "--min-version", "", emptyList(), ""))
+internal fun projectBuildCommandLine(
+    project: Project,
+    flags: () -> ByCommandFlags = { ByCommandFlags.ofBlocking(project, BasedPythonBundle.message("run.askingCommandFlags")) },
+): GeneralCommandLine =
+    byCommandLine(project, ByBuildOptions(), byArguments("build", "--min-version", "", emptyList(), ""), flags = flags)
 
 /**
  * Runs [cmd] to completion and returns what it printed, destroying the process — and everything it

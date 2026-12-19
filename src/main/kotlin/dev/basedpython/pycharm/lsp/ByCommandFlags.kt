@@ -77,18 +77,20 @@ internal class ByCommandFlags private constructor(private val experimental: Json
          * it is started and waited for.
          */
         fun ofBlocking(project: Project, title: String): ByCommandFlags =
-            byBlocking(project, title) { waitForNewStart -> of(project, waitForNewStart) }
+            running(project)?.let { of(it.initializeResult) }
+                // no modal progress on the EDT for an answer already given
+                ?: byBlocking(project, title) { waitForNewStart -> of(project, waitForNewStart) }
 
         /**
          * What the project's `by` says if it is running, starting nothing and waiting for nothing:
          * [NONE] while none is. For what reads an answer `by` has already given, such as the tests a
          * running server reported.
          */
-        fun ofRunning(project: Project): ByCommandFlags =
+        fun ofRunning(project: Project): ByCommandFlags = running(project)?.let { of(it.initializeResult) } ?: NONE
+
+        private fun running(project: Project) =
             LspClientManager.getInstance(project).getClients(ByLspServerSupportProvider::class.java)
                 .firstOrNull { it.state == LspServerState.Running }
-                ?.let { of(it.initializeResult) }
-                ?: NONE
 
         /**
          * The hidden command that prints what [of] reads from `initialize`; a `by` from before it refuses
@@ -105,6 +107,15 @@ internal class ByCommandFlags private constructor(private val experimental: Json
 
         /** How [IN_PLACE] is spelled on `by`'s command line. */
         const val IN_PLACE_FLAG: String = "--in-place"
+
+        /**
+         * `--source-root DIR`, repeated: a directory `by` adds to the project's own module roots, as
+         * its server does for the `sourceRoots` it is sent; see [dev.basedpython.pycharm.lsp.ByProjectModelOptions].
+         */
+        const val SOURCE_ROOT: String = "sourceRoot"
+
+        /** How [SOURCE_ROOT] is spelled on `by`'s command line. */
+        const val SOURCE_ROOT_FLAG: String = "--source-root"
 
         /** `by repl --events PORT`: what the session reads its standard input for. */
         const val REPL_EVENTS: String = "events"

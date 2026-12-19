@@ -9,6 +9,7 @@ import com.intellij.testFramework.PsiTestUtil
 import com.intellij.testFramework.junit5.fixture.TestFixtures
 import dev.basedpython.pycharm.env.ByEnvironmentKind
 import dev.basedpython.pycharm.env.ByLaunch
+import dev.basedpython.pycharm.run.withSourceRoots
 import dev.basedpython.pycharm.testFramework.codeInsightFixture
 import dev.basedpython.pycharm.testFramework.onEdt
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -169,6 +170,30 @@ class ByProjectModelOptionsTest {
             PsiTestUtil.removeContentEntry(fixture.module, root)
             options.current()
         }
+    }
+
+    @Test
+    fun `a by command is given the source roots after its subcommand, where that by takes the flag for it`() = onEdt {
+        val root = directory(disk.resolve("flagged"))
+        val lib = directory(disk.resolve("flagged/lib"))
+        PsiTestUtil.addContentRoot(fixture.module, root)
+        try {
+            PsiTestUtil.addSourceRoot(fixture.module, lib)
+            val takes = ByCommandFlags.ofPrinted("""{"run": {"sourceRoot": true, "inPlace": true}, "build": {"sourceRoot": false}}""")
+            val run = listOf("run", "--in-place", "main", "--", "--flag")
+            val path = lib.toNioPath().toString()
+
+            assertEquals(listOf("run", "--source-root", path, "--in-place", "main", "--", "--flag"), withSourceRoots(fixture.project, run) { takes })
+            assertEquals(listOf("build"), withSourceRoots(fixture.project, listOf("build")) { takes }, "this by's build does not take it")
+            assertEquals(run, withSourceRoots(fixture.project, run) { ByCommandFlags.NONE }, "a by that says nothing")
+            assertEquals(emptyList<String>(), withSourceRoots(fixture.project, emptyList()) { takes })
+            assertNull(sent()["sourceRoots"], "the server's option stays gated on its own capability")
+        } finally {
+            PsiTestUtil.removeContentEntry(fixture.module, root)
+            ByProjectModelOptions.getInstance(fixture.project).current()
+        }
+        val withoutRoots = withSourceRoots(fixture.project, listOf("run", "main")) { error("asking can start by, and a project without source roots has nothing to ask for") }
+        assertEquals(listOf("run", "main"), withoutRoots, "no source roots, no flag")
     }
 
     @Test
