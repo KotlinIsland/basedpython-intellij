@@ -90,7 +90,9 @@ internal class ByChildSession(
                     "this client reached bpd by having bpd dial it, and a child's session would need a " +
                         "second connection bpd cannot accept that way",
                 )
-            (configuration[SESSION] as? JsonPrimitive)?.longOrNull
+            // bpd's own name for the child's session, given back on the `attach` as it was written:
+            // a handle string where bpd mints them, an integer where it numbered them
+            (configuration[SESSION] as? JsonPrimitive)?.takeUnless { it is JsonNull || it.content.isEmpty() }
                 ?: return Parsed.Refused("the configuration names no `$SESSION` to take up")
             val connect = configuration[CONNECT] as? JsonObject
                 ?: return Parsed.Refused("the configuration names no `$CONNECT` to reach the adapter by")
@@ -116,7 +118,8 @@ internal class ByChildSession(
         /**
          * A JSON value as the plain maps, lists, strings, numbers and booleans the platform turns a
          * session's start arguments into JSON from — the same shape every other session's arguments
-         * here have. An integer stays an integer: `bpdSession` is matched by bpd as one.
+         * here have. A string stays a string and an integer an integer, since bpd matches what it
+         * wrote (`bpdSession` among them) by its JSON type as well as its value.
          */
         internal fun plain(element: JsonElement): Any? = when (element) {
             JsonNull -> null

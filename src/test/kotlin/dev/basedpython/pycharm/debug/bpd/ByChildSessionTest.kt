@@ -64,6 +64,20 @@ class ByChildSessionTest {
     }
 
     @Test
+    fun `a session bpd names by a handle goes back to it as the string it wrote`() {
+        // bpd f330e2e names a session `<instance>-<number>`, and its attach refuses the bare number
+        val parsed = ByChildSession.parse(request(session = "\"3f9a0c12-2\""), parent, run = null)
+        val child = assertInstanceOf(ByChildSession.Parsed.Child::class.java, parsed).session
+        assertEquals("3f9a0c12-2", child.configuration["bpdSession"])
+    }
+
+    @Test
+    fun `an empty session name is refused`() {
+        val parsed = ByChildSession.parse(request(session = "\"\""), parent, run = null)
+        assertInstanceOf(ByChildSession.Parsed.Refused::class.java, parsed)
+    }
+
+    @Test
     fun `a child asked to stop on entry is left where bpd holds it`() {
         val parsed = ByChildSession.parse(request(extra = ""","stopOnEntry":true"""), parent, run = null)
         assertTrue(assertInstanceOf(ByChildSession.Parsed.Child::class.java, parsed).session.stopsOnEntry)
