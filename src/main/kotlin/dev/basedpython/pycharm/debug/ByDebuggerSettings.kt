@@ -8,7 +8,7 @@ import com.intellij.ui.dsl.builder.bindText
 import com.intellij.ui.dsl.builder.bindSelected
 import com.intellij.ui.dsl.builder.columns
 import com.intellij.ui.dsl.builder.panel
-import com.intellij.openapi.util.SystemInfo
+import com.intellij.util.system.OS
 import com.intellij.util.xmlb.XmlSerializerUtil
 import com.intellij.xdebugger.settings.DebuggerSettingsCategory
 import com.intellij.xdebugger.settings.XDebuggerSettings
@@ -136,7 +136,7 @@ class ByDebuggerSettings : XDebuggerSettings<ByDebuggerSettings.State>(ID) {
      * Whether a session takes up its program's children: on a run target it is sent as off regardless,
      * and on Windows too, where bpd does not have it yet and refuses a launch that asks for it.
      */
-    fun debugsChildren(windows: Boolean = SystemInfo.isWindows): Boolean = state.debugChildren && !windows
+    fun debugsChildren(windows: Boolean = OS.CURRENT == OS.Windows): Boolean = state.debugChildren && !windows
 
     /** *Stepping | basedpython*: just my code. */
     private class SteppingConfigurable(private val state: State) :

@@ -59,7 +59,6 @@ import dev.basedpython.pycharm.debug.data.ByDataBreakpointHandler
 import dev.basedpython.pycharm.debug.bpd.ByBpdConnection
 import dev.basedpython.pycharm.debug.bpd.ByBpdRecord
 import dev.basedpython.pycharm.debug.bpd.ByBpdRun
-import dev.basedpython.pycharm.debug.bpd.ByBpdWrapper
 import dev.basedpython.pycharm.debug.bpd.ByChildSession
 import dev.basedpython.pycharm.debug.bpd.ByStartDebuggingSupport
 import dev.basedpython.pycharm.debug.bpd.ByDebugBackend
