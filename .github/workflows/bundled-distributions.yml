@@ -1,8 +1,8 @@
 # Builds one plugin distribution per platform with the `by` / `buff` / `bpd` binaries inside it
 # (FEATURES.md §58, `BundledBinaries`).
 #
-# Everything here is packaging, not compiling: the binaries come prebuilt, `by` and `buff` out of
-# basedpython's GitHub release archives and `bpd` out of basedpython-debugger's wheels on PyPI
+# Everything here is packaging, not compiling: the binaries come prebuilt, `by` and `buff` out of the
+# wheels on basedpython's own package index and `bpd` out of basedpython-debugger's on PyPI
 # (.github/scripts/fetch-bundled-binaries.py says why basedpython's are not PyPI's), so a single Linux
 # runner can produce the mac and Windows zips too. The matrix exists for parallelism and for one artifact per platform, not because the
 # jobs need different operating systems.
@@ -43,7 +43,7 @@ on:
   workflow_dispatch:
     inputs:
       basedpython-version:
-        description: 'basedpython release to bundle, as its GitHub release tag names it (defaults to basedpythonVersion in gradle.properties)'
+        description: 'basedpython release to bundle, as its package index names it (defaults to basedpythonVersion in gradle.properties)'
         required: false
         default: ''
         type: string

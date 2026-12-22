@@ -5,11 +5,12 @@
 #     .github/scripts/test-bundled-toolchain.sh <python> [basedpython version] [basedpython-debugger version]
 #
 # The versions default to `basedpythonVersion` and `basedpythonDebuggerVersion` in gradle.properties,
-# the pair a release bundles. They are fetched for this machine, basedpython's from its GitHub
-# release and basedpython-debugger's from its PyPI wheel, by the script the release fetches them
-# with, and ByBpdLiveSessionTest runs the whole chain against them —
+# the pair a release bundles. They are fetched for this machine, basedpython's wheel from its own
+# index and basedpython-debugger's from PyPI, by the script the release fetches them with, and
+# ByBpdLiveSessionTest runs the whole chain against them —
 # `by run`, the plugin's wrapper, `bpd dap`, the plugin's own connection — with a debuggee on
-# <python>, which has to be one bpd ships an agent for.
+# <python>, which has to be one bpd ships an agent for. ByBpdLauncherLiveSessionTest runs it again as
+# on Windows, with `bpd` as `by run`'s launcher itself.
 #
 # BasedPythonProjectScaffoldLiveTest has that `by init` write each project the New Project wizards
 # offer, and `buff` (beside `by`) check it; with a uv on `PATH`, it is synced and `by check`ed too.
@@ -48,5 +49,6 @@ BASEDPYTHON_UV_UNDER_TEST="$(command -v uv || true)" \
 BASEDPYTHON_LIVE_SESSION_REQUIRED=true \
   ./gradlew test \
     --tests 'dev.basedpython.pycharm.debug.bpd.ByBpdLiveSessionTest' \
+    --tests 'dev.basedpython.pycharm.debug.bpd.ByBpdLauncherLiveSessionTest' \
     --tests 'dev.basedpython.pycharm.project.BasedPythonProjectScaffoldLiveTest' \
     --console=plain

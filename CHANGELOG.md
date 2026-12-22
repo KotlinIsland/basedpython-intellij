@@ -11,8 +11,8 @@
 - An agent using the IDE's MCP server can work in the debug session you are looking at: it lists
   the sessions, reads the stack and variables, evaluates, steps and runs whole debug scripts with
   bpd's own tools, named `bpd_…`, and the IDE shows each move it makes. Breakpoints, starting and
-  stopping stay yours. It needs a bpd newer than 0.0.1a8, and a program started with Debug on this
-  machine.
+  stopping stay yours. It needs the bpd this version bundles or a newer one, and a program started
+  with Debug on this machine.
 
 ### Changed
 
@@ -25,6 +25,9 @@
 - In the basedpython Tests window a `.py` or `.pyi` test file has the Python icon, and a `.by` one
   the basedpython logo, where every file had the logo. A test that has not run yet is a grey ring
   the size of the pass and fail icons, rather than a small dot.
+- Bundles `by` and `buff` from basedpython 0.0.10b1, a pre-release, and `bpd` from
+  basedpython-debugger 0.0.1a9, where 0.0.13 bundled 0.0.9 and 0.0.1a8. A `by`, `buff` or `bpd` in
+  the project's venv is still used first.
 
 ### Fixed
 
@@ -32,9 +35,10 @@
   itself there rather than a shell script. A program's child processes are not debugged there yet.
 - A directory marked Excluded, and the names in a module's *Exclude files*, are left out by `by`
   too: Find Usages no longer lists usages in them, and project-wide checks no longer report them.
-  Source and test source roots are sent to a `by` that takes them, which resolves imports from
-  them beside its own roots, and are passed as `--source-root` to the `by run`, `by repl` and
-  `by build` the plugin starts, so a program imports from them as the editor does.
+  Source and test source roots are sent to a `by` that takes them, as the bundled one does, which
+  resolves imports from them beside its own roots, and are passed as `--source-root` to the
+  `by run`, `by repl` and `by build` the plugin starts, so a program imports from them as the
+  editor does.
 - A rule's inspection page shows the rule's documentation again when one open project has a `by` or
   `buff` older than 0.0.9: that one answered without documentation and blanked the pages for every
   project.
