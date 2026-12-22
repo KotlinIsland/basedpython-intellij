@@ -1,6 +1,10 @@
 package dev.basedpython.pycharm.debug
 
 import com.intellij.openapi.application.WriteAction
+import com.intellij.platform.dap.DapSourceBreakpoint
+import com.intellij.platform.dap.SourcePosition
+import com.intellij.platform.dap.TextPosition
+import com.intellij.testFramework.LightVirtualFile
 import com.intellij.testFramework.junit5.fixture.TestFixtures
 import com.intellij.xdebugger.XDebuggerManager
 import com.intellij.xdebugger.XDebuggerUtil
@@ -49,6 +53,17 @@ class ByDapSourceBreakpointsTest {
     @Test
     fun `a breakpoint that only logs an expression is the adapter's log point`() = onEdt {
         assertEquals("{t}", adapterLogMessage(logPoint("t")))
+    }
+
+    @Test
+    fun `the adapter's reason for not setting a breakpoint is drawn as HTML`() {
+        val said = mutableListOf<String?>()
+        val platform = object : DapSourceBreakpoint by DapSourceBreakpoint.create(position = SourcePosition(LightVirtualFile("main.by"), TextPosition(1, 0))) {
+            override fun markInvalid(message: String?) { said += message }
+        }
+        ByDapSourceBreakpoint(platform).markInvalid("`<module>` has no code here")
+        ByDapSourceBreakpoint(platform).markInvalid(null)
+        assertEquals(listOf("<code>&lt;module&gt;</code> has no code here", null), said)
     }
 
     @Test

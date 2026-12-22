@@ -101,10 +101,10 @@ class ByRunLineMarkerContributor : RunLineMarkerContributor() {
         val blocked = main.blockedBy
         val required = main.required
         return when {
-            blocked != null -> "`main` is not an entry point: `${blocked.name}` cannot come from " +
+            blocked != null -> "'main' is not an entry point: '${blocked.name}' cannot come from " +
                 "the command line, so running this module does nothing"
             remembered != null -> "$RUN — $remembered"
-            required.isNotEmpty() -> "$RUN — `main` requires ${required.joinToString(", ") { it.name }}"
+            required.isNotEmpty() -> "$RUN — 'main' requires ${required.joinToString(", ") { it.name }}"
             else -> RUN
         }
     }

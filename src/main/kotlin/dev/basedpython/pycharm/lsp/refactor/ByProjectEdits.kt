@@ -28,6 +28,7 @@ import dev.basedpython.pycharm.lsp.ext.ByServerExtensions
 import dev.basedpython.pycharm.lsp.isMethodNotFound
 import org.eclipse.lsp4j.jsonrpc.ResponseErrorException
 import org.eclipse.lsp4j.jsonrpc.messages.ResponseErrorCode
+import dev.basedpython.pycharm.markup.ByCodeSpans
 import dev.basedpython.pycharm.util.BasedPythonBundle
 import org.eclipse.lsp4j.Position
 import org.eclipse.lsp4j.TextDocumentIdentifier
@@ -231,7 +232,7 @@ internal object ByProjectRefactorings {
             is ByProjectEdit.Refused -> refusal(edited)
             is ByProjectEdit.Failed -> edited.message
         }
-        CommonRefactoringUtil.showErrorMessage(title, message, null, project)
+        CommonRefactoringUtil.showErrorMessage(title, ByCodeSpans.toPlain(message), null, project)
         return null
     }
 
@@ -242,9 +243,9 @@ internal object ByProjectRefactorings {
     /** The platform's "cannot perform refactoring" message, as a hint in [editor] or a dialog without one. */
     fun error(project: Project, editor: Editor?, title: String, text: String) {
         if (editor != null) {
-            CommonRefactoringUtil.showErrorHint(project, editor, text, title, null)
+            CommonRefactoringUtil.showErrorHint(project, editor, ByCodeSpans.toPlain(text), title, null)
         } else {
-            CommonRefactoringUtil.showErrorMessage(title, text, null, project)
+            CommonRefactoringUtil.showErrorMessage(title, ByCodeSpans.toPlain(text), null, project)
         }
     }
 
@@ -283,7 +284,8 @@ internal class ByProjectEditProcessor(
 
     override fun preprocessUsages(refUsages: Ref<Array<UsageInfo>>): Boolean {
         val conflicts = MultiMap<PsiElement, String>()
-        for (warning in warnings) conflicts.putValue(subject, warning)
+        // the conflicts dialog reads each as HTML
+        for (warning in warnings) conflicts.putValue(subject, ByCodeSpans.toHtml(warning))
         return showConflicts(conflicts, refUsages.get())
     }
 

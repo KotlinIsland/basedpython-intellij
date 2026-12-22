@@ -17,6 +17,7 @@ import com.intellij.openapi.util.SystemInfo
 import com.intellij.openapi.util.io.FileUtil
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.psi.PsiManager
+import dev.basedpython.pycharm.debug.ByBpdProse
 import dev.basedpython.pycharm.debug.bool
 import dev.basedpython.pycharm.debug.ByEditorMarks
 import dev.basedpython.pycharm.settings.BasedPythonSettings
@@ -472,7 +473,7 @@ internal class ByRecompositionSession(
                 .getNotificationGroup(NOTIFICATION_GROUP)
                 .createNotification(
                     BasedPythonBundle.message("recompose.notification.watch.title"),
-                    sentence,
+                    ByBpdProse.html(sentence),
                     NotificationType.WARNING,
                 )
                 .notify(project)

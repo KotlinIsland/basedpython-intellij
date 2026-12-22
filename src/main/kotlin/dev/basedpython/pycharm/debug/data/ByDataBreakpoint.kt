@@ -16,7 +16,9 @@ import com.intellij.xdebugger.breakpoints.XBreakpointProperties
 import com.intellij.xdebugger.breakpoints.XBreakpointType
 import com.jetbrains.dap.protocol.EventType
 import com.jetbrains.dap.protocol.FrameId
+import dev.basedpython.pycharm.debug.ByBpdProse
 import dev.basedpython.pycharm.debug.bool
+import dev.basedpython.pycharm.debug.drawBreakpoint
 import dev.basedpython.pycharm.debug.int
 import dev.basedpython.pycharm.debug.obj
 import dev.basedpython.pycharm.debug.objOrNull
@@ -64,8 +66,9 @@ internal class ByDataBreakpointType : XBreakpointType<XBreakpoint<ByDataBreakpoi
 ) {
     override fun createProperties(): ByDataBreakpointProperties = ByDataBreakpointProperties()
 
+    /** bpd's words for the place, as plain text: the Breakpoints dialog draws it so, and a tooltip escapes it. */
     override fun getDisplayText(breakpoint: XBreakpoint<ByDataBreakpointProperties>): String =
-        breakpoint.properties?.description?.takeIf { it.isNotBlank() } ?: BasedPythonBundle.message("debug.breakpoint.data.title")
+        breakpoint.properties?.description?.takeIf { it.isNotBlank() }?.let(ByBpdProse::plain) ?: BasedPythonBundle.message("debug.breakpoint.data.title")
 
     override fun isAddBreakpointButtonVisible(): Boolean = false
 
@@ -177,7 +180,7 @@ internal class ByDataBreakpointHandler(
             val verdicts = when (val answer = ByDataBreakpointRequests.set(server, asked.map(::wanted))) {
                 is ByDataBreakpointRequests.Set.Verdicts -> answer.verdicts
                 is ByDataBreakpointRequests.Set.Refused -> {
-                    asked.forEach { session.updateBreakpointPresentation(it, AllIcons.Debugger.Db_invalid_breakpoint, answer.reason) }
+                    asked.forEach { session.drawBreakpoint(it, AllIcons.Debugger.Db_invalid_breakpoint, answer.reason) }
                     return@post
                 }
                 null -> return@post
@@ -193,9 +196,9 @@ internal class ByDataBreakpointHandler(
     /** A breakpoint bpd is watching with is drawn as it is; one it is not, invalid, with bpd's reason. */
     private fun draw(breakpoint: XBreakpoint<ByDataBreakpointProperties>, verified: Boolean, message: String?) {
         if (verified) {
-            session.updateBreakpointPresentation(breakpoint, null, null)
+            session.drawBreakpoint(breakpoint, null, null)
         } else {
-            session.updateBreakpointPresentation(breakpoint, AllIcons.Debugger.Db_invalid_breakpoint, message)
+            session.drawBreakpoint(breakpoint, AllIcons.Debugger.Db_invalid_breakpoint, message)
         }
     }
 

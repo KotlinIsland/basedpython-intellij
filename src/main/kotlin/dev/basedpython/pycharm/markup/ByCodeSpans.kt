@@ -93,6 +93,12 @@ object ByCodeSpans {
     fun toHtml(text: String): String = render(spans(text))
 
     /**
+     * [text] for a surface that draws plain text, or may draw either: its code spans between single
+     * quotes rather than backticks.
+     */
+    fun toPlain(text: String): String = spans(text).joinToString("") { if (it.isCode) "'${it.text}'" else it.text }
+
+    /**
      * [text] as HTML with no code spans read out of it — for the places that already know their
      * text is code, where a backtick is a character rather than a delimiter.
      */

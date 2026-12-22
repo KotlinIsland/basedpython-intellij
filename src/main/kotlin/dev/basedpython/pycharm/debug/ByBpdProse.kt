@@ -2,6 +2,9 @@ package dev.basedpython.pycharm.debug
 
 import com.intellij.openapi.util.NlsSafe
 import com.intellij.openapi.util.text.StringUtil
+import com.intellij.xdebugger.XDebugSession
+import com.intellij.xdebugger.breakpoints.XBreakpoint
+import javax.swing.Icon
 
 /**
  * bpd's sentences as the HTML every surface that shows them reads.
@@ -41,13 +44,14 @@ internal object ByBpdProse {
 
     /**
      * [text] for a surface that draws plain text, such as a node's message in the Variables view:
-     * the code and the emphasised words kept, their backticks and asterisks dropped.
+     * code between single quotes rather than backticks, and the emphasised words without their
+     * asterisks.
      */
     fun plain(text: String): @NlsSafe String = buildString {
         var at = 0
         for (code in CODE.findAll(text)) {
             append(STRONG.replace(text.substring(at, code.range.first)) { it.groupValues[1] })
-            append(code.groupValues[2])
+            append('\'').append(code.groupValues[2]).append('\'')
             at = code.range.last + 1
         }
         append(STRONG.replace(text.substring(at)) { it.groupValues[1] })
@@ -58,3 +62,12 @@ internal object ByBpdProse {
         STRONG.replace(StringUtil.escapeXmlEntities(text)) { "<b>${it.groupValues[1]}</b>" }
             .replace("\n", "<br>")
 }
+
+/**
+ * Draws [breakpoint] with [icon] and what was [said] of it, the adapter's sentence or the plugin's.
+ *
+ * The platform puts a breakpoint's error message in its tooltip as HTML, unescaped, where it escapes
+ * the breakpoint's own name: so the message is rendered here, and the name is [ByBpdProse.plain].
+ */
+internal fun XDebugSession.drawBreakpoint(breakpoint: XBreakpoint<*>, icon: Icon?, said: String?) =
+    updateBreakpointPresentation(breakpoint, icon, said?.let(ByBpdProse::html))

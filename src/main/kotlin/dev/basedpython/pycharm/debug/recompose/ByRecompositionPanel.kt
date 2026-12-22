@@ -18,6 +18,7 @@ import com.intellij.ui.TreeSpeedSearch
 import com.intellij.ui.components.JBScrollPane
 import com.intellij.ui.treeStructure.Tree
 import com.intellij.util.ui.tree.TreeUtil
+import dev.basedpython.pycharm.debug.ByBpdProse
 import dev.basedpython.pycharm.settings.BasedPythonSettings
 import dev.basedpython.pycharm.util.BasedPythonBundle
 import java.awt.event.MouseEvent
@@ -159,9 +160,9 @@ internal class ByRecompositionPanel(private val project: Project) :
 
             is ByRecompositionSession.State.Live -> text.setText(
                 when {
-                    state.refusal != null -> BasedPythonBundle.message("recompose.empty.refused", state.refusal)
+                    state.refusal != null -> BasedPythonBundle.message("recompose.empty.refused", ByBpdProse.plain(state.refusal))
                     !state.tracing -> BasedPythonBundle.message("recompose.empty.tracingOff")
-                    state.unanswered != null -> BasedPythonBundle.message("recompose.empty.unanswered", state.unanswered)
+                    state.unanswered != null -> BasedPythonBundle.message("recompose.empty.unanswered", ByBpdProse.plain(state.unanswered))
                     !state.pulled && !state.paused -> BasedPythonBundle.message("recompose.empty.running")
                     !state.pulled -> BasedPythonBundle.message("recompose.empty.reading")
                     else -> BasedPythonBundle.message("recompose.empty.nothing")
@@ -197,7 +198,7 @@ internal class ByRecompositionPanel(private val project: Project) :
             notes += note("note:unreadable", BasedPythonBundle.message("recompose.note.unreadable", live.unreadable))
         }
         if (live.unanswered != null && records.isNotEmpty()) {
-            notes += note("note:unanswered", BasedPythonBundle.message("recompose.note.unanswered", live.unanswered))
+            notes += note("note:unanswered", BasedPythonBundle.message("recompose.note.unanswered", ByBpdProse.plain(live.unanswered)))
         }
         return notes
     }
@@ -339,7 +340,7 @@ internal class ByRecompositionPanel(private val project: Project) :
             val live = service.state as? ByRecompositionSession.State.Live
             e.presentation.description = when {
                 live == null -> BasedPythonBundle.message("recompose.action.watch.description")
-                live.watchProblem != null -> BasedPythonBundle.message("recompose.action.watch.problem", live.watchProblem)
+                live.watchProblem != null -> BasedPythonBundle.message("recompose.action.watch.problem", ByBpdProse.plain(live.watchProblem))
                 live.watching == true -> BasedPythonBundle.message("recompose.action.watch.on")
                 live.watching == false -> BasedPythonBundle.message("recompose.action.watch.off")
                 else -> BasedPythonBundle.message("recompose.action.watch.description")

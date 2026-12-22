@@ -149,4 +149,11 @@ class ByCodeSpansTest {
         val html = ByCodeSpans.toHtml("Argument to bound method `f` is incorrect: expected `int`")
         assertFalse(html.contains("`"), html)
     }
+
+    /** A dialog, a hint or a tooltip that draws text as it is. */
+    @Test
+    fun `plain text has its code spans in single quotes`() {
+        assertEquals("'talk' is already defined in the same scope", ByCodeSpans.toPlain("`talk` is already defined in the same scope"))
+        assertEquals("'a ` b', a lone ` tick\nand none", ByCodeSpans.toPlain("``a ` b``, a lone ` tick\nand none"))
+    }
 }

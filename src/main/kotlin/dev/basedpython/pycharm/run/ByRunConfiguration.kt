@@ -74,13 +74,13 @@ class ByRunConfiguration(project: Project, factory: ConfigurationFactory, name: 
         if (options.module.isBlank()) {
             if (options.programArgs.isNotBlank()) {
                 throw RuntimeConfigurationException(
-                    "Name the module to pass program arguments: `by run` reads its first argument as the module",
+                    BasedPythonBundle.message("run.error.argumentsWithoutModule"),
                 )
             }
             val main = ByProgramModel.getInstance(project).configuredMain()
             if (main.known && main.module == null) {
                 throw RuntimeConfigurationException(
-                    "Module is required: this project configures no `run.main` (e.g. mypkg.main)",
+                    BasedPythonBundle.message("run.error.noModule"),
                 )
             }
         }

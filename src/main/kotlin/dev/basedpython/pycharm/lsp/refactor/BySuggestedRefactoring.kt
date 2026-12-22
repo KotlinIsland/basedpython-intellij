@@ -56,6 +56,7 @@ import dev.basedpython.pycharm.lsp.ext.BySignature
 import dev.basedpython.pycharm.lsp.outline.ByOutline
 import dev.basedpython.pycharm.lsp.outline.ByOutlines
 import dev.basedpython.pycharm.lsp.runningByServer
+import dev.basedpython.pycharm.markup.ByCodeSpans
 import dev.basedpython.pycharm.util.BasedPythonBundle
 import org.eclipse.lsp4j.RenameFile
 import org.eclipse.lsp4j.TextDocumentIdentifier
@@ -355,11 +356,11 @@ internal class ByChangeSignatureExecution(support: SuggestedRefactoringSupport) 
         val file = data.declaration.containingFile
         val project = file.project
         val prepared = preparedData as? Prepared.Ready
-            ?: return CommonRefactoringUtil.showErrorMessage(TITLE, (preparedData as? Prepared.Unanswered)?.message.orEmpty(), null, project)
+            ?: return CommonRefactoringUtil.showErrorMessage(TITLE, ByCodeSpans.toPlain((preparedData as? Prepared.Unanswered)?.message.orEmpty()), null, project)
         val site = site(file, prepared.offset) ?: return
         val old = when (val asked = askSignature(site)) {
             is ByAsked.Answer -> asked.value
-            else -> return CommonRefactoringUtil.showErrorMessage(TITLE, unanswered(asked), null, project)
+            else -> return CommonRefactoringUtil.showErrorMessage(TITLE, ByCodeSpans.toPlain(unanswered(asked)), null, project)
         }
         val values = BySignatureUI.valuesAsked(data).map { it.name }
             .zip(newParameterValues) { name, value -> name to (value as? NewParameterValue.Expression)?.expression?.text?.takeIf { it.isNotBlank() } }
@@ -543,7 +544,7 @@ class ByRenamedNameProcessor : RenamePsiElementProcessor() {
                     result += ByRenameGroups.conflicts(element, element.fileRenames)
                 }
                 // by's reason, such as a name that would collide, for the user to see before anything changes
-                is ByAsked.Refused -> result += ByRenameUnknown(element, answer.message)
+                is ByAsked.Refused -> result += ByRenameUnknown(element, ByCodeSpans.toHtml(answer.message))
                 else -> result += ByRenameUnknown(element, BasedPythonBundle.message("rename.by.suggested.failed", element.name, newName))
             }
             return

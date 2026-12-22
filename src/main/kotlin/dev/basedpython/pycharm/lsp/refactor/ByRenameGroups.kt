@@ -3,7 +3,6 @@ package dev.basedpython.pycharm.lsp.refactor
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.ui.DialogPanel
 import com.intellij.openapi.ui.DialogWrapper
-import com.intellij.openapi.util.text.StringUtil
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiManager
@@ -11,6 +10,7 @@ import com.intellij.refactoring.rename.UnresolvableCollisionUsageInfo
 import com.intellij.ui.dsl.builder.panel
 import com.intellij.util.concurrency.annotations.RequiresReadLock
 import com.intellij.util.concurrency.annotations.RequiresWriteLock
+import dev.basedpython.pycharm.markup.ByCodeSpans
 import dev.basedpython.pycharm.util.BasedPythonBundle
 import org.eclipse.lsp4j.RenameFile
 import java.net.URI
@@ -54,9 +54,9 @@ internal class ByRenameGroupChoices {
     /** The checkbox of the group labelled [label] in the last [panel], for a test to click. */
     internal fun box(label: String): JCheckBox? = boxes[label]
 
-    /** `by`'s descriptions, one to a line; they quote names in backticks, which a label would show as backticks. */
+    /** `by`'s descriptions, one to a line; the names they quote in backticks drawn as code. */
     private fun describe(group: ByRenameGroup): String =
-        group.descriptions.joinToString("<br>") { StringUtil.escapeXmlEntities(it.replace("`", "")) }
+        group.descriptions.joinToString("<br>") { ByCodeSpans.toHtml(it) }
 }
 
 /** Asks which groups to keep: [ask] false when cancelled, else [kept] the labels kept. */

@@ -103,7 +103,8 @@ internal fun reportDebugStartFailure(project: Project, message: String, install:
         .getNotificationGroup(ByCli.NOTIFICATION_GROUP_ID)
         .createNotification(
             BasedPythonBundle.message("debug.error.title"),
-            content,
+            // plain sentences, some quoting what `by run` or bpd said; a notification reads HTML
+            ByBpdProse.html(content),
             NotificationType.ERROR,
         )
     if (install != null) {

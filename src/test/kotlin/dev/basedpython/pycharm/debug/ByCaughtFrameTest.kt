@@ -82,7 +82,7 @@ class ByCaughtFrameTest {
     @Test
     fun `a catchpoint's stop says what it caught`() = onEdt {
         assertEquals(
-            listOf("catchpoint [1] caught open(\"data.json\") at prog.py:12, before it happened"),
+            listOf("catchpoint [1] caught 'open(\"data.json\")' at prog.py:12, before it happened"),
             messages(stoppedThread("catchpoint", "catchpoint [1] caught `open(\"data.json\")` at prog.py:12, before it happened")),
         )
     }
@@ -90,7 +90,7 @@ class ByCaughtFrameTest {
     @Test
     fun `a data breakpoint's stop says what was written`() = onEdt {
         assertEquals(
-            listOf("timeout in the dict changed by bump at prog.py:7: 1 before, 5 after"),
+            listOf("'timeout' in the 'dict' changed by 'bump' at prog.py:7: 1 before, 5 after"),
             messages(stoppedThread("data breakpoint", "`timeout` in the `dict` changed by `bump` at prog.py:7: 1 before, 5 after")),
         )
     }

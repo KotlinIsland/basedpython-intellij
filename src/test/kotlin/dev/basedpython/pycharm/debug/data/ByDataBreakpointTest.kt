@@ -175,7 +175,15 @@ class ByDataBreakpointTest {
         val last = drawn.takeLast(2)
         assertEquals(listOf(first, second), last.map { it.first })
         assertNull(last[0].second, "a place bpd watches is no error")
-        assertEquals(true, last[1].second!!.startsWith("this program has no place named `place-999`"))
+        assertEquals(true, last[1].second!!.startsWith("this program has no place named <code>place-999</code>"))
+    }
+
+    /** The Breakpoints dialog draws it as plain text and the gutter's tooltip escapes it, so backticks showed as backticks. */
+    @Test
+    fun `a data breakpoint is named in bpd's words with no backticks`() {
+        val breakpoint = breakpoint("a session", "place-1")
+        breakpoint.properties.description = "`timeout` in the `__dict__` of the `Config` object at 0x105ec1d30"
+        assertEquals("'timeout' in the '__dict__' of the 'Config' object at 0x105ec1d30", ByDataBreakpointType().getDisplayText(breakpoint))
     }
 
     /** Another session's data breakpoint watches a place in another program. */
@@ -194,7 +202,7 @@ class ByDataBreakpointTest {
         drawn.clear()
 
         handler.changed(Json.parseToJsonElement(FREED))
-        assertEquals(listOf(first to "the dict `count` was in was freed"), drawn)
+        assertEquals(listOf(first to "the dict <code>count</code> was in was freed"), drawn)
 
         drawn.clear()
         handler.changed(Json.parseToJsonElement(FREED.replace("\"id\": 2", "\"id\": 40")))

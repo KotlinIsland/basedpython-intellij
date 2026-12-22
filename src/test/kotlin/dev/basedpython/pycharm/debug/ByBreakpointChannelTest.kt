@@ -134,8 +134,8 @@ class ByBreakpointChannelTest {
         for (breakpoint in listOf(verified, pending, failed)) channel.setClass(breakpoint, rule(breakpoint))
         channel.started()
         assertEquals(null to null, shown[verified])
-        assertEquals("`json` is not imported", shown[pending]?.second)
-        assertEquals(AllIcons.Debugger.Db_invalid_breakpoint to "an alias of `OSError`", shown[failed])
+        assertEquals("<code>json</code> is not imported", shown[pending]?.second)
+        assertEquals(AllIcons.Debugger.Db_invalid_breakpoint to "an alias of <code>OSError</code>", shown[failed])
     }
 
     @Test
@@ -238,7 +238,7 @@ class ByBreakpointChannelTest {
         assertEquals("exactly", asked[0].jsonObject["hits"]!!.jsonObject["hits"]!!.jsonPrimitive.content)
         assertEquals(null to null, shown[armed])
         assertEquals(AllIcons.Debugger.Db_invalid_breakpoint, shown[refused]!!.first)
-        assertTrue(shown[refused]!!.second!!.startsWith("not armed: cpython 3.14 raises no audit event `nonsense.event`"))
+        assertTrue(shown[refused]!!.second!!.startsWith("not armed: cpython 3.14 raises no audit event <code>nonsense.event</code>"))
         assertNull(shown[unchecked]!!.first, "armed, if on an event nothing checked")
         assertTrue(shown[unchecked]!!.second!!.startsWith("armed and unchecked"))
     }
@@ -277,7 +277,7 @@ class ByBreakpointChannelTest {
         channel.setCatchpoint(breakpoint, removes)
         answer = { command, _ -> if (command == "bpd/setCatchpoints") refusal("unknown command `bpd/setCatchpoints`") else Result.success(null) }
         channel.started()
-        assertEquals(AllIcons.Debugger.Db_invalid_breakpoint to "unknown command `bpd/setCatchpoints`", shown[breakpoint])
+        assertEquals(AllIcons.Debugger.Db_invalid_breakpoint to "unknown command <code>bpd/setCatchpoints</code>", shown[breakpoint])
         sent.clear()
         channel.setCatchpoint(breakpoint, removes.copy(suspend = "all"))
         assertTrue(sent.isEmpty())

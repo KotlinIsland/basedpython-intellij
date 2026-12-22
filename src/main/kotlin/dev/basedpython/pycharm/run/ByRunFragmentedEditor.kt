@@ -184,9 +184,9 @@ class ByRunFragmentedEditor(configuration: ByRunConfiguration) : RunConfiguratio
     }
 
     private fun unavailable(module: String, unresolved: Boolean): String = when {
-        module.isBlank() -> "Name a module first — its `main` function is the command-line interface."
-        unresolved -> "No `main` function to fill in: `$module` has none, declares one the command " +
+        module.isBlank() -> "Name a module first — its 'main' function is the command-line interface."
+        unresolved -> "No 'main' function to fill in: '$module' has none, declares one the command " +
             "line cannot supply, or invokes it itself."
-        else -> "`$module` takes no arguments: its `main` declares no parameters the command line fills."
+        else -> "'$module' takes no arguments: its 'main' declares no parameters the command line fills."
     }
 }

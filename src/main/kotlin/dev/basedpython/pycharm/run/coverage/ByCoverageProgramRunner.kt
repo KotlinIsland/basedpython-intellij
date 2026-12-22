@@ -49,7 +49,7 @@ class ByCoverageProgramRunner : GenericProgramRunner<RunnerSettings>() {
         val configuration = environment.runProfile as RunConfigurationBase<*>
         refuseCompiled(configuration)
         val byState = state as? ByCommandLineState
-            ?: throw ExecutionException("${configuration.name} does not run through `by run`, which is what measures coverage")
+            ?: throw ExecutionException(BasedPythonBundle.message("run.error.coverageWithoutByRun", configuration.name))
         val report = CoverageEnabledConfiguration.getOrCreate(configuration).coverageFilePath
             ?: throw ExecutionException("No coverage runner for ${configuration.name}")
         // a report left by an earlier run would be loaded as this one's when this one writes none

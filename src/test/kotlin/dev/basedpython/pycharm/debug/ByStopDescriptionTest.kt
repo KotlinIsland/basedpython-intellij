@@ -35,7 +35,7 @@ class ByStopDescriptionTest {
     @Test
     fun `a catchpoint's stop says what it caught, before it happened`() {
         assertEquals(
-            "catchpoint [1] caught open(\"data.json\" (9 characters), \"w\" (1 characters), 16778753) at /t/prog.py:12, before it happened",
+            "catchpoint [1] caught 'open(\"data.json\" (9 characters), \"w\" (1 characters), 16778753)' at /t/prog.py:12, before it happened",
             ByStopDescription.of(event(caught)),
         )
     }
@@ -43,7 +43,7 @@ class ByStopDescriptionTest {
     @Test
     fun `a data breakpoint's stop says what was written, and where`() {
         assertEquals(
-            "timeout in the dict at 0x10567e240 changed by bump at /t/prog.py:7: 1 before, 5 after — held at /t/prog.py:8, after the write",
+            "'timeout' in the 'dict' at 0x10567e240 changed by 'bump' at /t/prog.py:7: 1 before, 5 after — held at /t/prog.py:8, after the write",
             ByStopDescription.of(event(written)),
         )
     }

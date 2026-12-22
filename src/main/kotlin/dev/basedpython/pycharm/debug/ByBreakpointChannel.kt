@@ -104,7 +104,7 @@ internal class ByBreakpointChannel(
     fun setClass(breakpoint: XBreakpoint<ByExceptionBreakpointProperties>, rule: ClassRule?) {
         if (!sends) {
             if (rule != null) {
-                session.updateBreakpointPresentation(breakpoint, AllIcons.Debugger.Db_invalid_breakpoint, BasedPythonBundle.message("debug.breakpoint.exception.class.debugpy"))
+                session.drawBreakpoint(breakpoint, AllIcons.Debugger.Db_invalid_breakpoint, BasedPythonBundle.message("debug.breakpoint.exception.class.debugpy"))
             }
             return
         }
@@ -113,7 +113,7 @@ internal class ByBreakpointChannel(
             (before != rule && started) to classesRefused
         }
         if (refused != null && rule != null) {
-            session.updateBreakpointPresentation(breakpoint, AllIcons.Debugger.Db_invalid_breakpoint, refused)
+            session.drawBreakpoint(breakpoint, AllIcons.Debugger.Db_invalid_breakpoint, refused)
         } else if (changed) {
             sendClasses()
         }
@@ -126,7 +126,7 @@ internal class ByBreakpointChannel(
     fun setCatchpoint(breakpoint: XBreakpoint<ByCatchpointProperties>, catch: Catch?) {
         if (!sends) {
             if (catch != null) {
-                session.updateBreakpointPresentation(breakpoint, AllIcons.Debugger.Db_invalid_breakpoint, BasedPythonBundle.message("debug.breakpoint.catch.debugpy"))
+                session.drawBreakpoint(breakpoint, AllIcons.Debugger.Db_invalid_breakpoint, BasedPythonBundle.message("debug.breakpoint.catch.debugpy"))
             }
             return
         }
@@ -141,7 +141,7 @@ internal class ByBreakpointChannel(
             (before != catch && started) to catchpointsRefused
         }
         if (refused != null && catch != null) {
-            session.updateBreakpointPresentation(breakpoint, AllIcons.Debugger.Db_invalid_breakpoint, refused)
+            session.drawBreakpoint(breakpoint, AllIcons.Debugger.Db_invalid_breakpoint, refused)
         } else if (changed) {
             sendCatchpoints()
         }
@@ -226,7 +226,7 @@ internal class ByBreakpointChannel(
                 val refusal = ByDapRequests.refusalOf(e) ?: return@post LOG.warn("bpd/setExceptionClasses failed", e)
                 synchronized(lock) { classesRefused = refusal }
                 for ((breakpoint, _) in asked) {
-                    session.updateBreakpointPresentation(breakpoint, AllIcons.Debugger.Db_invalid_breakpoint, refusal)
+                    session.drawBreakpoint(breakpoint, AllIcons.Debugger.Db_invalid_breakpoint, refusal)
                 }
                 return@post
             }
@@ -237,7 +237,7 @@ internal class ByBreakpointChannel(
                 // a rule that is held keeps the breakpoint's own icon — it decides the moment the class
                 // exists — and says why it has not yet; one that will not decide is drawn invalid
                 val icon = if (verdict is ByClassVerdict.Failed) AllIcons.Debugger.Db_invalid_breakpoint else null
-                session.updateBreakpointPresentation(breakpoint, icon, verdict.message)
+                session.drawBreakpoint(breakpoint, icon, verdict.message)
             }
         }
     }
@@ -266,14 +266,14 @@ internal class ByBreakpointChannel(
             } catch (e: Exception) {
                 val refusal = ByDapRequests.refusalOf(e) ?: return@post LOG.warn("bpd/setCatchpoints failed", e)
                 synchronized(lock) { catchpointsRefused = refusal }
-                asked.forEach { (breakpoint, _) -> session.updateBreakpointPresentation(breakpoint, AllIcons.Debugger.Db_invalid_breakpoint, refusal) }
+                asked.forEach { (breakpoint, _) -> session.drawBreakpoint(breakpoint, AllIcons.Debugger.Db_invalid_breakpoint, refusal) }
                 return@post
             }
             val verdicts = ByCatchVerdict.read(answer)
             for ((breakpoint, id) in asked) {
                 val verdict = verdicts[id] ?: continue
                 val icon = if (verdict is ByCatchVerdict.Refused) AllIcons.Debugger.Db_invalid_breakpoint else null
-                session.updateBreakpointPresentation(breakpoint, icon, verdict.message)
+                session.drawBreakpoint(breakpoint, icon, verdict.message)
             }
         }
     }

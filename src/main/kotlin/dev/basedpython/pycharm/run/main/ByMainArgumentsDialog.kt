@@ -208,7 +208,7 @@ internal class ByMainArgumentsDialog(
     private fun unexposed(parameter: ByMainParameter): String {
         val type = parameter.annotation.ifBlank { "no annotation" }
         return "$type — not available on the command line" +
-            if (parameter.isRequired) ", so `main` is not an entry point" else ", keeps its default"
+            if (parameter.isRequired) ", so 'main' is not an entry point" else ", keeps its default"
     }
 
     /**

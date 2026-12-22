@@ -26,6 +26,7 @@ import dev.basedpython.pycharm.lsp.byServerFor
 import dev.basedpython.pycharm.lsp.ext.ByInvertBooleanParams
 import dev.basedpython.pycharm.lsp.ext.ByPrepareInvertBooleanParams
 import dev.basedpython.pycharm.lsp.ext.ByPreparedInvertBoolean
+import dev.basedpython.pycharm.markup.ByCodeSpans
 import dev.basedpython.pycharm.util.BasedPythonBundle
 import javax.swing.JComponent
 import javax.swing.event.DocumentEvent
@@ -170,7 +171,7 @@ internal class ByInvertBooleanDialog(
         if (newName.isEmpty()) throw ConfigurationException(null)
         if (ApplicationManager.getApplication().isDispatchThread) return
         val verdict = ByRenameNames.validate(site.server, site.project, site.file, site.document, nameOffset, newName)
-        if (verdict is ByNameVerdict.Invalid) throw ConfigurationException(verdict.reason)
+        if (verdict is ByNameVerdict.Invalid) throw ConfigurationException(ByCodeSpans.toPlain(verdict.reason))
     }
 
     override fun validateButtons() = validateButtonsAsync()

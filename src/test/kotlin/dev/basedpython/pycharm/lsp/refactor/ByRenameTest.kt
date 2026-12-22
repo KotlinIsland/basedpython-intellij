@@ -129,7 +129,7 @@ class ByRenameTest {
             waited += 50
         }
 
-        assertEquals("`class` is a keyword", ByInplaceRename.refusal(fixture.editor))
+        assertEquals("'class' is a keyword", ByInplaceRename.refusal(fixture.editor))
         val sent = client.sentParams.last() as ByCheckNameParams
         assertEquals("class", sent.newName)
         // the name being typed — the one the caret was on, after `return` — where it is in the text as it is now

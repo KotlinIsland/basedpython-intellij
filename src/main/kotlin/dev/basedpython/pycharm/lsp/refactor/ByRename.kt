@@ -44,6 +44,7 @@ import dev.basedpython.pycharm.lsp.byServerFor
 import dev.basedpython.pycharm.lsp.ext.ByNameSuggestionsParams
 import dev.basedpython.pycharm.lsp.ByExperimental
 import dev.basedpython.pycharm.lsp.ext.ByServerExtensions
+import dev.basedpython.pycharm.markup.ByCodeSpans
 import dev.basedpython.pycharm.navigation.ByDeclarations
 import com.intellij.usageView.UsageViewUtil
 import dev.basedpython.pycharm.settings.BasedPythonSettings
@@ -216,7 +217,7 @@ internal object ByRename {
     }
 
     private fun error(project: Project, editor: Editor, text: String) {
-        CommonRefactoringUtil.showErrorHint(project, editor, text, RefactoringBundle.message("rename.title"), null)
+        CommonRefactoringUtil.showErrorHint(project, editor, ByCodeSpans.toPlain(text), RefactoringBundle.message("rename.title"), null)
     }
 
     private sealed interface Found {
@@ -303,7 +304,7 @@ internal class ByRenameDialog(project: Project, name: ByRenamedName, editor: Edi
         // never asked on the EDT once validateButtons is the async one; nothing to wait for there
         if (ApplicationManager.getApplication().isDispatchThread) return
         val verdict = ByRenameNames.validate(renamed, newName)
-        if (verdict is ByNameVerdict.Invalid) throw ConfigurationException(verdict.reason)
+        if (verdict is ByNameVerdict.Invalid) throw ConfigurationException(ByCodeSpans.toPlain(verdict.reason))
         if (newName != renamed.name) ask(newName)?.let { asked -> ApplicationManager.getApplication().invokeLater({ show(asked) }, ModalityState.stateForComponent(contentPanel)) }
     }
 
@@ -454,7 +455,7 @@ internal class ByInplaceRename(
             }
                 .expireWhen { state.isFinished || document.modificationStamp != stamp }
                 .finishOnUiThread(ModalityState.defaultModalityState()) { verdict ->
-                    if (verdict is ByNameVerdict.Invalid) mark(range, verdict.reason)
+                    if (verdict is ByNameVerdict.Invalid) mark(range, ByCodeSpans.toPlain(verdict.reason))
                 }
                 .submit(AppExecutorUtil.getAppExecutorService())
         }
@@ -537,7 +538,7 @@ internal class ByInplaceRename(
                         }
                     }
                     if (verdict is ByNameVerdict.Invalid) {
-                        CommonRefactoringUtil.showErrorHint(project, editor, verdict.reason, commandName, null)
+                        CommonRefactoringUtil.showErrorHint(project, editor, ByCodeSpans.toPlain(verdict.reason), commandName, null)
                     } else if (keep(name, typed, asked)) {
                         RenameProcessor(project, name, typed, false, false).run()
                     }

@@ -34,7 +34,7 @@ class ByCoverageRunner : CoverageRunner() {
         if (!Files.isRegularFile(sessionDataFile)) {
             // `by run` writes no report when the program never returned to it, or when the
             // interpreter has no coverage.py — and says which in the run's console
-            return FailedCoverageLoadingResult("`by run` wrote no coverage report; see the run's output")
+            return FailedCoverageLoadingResult("'by run' wrote no coverage report; see the run's output")
         }
         return try {
             val report = LcovSerializationUtils.readLCOVFromPaths(listOf(sessionDataFile))

@@ -31,6 +31,7 @@ import dev.basedpython.pycharm.lang.BasedPythonLanguage
 import dev.basedpython.pycharm.lsp.ByServerDocuments
 import dev.basedpython.pycharm.lsp.askBy
 import dev.basedpython.pycharm.lsp.byServerFor
+import dev.basedpython.pycharm.markup.ByCodeSpans
 import dev.basedpython.pycharm.util.BasedPythonBundle
 import org.eclipse.lsp4j.CodeAction
 import org.eclipse.lsp4j.Range
@@ -207,7 +208,7 @@ internal object ByRefactoringRun {
 
     /** The platform's "cannot perform refactoring" hint, which every language's refactorings show. */
     private fun error(project: Project, editor: Editor, title: String, text: String) {
-        CommonRefactoringUtil.showErrorHint(project, editor, text, title, null)
+        CommonRefactoringUtil.showErrorHint(project, editor, ByCodeSpans.toPlain(text), title, null)
     }
 }
 

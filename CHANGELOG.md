@@ -31,6 +31,10 @@
 - A rule's inspection page shows the rule's documentation again when one open project has a `by` or
   `buff` older than 0.0.9: that one answered without documentation and blanked the pages for every
   project.
+- A name in backticks is drawn as code, or in single quotes where only plain text is drawn, rather
+  than with its backticks: in a breakpoint's tooltip and the Breakpoints dialog, in why a debug
+  session or a recompositions watch did not start, in why a refactoring was refused, and in the
+  messages of a `by run` configuration and its gutter icon.
 
 ## [0.0.13] - 2026-12-15
 

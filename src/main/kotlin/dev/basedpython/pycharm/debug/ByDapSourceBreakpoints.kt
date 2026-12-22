@@ -65,10 +65,15 @@ internal class ByDapSourceBreakpointHandler(
     }
 }
 
-/** The platform's [DapSourceBreakpoint] for a breakpoint, with the log message [adapterLogMessage] gives. */
-private class ByDapSourceBreakpoint(private val delegate: DapSourceBreakpoint) : DapSourceBreakpoint by delegate {
+/**
+ * The platform's [DapSourceBreakpoint] for a breakpoint, with the log message [adapterLogMessage] gives,
+ * and the adapter's reason for not setting it as the HTML its tooltip reads ([ByBpdProse]).
+ */
+internal class ByDapSourceBreakpoint(private val delegate: DapSourceBreakpoint) : DapSourceBreakpoint by delegate {
 
     override val logMessage: String? get() = ideBreakpoint?.let(::adapterLogMessage)
+
+    override fun markInvalid(message: String?) = delegate.markInvalid(message?.let(ByBpdProse::html))
 
     override fun equals(other: Any?): Boolean = other is ByDapSourceBreakpoint && other.delegate == delegate
 
