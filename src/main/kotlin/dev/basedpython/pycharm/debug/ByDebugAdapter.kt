@@ -318,8 +318,9 @@ class ByDebugAdapterDescriptor(private val project: Project) : DebugAdapterDescr
                         throw ExecutionException(BasedPythonBundle.message("target.error.notPrepared"))
                     }
                 } else {
-                    commandLine.infrastructureArgs += listOf(BY_LAUNCHER_FLAG, setup.wrapper.toString())
-                    commandLine.infrastructureEnv[ByBpdWrapper.ENV_PORT] = setup.port.toString()
+                    val (flags, environment) = setup.inFrontOfTheProgram()
+                    commandLine.infrastructureArgs += flags
+                    commandLine.infrastructureEnv += environment
                     // What `by run` starts is bpd, so Stop's SIGTERM to `by` reaches the program only if
                     // bpd passes it on. A bpd that does says so by answering DAP's `terminate`
                     // (`supportsTerminateRequest`): that request asks it for the same graceful end, and it
@@ -327,12 +328,6 @@ class ByDebugAdapterDescriptor(private val project: Project) : DebugAdapterDescr
                     // on the signal and left the program running with no parent (measured), so Stop
                     // destroys the whole tree for it, as before; as it does before the adapter has said.
                     commandLine.signalReachesProgram = { process?.adapterEndsGracefully == true }
-                    commandLine.infrastructureEnv[ByBpdWrapper.ENV_RECORD] = setup.infoFile.toString()
-                    // empty rather than absent, so a variable of the same name in the IDE's own
-                    // environment cannot stand in for an answer the IDE did not give
-                    commandLine.infrastructureEnv[ByBpdWrapper.ENV_BPD] = setup.bpd?.besideBy?.toString().orEmpty()
-                    commandLine.infrastructureEnv[ByBpdWrapper.ENV_BPD_FALLBACK] =
-                        setup.bpd?.fallback?.toString().orEmpty()
                 }
                 // what `by run` says when it ends before the wrapper has recorded anything — a
                 // refused interpreter, a transpile error — is in no record, and a start that fails
@@ -551,7 +546,7 @@ class ByDebugAdapterDescriptor(private val project: Project) : DebugAdapterDescr
                 provided,
                 watchRecompositions = ByRecompositionSession.getInstance(project).watchesFromTheStart,
             ) + process?.breakpoints?.launchArguments().orEmpty() +
-                (DEBUG_CHILDREN to (record is ByBpdRecord.Ready && ByDebuggerSettings.getInstance().debugsChildren))
+                (DEBUG_CHILDREN to (record is ByBpdRecord.Ready && ByDebuggerSettings.getInstance().debugsChildren()))
         }
 
         // the runner the bootstrap was loaded into is only known once it has reported, which is
@@ -632,7 +627,6 @@ class ByDebugAdapterDescriptor(private val project: Project) : DebugAdapterDescr
         private const val BPD_DAP = "dap"
 
         /** What `by run` starts the program through, in front of the interpreter it chose. */
-        private const val BY_LAUNCHER_FLAG = "--launcher"
 
         /**
          * bpd's launch field for taking up the program's children. Sent only to an adapter that

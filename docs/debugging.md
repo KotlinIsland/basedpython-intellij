@@ -351,9 +351,17 @@ The record is lines rather than JSON: quoting a path into JSON from `sh` needs `
 backslash subtly wrong, and a line needs no quoting at all. bpd's own announcement — where it bound
 and the token to present — is appended below it, so one file carries everything.
 
-**Windows is refused by name.** `by run` starts its launcher with `CreateProcess`, which runs an
-executable rather than honouring a shebang, so a shell script cannot be the launcher there.
-Switch the backend to debugpy, or run under WSL.
+**On Windows `bpd.exe` is the launcher itself.** `by run` starts its launcher with `CreateProcess`,
+which runs an executable rather than honouring a shebang, so a shell script cannot be one there, and
+`--launcher` takes a path with no arguments beside it. So the plugin names a `bpd` and says what it is
+to do in `BPD_AS_LAUNCHER` (`ByBpdLauncher`): the same record, whose first lines are then one line of
+JSON, and the same order for which `bpd` serves the session. bpd keeps the variable from the program.
+It needs a bpd newer than 0.0.1a8, and one from before says so by not starting. The `bpd` named is the
+bundled one, else the one on `PATH`, else the one beside `by`; an IDE that finds none of them has
+nothing to name, and a `bpd` only in the project's environment is not enough by itself.
+
+A program's children are not debugged there: bpd has no way to take one up on Windows and refuses a
+launch that asks, so *Debug child processes* is sent as off.
 
 ## What bpd tells us that DAP has no field for
 

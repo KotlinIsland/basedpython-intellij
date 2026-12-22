@@ -138,18 +138,38 @@ sealed interface ByBpdRecord {
          */
         internal fun runnerDirectoryIn(text: String): String? {
             val lines = text.lineSequence().toList()
-            val runner = lines.firstOrNull { it.startsWith(ByBpdWrapper.ARG_PREFIX) }
-                ?.removePrefix(ByBpdWrapper.ARG_PREFIX)
+            val handed = lines.firstNotNullOfOrNull(::handedIn)
+            val runner = (handed?.argv?.firstOrNull()
+                ?: lines.firstOrNull { it.startsWith(ByBpdWrapper.ARG_PREFIX) }?.removePrefix(ByBpdWrapper.ARG_PREFIX))
                 ?.takeIf { it.isNotBlank() }
                 ?: return null
-            val cwd = lines.firstOrNull { it.startsWith(ByBpdWrapper.CWD_PREFIX) }
-                ?.removePrefix(ByBpdWrapper.CWD_PREFIX)
+            val cwd = (handed?.cwd
+                ?: lines.firstOrNull { it.startsWith(ByBpdWrapper.CWD_PREFIX) }?.removePrefix(ByBpdWrapper.CWD_PREFIX))
                 ?.takeIf { it.isNotBlank() }
             return try {
                 val path = java.nio.file.Path.of(runner)
                 val absolute = if (path.isAbsolute) path else java.nio.file.Path.of(cwd ?: return null).resolve(path)
                 absolute.normalize().parent?.toString()
             } catch (_: java.nio.file.InvalidPathException) {
+                null
+            }
+        }
+
+        /**
+         * What `bpd` writes in place of the wrapper's lines when it is the launcher itself
+         * ([ByBpdLauncher]): the same three, as one line of json. Null for any other line.
+         */
+        private fun handedIn(line: String): Chosen? {
+            if (!line.startsWith("{")) return null
+            return try {
+                val handed = JsonParser.parseString(line).asJsonObject.getAsJsonObject("handed") ?: return null
+                Chosen(
+                    python = handed.get("python").asString,
+                    cwd = handed.get("cwd").asString,
+                    argv = handed.getAsJsonArray("args").map { it.asString },
+                )
+            } catch (_: RuntimeException) {
+                // a line still being written, or one that is not this: what is missing is said below
                 null
             }
         }
@@ -183,8 +203,18 @@ sealed interface ByBpdRecord {
                     line.startsWith(ByBpdWrapper.ARG_PREFIX) ->
                         argv.add(line.removePrefix(ByBpdWrapper.ARG_PREFIX))
 
-                    // bpd's announcement is the only json in the file
-                    line.startsWith("{") -> announcement = line
+                    // bpd's own lines are the only json in the file: what it was handed, where it
+                    // is the launcher, and its announcement
+                    line.startsWith("{") -> {
+                        val handed = handedIn(line)
+                        if (handed == null) {
+                            announcement = line
+                        } else {
+                            python = handed.python
+                            cwd = handed.cwd
+                            argv.addAll(handed.argv)
+                        }
+                    }
                 }
             }
 

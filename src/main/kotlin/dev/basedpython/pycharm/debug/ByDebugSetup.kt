@@ -14,6 +14,7 @@ import com.intellij.openapi.util.Disposer
 import com.intellij.openapi.util.io.FileUtil
 import com.intellij.util.net.NetUtils
 import dev.basedpython.pycharm.debug.bpd.ByBpdExecutable
+import dev.basedpython.pycharm.debug.bpd.ByBpdLauncher
 import dev.basedpython.pycharm.debug.bpd.ByBpdOnTarget
 import dev.basedpython.pycharm.debug.bpd.ByBpdWrapper
 import dev.basedpython.pycharm.debug.bpd.ByProcessTail
@@ -65,6 +66,11 @@ class ByDebugSetup internal constructor(
      * end of the connection `bpd` dials. Null for a session on this machine.
      */
     internal val onTarget: ByBpdOnTarget? = null,
+    /**
+     * The `bpd` that is `by run`'s launcher itself, where the wrapper cannot be ([ByBpdLauncher]).
+     * Null where the wrapper is.
+     */
+    internal val launcher: Path? = null,
 ) {
     /**
      * The end of what `by run` wrote, kept from its first byte for a [ByDebugBackend.BPD] session:
@@ -80,8 +86,24 @@ class ByDebugSetup internal constructor(
      */
     fun settle(): Boolean = settled.compareAndSet(false, true)
 
-    /** The script `by run --launcher` is pointed at, for a [ByDebugBackend.BPD] session. */
+    /** The script `by run --launcher` is pointed at, for a [ByDebugBackend.BPD] session without a [launcher]. */
     val wrapper: Path get() = wrapperOf(bootstrapDir)
+
+    /** The `by run` flags and the environment that put `bpd` in front of the program, on this machine. */
+    internal fun inFrontOfTheProgram(): Pair<List<String>, Map<String, String>> {
+        if (launcher != null) {
+            return listOf(BY_LAUNCHER_FLAG, launcher.toString()) to
+                mapOf(ByBpdLauncher.ENV to ByBpdLauncher.setup(infoFile, port, bpd?.besideBy))
+        }
+        return listOf(BY_LAUNCHER_FLAG, wrapper.toString()) to mapOf(
+            ByBpdWrapper.ENV_PORT to port.toString(),
+            ByBpdWrapper.ENV_RECORD to infoFile.toString(),
+            // empty rather than absent, so a variable of the same name in the IDE's own environment
+            // cannot stand in for an answer the IDE did not give
+            ByBpdWrapper.ENV_BPD to bpd?.besideBy?.toString().orEmpty(),
+            ByBpdWrapper.ENV_BPD_FALLBACK to bpd?.fallback?.toString().orEmpty(),
+        )
+    }
 
     /** Remove [bootstrapDir] and everything the session wrote into it. */
     fun delete() {
@@ -94,6 +116,8 @@ class ByDebugSetup internal constructor(
 
         const val ENV_PORT: String = "BASEDPYTHON_DEBUG_PORT"
         const val ENV_INFO_OUT: String = "BASEDPYTHON_DEBUG_INFO_OUT"
+
+        private const val BY_LAUNCHER_FLAG = "--launcher"
 
         private const val BOOTSTRAP_RESOURCE = "/debug/sitecustomize.py"
 
@@ -119,9 +143,22 @@ class ByDebugSetup internal constructor(
          * [ByBpdWrapper].
          */
         @Throws(ExecutionException::class)
-        fun forBpd(bpd: ByBpdExecutable.Found): ByDebugSetup {
-            if (!ByBpdWrapper.isSupported(System.getProperty("os.name").orEmpty())) {
-                throw ExecutionException(BasedPythonBundle.message("debug.bpd.error.unsupported"))
+        fun forBpd(
+            bpd: ByBpdExecutable.Found,
+            osName: String = System.getProperty("os.name").orEmpty(),
+        ): ByDebugSetup {
+            if (!ByBpdWrapper.isSupported(osName)) {
+                val launcher = ByBpdLauncher.executable(bpd)
+                    ?: throw ExecutionException(BasedPythonBundle.message("debug.bpd.error.noLauncher"))
+                val dir = tempDir()
+                return ByDebugSetup(
+                    port = freePort(),
+                    bootstrapDir = dir,
+                    infoFile = dir.resolve("bpd-record"),
+                    backend = ByDebugBackend.BPD,
+                    bpd = bpd,
+                    launcher = launcher,
+                )
             }
             val dir = tempDir()
             val wrapper = dir.resolve("bpd-python")

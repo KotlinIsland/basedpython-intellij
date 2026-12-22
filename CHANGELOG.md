@@ -23,6 +23,8 @@
 
 ### Fixed
 
+- The bpd debugger works on Windows, where starting it was refused: `by run` starts `bpd.exe`
+  itself there rather than a shell script. A program's child processes are not debugged there yet.
 - A directory marked Excluded, and the names in a module's *Exclude files*, are left out by `by`
   too: Find Usages no longer lists usages in them, and project-wide checks no longer report them.
   Source and test source roots are sent to a `by` that takes them, which resolves imports from

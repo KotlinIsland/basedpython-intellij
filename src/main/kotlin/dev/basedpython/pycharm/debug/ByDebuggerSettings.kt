@@ -8,6 +8,7 @@ import com.intellij.ui.dsl.builder.bindText
 import com.intellij.ui.dsl.builder.bindSelected
 import com.intellij.ui.dsl.builder.columns
 import com.intellij.ui.dsl.builder.panel
+import com.intellij.openapi.util.SystemInfo
 import com.intellij.util.xmlb.XmlSerializerUtil
 import com.intellij.xdebugger.settings.DebuggerSettingsCategory
 import com.intellij.xdebugger.settings.XDebuggerSettings
@@ -28,7 +29,7 @@ import kotlin.reflect.KMutableProperty0
  *    platform has no setting of its own for it
  *  - **no `debugChildren` on a run target**. bpd refuses it at `launch` from an adapter it cannot
  *    be reached at a second time, and on a target bpd dials the IDE instead of listening, so it is
- *    sent there as off ([debugsChildren])
+ *    sent there as off ([debugsChildren]). So it is on Windows, where bpd has none
  *  - **no `console`**. A terminal is the `runInTerminal` reverse request, refused the same way, and
  *    a `.by` program's console is the run configuration's own anyway ([ByDebugAdapterDescriptor])
  *
@@ -131,8 +132,11 @@ class ByDebuggerSettings : XDebuggerSettings<ByDebuggerSettings.State>(ID) {
         return mapOf("stopTheWorld" to state.stopTheWorld, "justMyCode" to state.justMyCode, "variables" to variables)
     }
 
-    /** Whether a session takes up its program's children: on a run target it is sent as off regardless. */
-    val debugsChildren: Boolean get() = state.debugChildren
+    /**
+     * Whether a session takes up its program's children: on a run target it is sent as off regardless,
+     * and on Windows too, where bpd does not have it yet and refuses a launch that asks for it.
+     */
+    fun debugsChildren(windows: Boolean = SystemInfo.isWindows): Boolean = state.debugChildren && !windows
 
     /** *Stepping | basedpython*: just my code. */
     private class SteppingConfigurable(private val state: State) :

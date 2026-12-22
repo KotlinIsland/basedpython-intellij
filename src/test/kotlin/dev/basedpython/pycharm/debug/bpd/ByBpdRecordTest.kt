@@ -234,7 +234,7 @@ class ByBpdWrapperTest {
     }
 
     @Test
-    fun `windows is refused by name rather than left to fail somewhere else`() {
+    fun `windows cannot start the script, so it is not the launcher there`() {
         assertTrue(!ByBpdWrapper.isSupported("Windows 11"))
         assertTrue(ByBpdWrapper.isSupported("Mac OS X"))
         assertTrue(ByBpdWrapper.isSupported("Linux"))

@@ -3,6 +3,7 @@ package dev.basedpython.pycharm.debug.bpd
 import com.google.gson.Gson
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
+import dev.basedpython.pycharm.debug.ByDebugSetup
 import java.util.concurrent.Executors
 import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -43,7 +44,11 @@ import java.util.concurrent.TimeUnit
  * `_by_project.py`, which a5 cannot read.
  */
 @DisabledOnOs(OS.WINDOWS, disabledReason = "the wrapper is a shell script; Windows is refused by name")
-class ByBpdLiveSessionTest {
+open class ByBpdLiveSessionTest {
+
+    /** The system the session is started as on, which decides what `by run`'s launcher is. */
+    protected open val osName: String = System.getProperty("os.name")
+
 
     private companion object {
         const val BY = "BASEDPYTHON_BY_UNDER_TEST"
@@ -593,35 +598,29 @@ class ByBpdLiveSessionTest {
         }
         assumeTrue(by != null && bpd != null, "set $BY and $BPD to run the whole chain")
 
-        val wrapper = dir.resolve("bpd-python")
-        Files.writeString(wrapper, ByBpdWrapper.script())
-        wrapper.toFile().setExecutable(true)
+        val setup = ByDebugSetup.forBpd(ByBpdExecutable.Found(besideBy = bpd, bundled = null, onPath = null), osName)
+        val (launcher, environment) = setup.inFrontOfTheProgram()
 
         val python = System.getenv(PYTHON) ?: "python3"
-        val record = dir.resolve("record")
-        val port = java.net.ServerSocket(0).use { it.localPort }
 
         // the interpreter is `by run`'s to choose: a project with no environment of its own takes
         // `PYTHON`, and the wrapper is only ever handed what `by run` chose
         val mode = if (inPlace) listOf(dev.basedpython.pycharm.lsp.ByCommandFlags.IN_PLACE_FLAG) else emptyList()
-        val byRun = ProcessBuilder(listOf(by.toString(), "run") + mode + listOf("--launcher", wrapper.toString(), module))
+        val byRun = ProcessBuilder(listOf(by.toString(), "run") + mode + launcher + module)
             .directory(dir.toFile())
             .redirectErrorStream(true)
             .redirectOutput(dir.resolve("by-run.log").toFile())
             .apply {
                 environment().remove("VIRTUAL_ENV")
                 environment()["PYTHON"] = python
-                environment()[ByBpdWrapper.ENV_BPD] = bpd.toString()
-                environment()[ByBpdWrapper.ENV_BPD_FALLBACK] = ""
-                environment()[ByBpdWrapper.ENV_PORT] = port.toString()
-                environment()[ByBpdWrapper.ENV_RECORD] = record.toString()
+                environment().putAll(environment)
             }
             .start()
 
         try {
             // the plugin's own connection: it waits for the record, reads where bpd bound, and
             // presents the token before anything the protocol writes
-            val connection = runBlocking { ByBpdConnection.open(record, debuggee = null) }
+            val connection = runBlocking { ByBpdConnection.open(setup.infoFile, debuggee = null) }
             val reader = Executors.newSingleThreadExecutor()
             try {
                 body(connection, python, Dap(connection, reader))
@@ -632,6 +631,7 @@ class ByBpdLiveSessionTest {
         } finally {
             byRun.destroy()
             byRun.waitFor(30, TimeUnit.SECONDS)
+            setup.delete()
         }
     }
 

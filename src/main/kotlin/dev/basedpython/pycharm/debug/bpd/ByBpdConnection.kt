@@ -320,7 +320,9 @@ class ByBpdConnection private constructor(
          * exited, or — when it said nothing — what the record was missing.
          */
         private fun exited(code: Int?, said: String, missing: String): String =
-            if (said.isEmpty()) {
+            if (ByBpdLauncher.isTooOld(said)) {
+                BasedPythonBundle.message("debug.bpd.error.launcherTooOld")
+            } else if (said.isEmpty()) {
                 BasedPythonBundle.message("debug.bpd.error.exited", missing)
             } else {
                 BasedPythonBundle.message("debug.bpd.error.exitedSaying", code?.toString() ?: "unknown", said)

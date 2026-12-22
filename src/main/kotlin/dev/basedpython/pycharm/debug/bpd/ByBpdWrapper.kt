@@ -125,8 +125,8 @@ object ByBpdWrapper {
      * Whether this operating system can start a shell script as the launcher.
      *
      * Windows cannot: `by run` starts its launcher with `CreateProcess`, which runs an executable
-     * rather than asking a shell to interpret a shebang. Refusing by name beats producing a session
-     * that fails somewhere less obvious.
+     * rather than asking a shell to interpret a shebang. `bpd` is the launcher itself there: see
+     * [ByBpdLauncher].
      */
     fun isSupported(osName: String): Boolean = !osName.lowercase().startsWith("windows")
 
