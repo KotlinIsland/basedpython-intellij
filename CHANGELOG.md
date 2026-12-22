@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.0.14] - 2026-12-22
+
 ### Added
 
 - A run icon in the gutter beside each task of a `.pre-commit-config.yaml`, a lefthook file and a
@@ -1928,7 +1930,8 @@
   that triggered it was not applied either. It now goes through a write action, the way the roots
   rescan beside it already did.
 
-[Unreleased]: https://github.com/KotlinIsland/basedpython-intellij/compare/0.0.13...HEAD
+[Unreleased]: https://github.com/KotlinIsland/basedpython-intellij/compare/0.0.14...HEAD
+[0.0.14]: https://github.com/KotlinIsland/basedpython-intellij/compare/0.0.13...0.0.14
 [0.0.13]: https://github.com/KotlinIsland/basedpython-intellij/compare/0.0.12...0.0.13
 [0.0.12]: https://github.com/KotlinIsland/basedpython-intellij/compare/0.0.11...0.0.12
 [0.0.11]: https://github.com/KotlinIsland/basedpython-intellij/compare/0.0.10...0.0.11
