@@ -8,6 +8,11 @@
   `pyproject.toml`'s `[tool.pyprojectx.aliases]`, green or red for how it last ran, as a test's is.
   *Run* from the editor's context menu runs the task on the caret's line. Both make the
   configuration the basedpython Tasks window does, so a run from either colours its row there.
+- An agent using the IDE's MCP server can work in the debug session you are looking at: it lists
+  the sessions, reads the stack and variables, evaluates, steps and runs whole debug scripts with
+  bpd's own tools, named `bpd_…`, and the IDE shows each move it makes. Breakpoints, starting and
+  stopping stay yours. It needs a bpd newer than 0.0.1a8, and a program started with Debug on this
+  machine.
 
 ### Changed
 

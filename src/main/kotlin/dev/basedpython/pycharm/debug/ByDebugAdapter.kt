@@ -500,6 +500,7 @@ class ByDebugAdapterDescriptor(private val project: Project) : DebugAdapterDescr
             run = run,
             recompositionLink = link,
             letsArrivalGo = child?.stopsOnEntry == false,
+            listener = { bpdRecord as? ByBpdRecord.Ready },
         ).also { process = it }
     }
 
@@ -722,6 +723,12 @@ internal class ByDapXDebugProcess(
      * a session with no line to show.
      */
     private val letsArrivalGo: Boolean = false,
+    /**
+     * Where this session's bpd listens, once it is known: what an agent's tools join the session at
+     * ([dev.basedpython.pycharm.mcp.ByBpdTool]). Null for a session with no listener: debugpy's, one
+     * attached over bpd's own pipes, and one bpd dialled into from a run target.
+     */
+    internal val listener: () -> ByBpdRecord.Ready? = { null },
 ) : DapXDebugProcess(
     session,
     dapDebugSession,

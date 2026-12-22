@@ -3,10 +3,16 @@ package dev.basedpython.pycharm.debug.bpd
 import com.google.gson.Gson
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
+import com.intellij.testFramework.junit5.TestApplication
 import dev.basedpython.pycharm.debug.ByDebugSetup
+import dev.basedpython.pycharm.mcp.ByBpdTool
+import dev.basedpython.pycharm.mcp.ByBpdToolsProvider
 import java.util.concurrent.Executors
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertInstanceOf
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Assumptions.assumeTrue
@@ -43,12 +49,12 @@ import java.util.concurrent.TimeUnit
  * ship by 0.0.4 beside bpd 0.0.1a5, which refuses every launch: 0.0.4 writes `IN_PLACE = True` into
  * `_by_project.py`, which a5 cannot read.
  */
+@TestApplication
 @DisabledOnOs(OS.WINDOWS, disabledReason = "the wrapper is a shell script; Windows is refused by name")
 open class ByBpdLiveSessionTest {
 
     /** The system the session is started as on, which decides what `by run`'s launcher is. */
     protected open val osName: String = System.getProperty("os.name")
-
 
     private companion object {
         const val BY = "BASEDPYTHON_BY_UNDER_TEST"
@@ -95,6 +101,67 @@ open class ByBpdLiveSessionTest {
     private fun binary(variable: String): Path? = System.getenv(variable)
         ?.let { Path.of(it) }
         ?.takeIf { Files.isExecutable(it) }
+
+    /**
+     * An agent on the session the IDE is debugging, through the plugin's own tools ([ByBpdTool]) as
+     * bpd describes them: it finds the session, reads the stop the IDE's client was told of, and what
+     * it steps the IDE's client is told of too. What bpd describes is also what the plugin lists, so
+     * a schema the plugin cannot carry fails here.
+     */
+    @Test
+    fun `an agent's tools join the session, and the IDE is told what they do`(@TempDir tempDir: Path) {
+        val dir = tempDir.toRealPath()
+        val demo = dir.resolve("demo.by")
+        Files.writeString(
+            demo,
+            """
+            def main():
+                limit = 5
+                limit += 1
+                print(limit)
+            """.trimIndent() + "\n",
+        )
+
+        session(dir, module = "demo") { connection, _, dap ->
+            val ready = assertInstanceOf(ByBpdRecord.Ready::class.java, connection.record)
+            assumeTrue(ByBpdMcp.isServedBy(ready), "this bpd does not serve MCP to a joined client")
+            val tools = runBlocking { ByBpdToolsProvider { listOf(binary(BPD)!!) }.getToolsAsync() }
+                .associateBy { it.descriptor.name }
+            fun call(tool: String, arguments: String): JsonObject {
+                val result = runBlocking {
+                    (tools.getValue(tool) as ByBpdTool).call(Json.parseToJsonElement(arguments).jsonObject, listOf(ready))
+                }
+                assertFalse(result.isError, "$tool $arguments: $result")
+                return JsonParser.parseString(result.content.joinToString("") { it.toString() }).let {
+                    if (it.isJsonObject) it.asJsonObject else JsonObject().apply { add("list", it) }
+                }
+            }
+
+            dap.request("initialize", mapOf("adapterID" to "basedpython", "linesStartAt1" to true, "pathFormat" to "path"))
+            dap.until("initialized")
+            dap.request(
+                "setBreakpoints",
+                mapOf("source" to mapOf("path" to demo.toString()), "breakpoints" to listOf(mapOf("line" to 3))),
+            )
+            dap.request("configurationDone", emptyMap())
+            dap.request("launch", ready.launchArguments(mapOf("stopOnEntry" to false), watchRecompositions = false))
+            val stopped = dap.until("stopped")
+            val thread = stopped.body!!.get("threadId").asInt
+
+            val handle = ByBpdTool.handles(call("bpd_sessions", "{}").toString()).single()
+            val session = "\"session\":\"$handle\""
+            assertTrue("5" in call("bpd_evaluate", "{$session,\"expression\":\"limit\"}").toString())
+            call("bpd_step_over", "{$session,\"deadline_ms\":20000}")
+
+            assertEquals(thread, dap.until("continued").body!!.get("threadId").asInt)
+            assertEquals("step", dap.until("stopped").body!!.get("reason").asString)
+            assertEquals(4, dap.topFrame(thread).get("line").asInt, "the IDE is where the agent stepped to")
+            assertTrue("6" in call("bpd_evaluate", "{$session,\"expression\":\"limit\"}").toString())
+
+            dap.request("continue", mapOf("threadId" to thread))
+            dap.until("terminated")
+        }
+    }
 
     @Test
     fun `a real by run starts a real bpd that this plugin can speak DAP to`(@TempDir dir: Path) {

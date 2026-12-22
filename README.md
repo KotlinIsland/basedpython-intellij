@@ -83,6 +83,9 @@ Requires a paid licence: IntelliJ IDEA Ultimate, PyCharm Pro or another commerci
   the caller's line again, and a frame below the top is reached by forcing the frames above
   it out. Side effects already performed are not undone. Grey under debugpy, which does not
   offer the request.
+- **Agents in your debug session** under bpd — with the IDE's MCP server on, an agent can read and
+  step the program you are stopped in through bpd's own tools (`bpd_sessions`, `bpd_state`,
+  `bpd_step_over`, …), and the IDE follows it. Breakpoints, starting and stopping stay yours.
 - **Why did this rerender** under bpd — the *basedpython Recompositions* tool window lists,
   frame by frame, every basedpython-ui composable that ran and the reason it did: the state
   write that reached it (`count 0 → 2, set at counter.by:14`), the argument that changed, the

@@ -76,6 +76,14 @@ sealed interface ByBpdRecord {
         /** The header a client must present on its first message, and its value. */
         val tokenHeader: String,
         val token: String,
+        /**
+         * The header that names the protocol a connection speaks when it is not DAP, where bpd
+         * serves another on the same port: MCP, for an agent joined to this session
+         * ([ByBpdMcp]). Null for a bpd that serves only DAP, which announces no such header.
+         */
+        val protocolHeader: String? = null,
+        /** The protocols bpd says it serves on [port]; empty for one that does not say. */
+        val protocols: List<String> = emptyList(),
     ) : Launch
 
     /**
@@ -254,6 +262,8 @@ sealed interface ByBpdRecord {
                     port = json.get("port").asInt,
                     tokenHeader = json.get("header").asString,
                     token = json.get("token").asString,
+                    protocolHeader = json.get("protocol_header")?.asString,
+                    protocols = json.getAsJsonArray("protocols")?.map { it.asString }.orEmpty(),
                 )
             } catch (_: RuntimeException) {
                 Incomplete(
